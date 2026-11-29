@@ -65,10 +65,10 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
       <aside
         className={cn(
           'border-r border-[#09351a] bg-[#0d4825] text-white flex flex-col shadow-xl transition-transform duration-300 ease-in-out',
-          // Desktop: static sidebar in flow
-          'hidden md:flex md:w-64 md:shrink-0 md:min-h-screen md:translate-x-0 md:static',
+          // Desktop: sticky top-0 h-screen sidebar with its own overflow-y-auto
+          'hidden md:flex md:w-64 md:shrink-0 md:h-screen md:sticky md:top-0 md:inset-y-auto md:left-auto md:translate-x-0 md:overflow-y-auto',
           // Mobile: fixed off-canvas drawer
-          'fixed inset-y-0 left-0 z-50 w-72 h-full max-w-[85vw]',
+          'fixed inset-y-0 left-0 z-50 w-72 h-full max-w-[85vw] md:z-30',
           mobileOpen ? 'flex translate-x-0' : 'hidden md:flex -translate-x-full md:translate-x-0'
         )}
       >

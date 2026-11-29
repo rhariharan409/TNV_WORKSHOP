@@ -139,6 +139,7 @@ export interface Course {
   is_published: boolean;
   is_paid?: boolean;
   price?: number;
+  certificate_template_id?: string | null;
   created_by?: string | null;
   published_at?: string | null;
   published_by?: string | null;
@@ -503,6 +504,8 @@ export interface CertificateTemplate {
   min_exam_percentage: number;
   is_active: boolean;
   layout?: 'classic' | 'modern' | 'executive' | 'minimalist';
+  file_path?: string | null;
+  created_by?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -519,7 +522,7 @@ export interface CourseInstructor {
 export interface Feedback {
   id: string;
   student_id: string;
-  category: FeedbackCategory;
+  category: string;
   subject: string;
   description: string;
   status: FeedbackStatus;
@@ -527,6 +530,8 @@ export interface Feedback {
   responded_by?: string | null;
   resolved_at?: string | null;
   attachments?: string[] | null;
+  course_id?: string | null;
+  course?: Course;
   created_at: string;
   student?: Profile;
 }
@@ -553,6 +558,7 @@ export interface Notification {
   message: string;
   type: NotificationType;
   link_url?: string | null;
+  link?: string | null;
   is_read: boolean;
   created_at: string;
 }

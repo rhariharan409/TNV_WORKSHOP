@@ -18,6 +18,63 @@ export interface ParsedQuestionRow {
 }
 
 /**
+ * Detects whether an exam question is a dummy placeholder or auto-generated sample
+ * that should not be presented to students or kept when importing real questions.
+ */
+export function isPlaceholderQuestion(q: {
+  question_text?: string | null;
+  options?: any[] | null;
+}): boolean {
+  if (!q) return true;
+  const prompt = String(q.question_text ?? '').trim().toLowerCase();
+
+  // If question text is empty or blank, it's definitely a placeholder
+  if (!prompt) return true;
+
+  // Known placeholder prompt patterns
+  if (
+    prompt.startsWith('what is the primary technical objective of module') ||
+    prompt.startsWith('sample question') ||
+    prompt === 'question prompt' ||
+    prompt.startsWith('enter question') ||
+    prompt === 'new question' ||
+    prompt === 'sample multiple-choice question' ||
+    prompt === 'sample' ||
+    prompt === 'test question'
+  ) {
+    return true;
+  }
+
+  // Check default/template options (e.g. "Option A", "Option B", "Option C", "Option D" or "op 1", "op 2", ...)
+  const opts = Array.isArray(q.options)
+    ? q.options.map((o) => String(o ?? '').trim().toLowerCase())
+    : [];
+
+  if (opts.length === 0) return true;
+
+  // If all options are placeholder labels like "option a", "option b", or "option 1", "op 1", etc.
+  const isDefaultABCD =
+    opts.length === 4 &&
+    opts[0] === 'option a' &&
+    opts[1] === 'option b' &&
+    opts[2] === 'option c' &&
+    opts[3] === 'option d';
+
+  const isDefaultOp1234 =
+    opts.length === 4 &&
+    (opts[0] === 'op 1' || opts[0] === 'op1' || opts[0] === 'option 1') &&
+    (opts[1] === 'op 2' || opts[1] === 'op2' || opts[1] === 'option 2') &&
+    (opts[2] === 'op 3' || opts[2] === 'op3' || opts[2] === 'option 3') &&
+    (opts[3] === 'op 4' || opts[3] === 'op4' || opts[3] === 'option 4');
+
+  if (isDefaultABCD || isDefaultOp1234) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Resolves the correct option index (0..3) from user input or CSV column value.
  * Handles:
  * 1. Exact text/numeric match with one of the options (e.g. "44", "2", "3", "HTML")
@@ -51,16 +108,19 @@ export function resolveCorrectOptionIndex(
 
   const letterMap: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
   if (cleanLetter in letterMap) {
-    return letterMap[cleanLetter];
+    const idx = letterMap[cleanLetter];
+    if (idx < options.length) {
+      return idx;
+    }
   }
 
   // 3. 1-based index (1..4) or 0-based index (0..3)
   const num = parseInt(cleanLetter, 10);
   if (!isNaN(num)) {
-    if (num >= 1 && num <= 4) {
+    if (num >= 1 && num <= options.length) {
       return num - 1;
     }
-    if (num === 0) {
+    if (num === 0 && options.length > 0) {
       return 0;
     }
   }
@@ -150,17 +210,18 @@ export function parseQuestionsCSV(text: string): ParsedQuestionRow[] {
     let isValid = true;
     let resolvedIndex = 0;
 
-    if (!question || !optA || !optB || !optC || !optD) {
-      errorMsg = 'Missing question prompt or one of the 4 required options (A, B, C, D).';
+    const availableOpts = [optA, optB, optC, optD].filter((o) => o.length > 0);
+
+    if (!question || availableOpts.length < 2) {
+      errorMsg = 'Missing question prompt or minimum 2 required options (e.g. Option A and Option B).';
       isValid = false;
     } else {
-      const opts = [optA, optB, optC, optD];
-      const setOfOpts = new Set(opts.map((o) => o.toLowerCase()));
-      if (setOfOpts.size !== 4) {
-        errorMsg = 'Option values must be distinct (each of the 4 options must be unique).';
+      const setOfOpts = new Set(availableOpts.map((o) => o.toLowerCase()));
+      if (setOfOpts.size !== availableOpts.length) {
+        errorMsg = 'Option values must be distinct (no duplicate options).';
         isValid = false;
       } else {
-        const foundIdx = resolveCorrectOptionIndex(correctRaw, opts);
+        const foundIdx = resolveCorrectOptionIndex(correctRaw, availableOpts);
         if (foundIdx === null) {
           errorMsg = `Could not determine correct option from '${correctRaw}'. Must match one of the options (e.g. 2, 3, 44) or option letter (A, B, C, D).`;
           isValid = false;

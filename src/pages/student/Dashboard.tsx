@@ -12,7 +12,7 @@ import {
   AdminSettings,
   SessionProgress,
 } from '../../types/database';
-import { formatCurrency, formatDate, cn } from '../../lib/utils';
+import { formatCurrency, formatDate, cn, getCardAccent } from '../../lib/utils';
 import { downloadCertificate } from '../../lib/certificateGenerator';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -338,8 +338,16 @@ export const StudentDashboard: React.FC = () => {
                 const courseId = c?.id || enr.course_id;
                 const courseTitle = c?.title || (enr as any).course_title || 'Enrolled Course';
                 const progress = enr.progress_percentage || 0;
+                const accent = getCardAccent(c?.category || enr.id);
+
                 return (
-                  <Card key={enr.id} className="p-5 space-y-4 hover:border-slate-300 dark:hover:border-slate-700 transition-all">
+                  <Card
+                    key={enr.id}
+                    className={cn(
+                      "p-5 space-y-4 hover:border-slate-300 dark:hover:border-slate-700 transition-all",
+                      accent.topBorder
+                    )}
+                  >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2 mb-1">

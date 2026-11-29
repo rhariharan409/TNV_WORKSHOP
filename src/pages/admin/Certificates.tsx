@@ -389,7 +389,7 @@ export const AdminCertificates: React.FC = () => {
               const canForceIssue = progress >= threshold;
 
               const courseExam = examinations.find(
-                (e) => e.course_id === enr.course_id && e.is_published
+                (e) => e.course_id === enr.course_id
               );
               const isExamCourse = Boolean(courseExam);
 

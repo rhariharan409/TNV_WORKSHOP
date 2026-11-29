@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { parseGoogleDriveLink } from './utils';
+import { isPlaceholderQuestion } from './csvQuestionParser';
 import {
   Workshop,
   WorkshopEnrollment,
@@ -778,6 +779,7 @@ export const dataProvider = {
         published_by: course.is_published ? user?.id : null,
         is_paid: course.is_paid ?? false,
         price: course.price ?? 0,
+        certificate_template_id: course.certificate_template_id || null,
       };
 
       // 1. Attempt insert with extended Phase 3 columns
@@ -788,7 +790,7 @@ export const dataProvider = {
         .single();
 
       // 2. If extended columns fail due to schema cache or missing column, fallback to base columns
-      if (insertResult.error && (insertResult.error.message.includes('schema cache') || insertResult.error.message.includes('column') || insertResult.error.message.includes('category') || insertResult.error.message.includes('is_paid') || insertResult.error.message.includes('price'))) {
+      if (insertResult.error && (insertResult.error.message.includes('schema cache') || insertResult.error.message.includes('column') || insertResult.error.message.includes('category') || insertResult.error.message.includes('is_paid') || insertResult.error.message.includes('price') || insertResult.error.message.includes('certificate_template_id'))) {
         console.warn('Phase 3 columns not found in courses schema cache, saving with base columns.');
         insertResult = await supabase
           .from('courses')
@@ -862,7 +864,7 @@ export const dataProvider = {
         .select()
         .single();
 
-      if (updateResult.error && (updateResult.error.message.includes('schema cache') || updateResult.error.message.includes('column') || updateResult.error.message.includes('category') || updateResult.error.message.includes('is_paid') || updateResult.error.message.includes('price'))) {
+      if (updateResult.error && (updateResult.error.message.includes('schema cache') || updateResult.error.message.includes('column') || updateResult.error.message.includes('category') || updateResult.error.message.includes('is_paid') || updateResult.error.message.includes('price') || updateResult.error.message.includes('certificate_template_id'))) {
         console.warn('Phase 3 columns not found in courses schema cache, updating with base columns.');
         delete payload.category;
         delete payload.level;
@@ -873,6 +875,7 @@ export const dataProvider = {
         delete payload.created_by;
         delete payload.is_paid;
         delete payload.price;
+        delete payload.certificate_template_id;
 
         updateResult = await supabase
           .from('courses')
@@ -1905,7 +1908,7 @@ export const dataProvider = {
       // 1. Fetch course details
       const { data: cData } = await supabase
         .from('courses')
-        .select('id, title, workshop_id, duration')
+        .select('id, title, workshop_id, duration, certificate_template_id')
         .eq('id', courseId)
         .maybeSingle();
       courseInfo = cData;
@@ -3574,7 +3577,7 @@ export const dataProvider = {
     if (isSupabaseConfigured()) {
       const existing = await this.getExamQuestionsAdmin(examId);
 
-      // If replacing (default) or if existing questions are placeholders with empty prompt, delete them
+      // If replacing (default), delete all previous questions. If appending, permanently remove any placeholders.
       if (replaceExisting) {
         for (const eq of existing) {
           try {
@@ -3584,9 +3587,9 @@ export const dataProvider = {
           }
         }
       } else {
-        // Even when appending, delete ghost/empty placeholder questions
+        // Even when appending, delete any placeholder questions permanently so they never contaminate the real questions
         for (const eq of existing) {
-          if (!eq.question_text || !eq.question_text.trim()) {
+          if (isPlaceholderQuestion(eq)) {
             try {
               await this.deleteExamQuestion(eq.id);
             } catch { }
@@ -5067,6 +5070,8 @@ export const dataProvider = {
             return {
               ...d,
               layout: match?.layout || d.layout || 'classic',
+              file_path: d.file_path || match?.file_path || null,
+              created_by: d.created_by || match?.created_by || null,
             };
           });
         }
@@ -5075,6 +5080,72 @@ export const dataProvider = {
       }
     }
     return getLocalStore<CertificateTemplate[]>('certificate_templates', DEFAULT_TEMPLATES);
+  },
+
+  async uploadCertificateTemplateFile(file: File): Promise<CertificateTemplate> {
+    const validExtensions = ['pdf', 'png', 'jpg', 'jpeg'];
+    const fileExt = file.name.split('.').pop()?.toLowerCase() || '';
+    if (!validExtensions.includes(fileExt)) {
+      throw new Error('Invalid file format. Only PDF, PNG, and JPG/JPEG files are accepted.');
+    }
+    const maxSize = 10 * 1024 * 1024; // 10MB
+    if (file.size > maxSize) {
+      throw new Error('File size exceeds the 10MB limit.');
+    }
+
+    let filePath = '';
+    const cleanName =
+      file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, ' ').trim() || 'Certificate Template';
+
+    if (isSupabaseConfigured()) {
+      try {
+        const fileName = `template_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
+        const { error: uploadError } = await supabase.storage
+          .from('certificate-templates')
+          .upload(fileName, file, {
+            cacheControl: '3600',
+            upsert: true,
+          });
+
+        if (!uploadError) {
+          const { data: urlData } = supabase.storage
+            .from('certificate-templates')
+            .getPublicUrl(fileName);
+          filePath = urlData?.publicUrl || fileName;
+        } else {
+          console.warn('Storage bucket upload blip, fallback to local/dataURL:', uploadError);
+        }
+      } catch (uploadErr) {
+        console.warn('Supabase storage upload exception:', uploadErr);
+      }
+    }
+
+    if (!filePath) {
+      filePath = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    let currentUserId: string | undefined;
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      currentUserId = user?.id;
+    } catch {}
+
+    const newTemplate = await this.saveCertificateTemplate({
+      template_name: cleanName,
+      file_path: filePath,
+      created_by: currentUserId,
+      badge_title: 'Certificate of Industry Excellence & Completion',
+      signatory_name: 'Thamilaran',
+      signatory_title: 'Program Director & Chief Architect',
+      is_active: true,
+      layout: 'classic',
+    });
+
+    return newTemplate;
   },
 
   async saveCertificateTemplate(template: Partial<CertificateTemplate> & { id?: string }): Promise<CertificateTemplate> {
@@ -5110,6 +5181,8 @@ export const dataProvider = {
       require_project_approval: template.require_project_approval ?? true,
       is_active: template.is_active ?? true,
       layout: template.layout || 'classic',
+      file_path: template.file_path || null,
+      created_by: template.created_by || null,
       created_at: template.created_at || now,
       updated_at: now,
     };
@@ -5128,16 +5201,32 @@ export const dataProvider = {
           require_all_assignments: completeTemplate.require_all_assignments,
           require_project_approval: completeTemplate.require_project_approval,
           is_active: completeTemplate.is_active,
+          layout: completeTemplate.layout,
+          file_path: completeTemplate.file_path,
+          created_by: completeTemplate.created_by,
         };
 
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from('certificate_templates')
           .upsert(payload)
           .select('*')
           .maybeSingle();
 
+        if (error && (error.message.includes('column') || error.message.includes('file_path') || error.message.includes('created_by') || error.message.includes('layout'))) {
+          delete payload.file_path;
+          delete payload.created_by;
+          delete payload.layout;
+          const retry = await supabase
+            .from('certificate_templates')
+            .upsert(payload)
+            .select('*')
+            .maybeSingle();
+          data = retry.data;
+          error = retry.error;
+        }
+
         if (!error && data) {
-          const merged = { ...completeTemplate, ...data, layout: completeTemplate.layout };
+          const merged = { ...completeTemplate, ...data, layout: completeTemplate.layout, file_path: completeTemplate.file_path };
           const localList = getLocalStore<CertificateTemplate[]>('certificate_templates', DEFAULT_TEMPLATES);
           const filtered = localList.filter((t) => t.id !== id);
           setLocalStore('certificate_templates', [merged, ...filtered]);
@@ -5171,9 +5260,17 @@ export const dataProvider = {
   // ==========================================
   async getFeedbacks(studentId?: string): Promise<Feedback[]> {
     if (isSupabaseConfigured()) {
-      let q = supabase.from('feedback').select('*, student:profiles!feedback_student_id_fkey(*)');
+      let q = supabase.from('feedback').select('*, student:profiles!feedback_student_id_fkey(*), course:courses(*)');
       if (studentId) q = q.eq('student_id', studentId);
-      const { data, error } = await q.order('created_at', { ascending: false });
+      let { data, error } = await q.order('created_at', { ascending: false });
+
+      if (error && (error.message.includes('courses') || error.message.includes('relationship') || error.message.includes('column'))) {
+        let fallbackQ = supabase.from('feedback').select('*, student:profiles!feedback_student_id_fkey(*)');
+        if (studentId) fallbackQ = fallbackQ.eq('student_id', studentId);
+        const fallback = await fallbackQ.order('created_at', { ascending: false });
+        data = fallback.data;
+        error = fallback.error;
+      }
 
       if (error) {
         console.error('Error fetching feedbacks from Supabase:', error);
@@ -5248,10 +5345,11 @@ export const dataProvider = {
 
   async submitFeedback(
     studentId: string,
-    category: Feedback['category'],
+    category: string,
     subject: string,
     description: string,
-    attachments: string[] = []
+    attachments: string[] = [],
+    courseId?: string
   ): Promise<Feedback> {
     if (isSupabaseConfigured()) {
       const { data: { user } } = await supabase.auth.getUser();
@@ -5265,6 +5363,9 @@ export const dataProvider = {
         description,
         status: 'open',
       };
+      if (courseId) {
+        payload.course_id = courseId;
+      }
       if (attachments && attachments.length > 0) {
         payload.attachments = attachments;
       }
@@ -5272,11 +5373,12 @@ export const dataProvider = {
       let { data, error } = await supabase
         .from('feedback')
         .insert(payload)
-        .select('*, student:profiles!feedback_student_id_fkey(*)')
+        .select('*, student:profiles!feedback_student_id_fkey(*), course:courses(*)')
         .single();
 
-      if (error && (error.message.includes('column') || error.message.includes('attachments'))) {
+      if (error && (error.message.includes('column') || error.message.includes('attachments') || error.message.includes('course_id') || error.message.includes('courses'))) {
         delete payload.attachments;
+        delete payload.course_id;
         const retry = await supabase
           .from('feedback')
           .insert(payload)
@@ -5286,6 +5388,7 @@ export const dataProvider = {
         error = retry.error;
         if (data) {
           (data as any).attachments = attachments;
+          if (courseId) (data as any).course_id = courseId;
         }
       }
 

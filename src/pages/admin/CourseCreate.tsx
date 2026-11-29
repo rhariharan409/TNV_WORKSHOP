@@ -7,6 +7,7 @@ import { parseGoogleDriveLink, isValidGoogleDriveUrl } from '../../lib/utils';
 import {
   parseQuestionsCSV,
   downloadQuestionCSVTemplate,
+  isPlaceholderQuestion,
   ParsedQuestionRow,
 } from '../../lib/csvQuestionParser';
 import { Card } from '../../components/ui/Card';
@@ -108,10 +109,12 @@ export const AdminCourseCreate: React.FC = () => {
   const [isCsvImporting, setIsCsvImporting] = useState(false);
   const [csvImportMode, setCsvImportMode] = useState<'replace' | 'append'>('replace');
   const csvFileInputRef = useRef<HTMLInputElement | null>(null);
+  const certTemplateInputRef = useRef<HTMLInputElement | null>(null);
 
   // Step 4: Certificate Template Selection
   const [certificateTemplates, setCertificateTemplates] = useState<CertificateTemplate[]>([]);
   const [selectedCertificateTemplateId, setSelectedCertificateTemplateId] = useState<string>('');
+  const [isUploadingCertTemplate, setIsUploadingCertTemplate] = useState<boolean>(false);
 
   // Step 2: Content Structure (Modules & Sessions)
   const [modules, setModules] = useState<
@@ -227,6 +230,9 @@ export const AdminCourseCreate: React.FC = () => {
           setWorkshopId(c.workshop_id || '');
           setIsPaid(Boolean(c.is_paid));
           setPrice(String(c.price || 0));
+          if (c.certificate_template_id) {
+            setSelectedCertificateTemplateId(c.certificate_template_id);
+          }
 
           if (c.modules) {
             setModules(
@@ -270,20 +276,26 @@ export const AdminCourseCreate: React.FC = () => {
           try {
             const fullQuestions = await dataProvider.getExamQuestionsAdmin(ex.id);
             if (fullQuestions && fullQuestions.length > 0) {
-              // Only load questions that have a valid non-empty question prompt
+              // Filter out any dummy placeholder questions
               const validLoaded = fullQuestions
-                .filter((q) => q.question_text && q.question_text.trim().length > 0)
+                .filter((q) => !isPlaceholderQuestion(q))
                 .map((q) => ({
                   id: q.id,
                   question_text: q.question_text,
                   options:
-                    q.options && q.options.length > 0
-                      ? q.options
-                      : ['Option A', 'Option B', 'Option C', 'Option D'],
+                    Array.isArray(q.options) && q.options.length > 0
+                      ? q.options.map(String)
+                      : [],
                   correct_option_index: q.correct_option_index ?? 0,
                   marks: q.marks || 2,
                 }));
               setExamQuestions(validLoaded);
+
+              // Automatically purge placeholder questions from database so they never linger
+              const placeholdersInDb = fullQuestions.filter(isPlaceholderQuestion);
+              for (const pq of placeholdersInDb) {
+                dataProvider.deleteExamQuestion(pq.id).catch(() => {});
+              }
             } else {
               setExamQuestions([]);
             }
@@ -355,20 +367,35 @@ export const AdminCourseCreate: React.FC = () => {
     const optD = String(qOptD ?? '').trim();
     const marksNum = parseInt(qMarks, 10) || 2;
 
-    if (!txt || !optA || !optB || !optC || !optD) {
-      setQError('Question prompt and all 4 options (A, B, C, D) are required.');
+    if (!txt) {
+      setQError('Question prompt is required.');
       return;
     }
 
-    const options = [optA, optB, optC, optD];
+    const rawOptions = [
+      { text: optA, origIdx: 0 },
+      { text: optB, origIdx: 1 },
+      { text: optC, origIdx: 2 },
+      { text: optD, origIdx: 3 },
+    ];
+    const nonBlankOpts = rawOptions.filter((o) => o.text.length > 0);
+
+    if (nonBlankOpts.length < 2) {
+      setQError('At least 2 options (e.g. Option A and Option B) are required.');
+      return;
+    }
+
+    const options = nonBlankOpts.map((o) => o.text);
     const setOfOpts = new Set(options.map((o) => o.toLowerCase()));
-    if (setOfOpts.size !== 4) {
-      setQError('Each of the 4 options must be distinct and non-empty.');
+    if (setOfOpts.size !== options.length) {
+      setQError('Each option value must be distinct (no duplicate options).');
       return;
     }
 
-    if (qCorrect < 0 || qCorrect > 3) {
-      setQError('Please select the single correct option index (A, B, C, or D).');
+    // Determine correct option index:
+    const resolvedCorrectIdx = nonBlankOpts.findIndex((o) => o.origIdx === qCorrect);
+    if (resolvedCorrectIdx === -1) {
+      setQError('The option selected as "Correct" is empty. Please select a valid option or enter its text.');
       return;
     }
 
@@ -380,7 +407,7 @@ export const AdminCourseCreate: React.FC = () => {
               ...q,
               question_text: txt,
               options,
-              correct_option_index: qCorrect,
+              correct_option_index: resolvedCorrectIdx,
               marks: marksNum,
             }
           : q
@@ -391,7 +418,7 @@ export const AdminCourseCreate: React.FC = () => {
         id: `temp_${Date.now()}`,
         question_text: txt,
         options,
-        correct_option_index: qCorrect,
+        correct_option_index: resolvedCorrectIdx,
         marks: marksNum,
       };
       updatedQuestions = [...examQuestions, newQ];
@@ -430,22 +457,6 @@ export const AdminCourseCreate: React.FC = () => {
       const pct = parseInt(examPassingPercentage, 10) || 50;
       setExamPassingMarks(String(Math.ceil((sumMarks * pct) / 100)));
     }
-  };
-
-  const isPlaceholderQuestion = (q: { question_text?: string; options?: string[] }) => {
-    if (!q.question_text || !q.question_text.trim()) return true;
-    if (q.question_text.startsWith('What is the primary technical objective of Module')) return true;
-    const isDefaultOptions =
-      q.options &&
-      q.options.length === 4 &&
-      q.options[0]?.toLowerCase() === 'option a' &&
-      q.options[1]?.toLowerCase() === 'option b' &&
-      q.options[2]?.toLowerCase() === 'option c' &&
-      q.options[3]?.toLowerCase() === 'option d';
-    if (isDefaultOptions && (!q.question_text.trim() || q.question_text.toLowerCase().includes('sample'))) {
-      return true;
-    }
-    return false;
   };
 
   const hasPlaceholders = examQuestions.some((q) => isPlaceholderQuestion(q));
@@ -494,22 +505,29 @@ export const AdminCourseCreate: React.FC = () => {
 
     setIsCsvImporting(true);
     try {
-      const newQuestions = validRows.map((r, i) => ({
-        id: `temp_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 6)}`,
-        question_text: r.question,
-        options: [r.option_a, r.option_b, r.option_c, r.option_d],
-        correct_option_index: r.correct_option_index,
-        marks: r.marks || 2,
-      }));
+      const newQuestions = validRows.map((r, i) => {
+        const availableOptions = [r.option_a, r.option_b, r.option_c, r.option_d].filter(
+          (o) => o && String(o).trim().length > 0
+        );
+        return {
+          id: `temp_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 6)}`,
+          question_text: r.question,
+          options: availableOptions,
+          correct_option_index: r.correct_option_index,
+          marks: r.marks || 2,
+        };
+      });
+
+      // Clean out any placeholders unconditionally so they never contaminate the question bank
+      const cleanExisting = examQuestions.filter((q) => !isPlaceholderQuestion(q));
 
       let updated: typeof examQuestions;
       if (csvImportMode === 'replace') {
         // REPLACE ALL: Complete fresh import from CSV (all placeholders gone!)
         updated = newQuestions;
       } else {
-        // APPEND: Remove any placeholders/empty questions, keep real existing questions
-        const realExisting = examQuestions.filter((q) => !isPlaceholderQuestion(q));
-        updated = [...realExisting, ...newQuestions];
+        // APPEND: Keep real existing questions, append new questions
+        updated = [...cleanExisting, ...newQuestions];
       }
 
       setExamQuestions(updated);
@@ -531,6 +549,36 @@ export const AdminCourseCreate: React.FC = () => {
       setCsvFileName('');
     } finally {
       setIsCsvImporting(false);
+    }
+  };
+
+  const handleUploadNewTemplate = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+
+    const validExtensions = ['pdf', 'png', 'jpg', 'jpeg'];
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (!validExtensions.includes(ext)) {
+      alert('Invalid file format. Only PDF, PNG, and JPG files are supported.');
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      alert('File size exceeds 10MB limit.');
+      return;
+    }
+
+    setIsUploadingCertTemplate(true);
+    try {
+      const uploaded = await dataProvider.uploadCertificateTemplateFile(file);
+      setCertificateTemplates((prev) => [uploaded, ...prev.filter((t) => t.id !== uploaded.id)]);
+      setSelectedCertificateTemplateId(uploaded.id);
+      showSuccessBanner(`Template "${uploaded.template_name}" uploaded and selected!`);
+    } catch (err: any) {
+      alert(err.message || 'Failed to upload certificate template.');
+    } finally {
+      setIsUploadingCertTemplate(false);
     }
   };
 
@@ -574,6 +622,17 @@ export const AdminCourseCreate: React.FC = () => {
     // 2. Save questions
     const dbQuestions = await dataProvider.getExamQuestionsAdmin(savedExamId);
     const activeDbIds = new Set<string>();
+
+    // Delete any placeholder questions from DB right away
+    for (const dbQ of dbQuestions) {
+      if (isPlaceholderQuestion(dbQ)) {
+        try {
+          await dataProvider.deleteExamQuestion(dbQ.id);
+        } catch (delErr) {
+          console.warn('Notice removing placeholder question from DB:', delErr);
+        }
+      }
+    }
 
     if (examQuestions.length > 0) {
       for (let idx = 0; idx < examQuestions.length; idx++) {
@@ -625,14 +684,24 @@ export const AdminCourseCreate: React.FC = () => {
         await dataProvider.publishExamination(savedExamId, true);
       } catch (e) {
         console.warn('Auto-publish examination notice:', e);
+        await dataProvider.updateExamination(savedExamId, { is_published: true }).catch(() => {});
       }
     }
 
     // 3. Save certificate template mapping
-    if (selectedCertificateTemplateId && typeof window !== 'undefined') {
+    if (selectedCertificateTemplateId) {
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(`tnv_course_cert_template_${targetCourseId}`, selectedCertificateTemplateId);
+        } catch {}
+      }
       try {
-        localStorage.setItem(`tnv_course_cert_template_${targetCourseId}`, selectedCertificateTemplateId);
-      } catch {}
+        await dataProvider.updateCourse(targetCourseId, {
+          certificate_template_id: selectedCertificateTemplateId,
+        });
+      } catch (tmplErr) {
+        console.warn('Could not save certificate_template_id directly to course:', tmplErr);
+      }
     }
   };
 
@@ -665,6 +734,7 @@ export const AdminCourseCreate: React.FC = () => {
         status: 'draft',
         is_paid: isPaid,
         price: isPaid ? (parseFloat(price) || 0) : 0,
+        certificate_template_id: selectedCertificateTemplateId || null,
       };
 
       let currentId = courseId;
@@ -723,6 +793,7 @@ export const AdminCourseCreate: React.FC = () => {
         status: 'published',
         is_paid: isPaid,
         price: isPaid ? (parseFloat(price) || 0) : 0,
+        certificate_template_id: selectedCertificateTemplateId || null,
       };
 
       let currentId = courseId;
@@ -1284,6 +1355,7 @@ export const AdminCourseCreate: React.FC = () => {
         thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
         is_paid: isPaid,
         price: isPaid ? (parseFloat(price) || 0) : 0,
+        certificate_template_id: selectedCertificateTemplateId || null,
       });
 
       await handleSaveExamForCourse(courseId);
@@ -2706,14 +2778,39 @@ export const AdminCourseCreate: React.FC = () => {
 
               {/* Added Questions List */}
               {examQuestions.length === 0 ? (
-                <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-2">
+                <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-3">
                   <HelpCircle className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto" />
                   <p className="text-xs font-semibold text-slate-500">
-                    No examination questions added yet. Use the builder above or click &quot;Add Sample Question&quot;.
+                    No examination questions added yet. Use the builder above, upload a CSV file, or click &quot;Add Sample Question&quot;.
                   </p>
                   <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
                     * Paid courses require an examination with at least 1 question to publish.
                   </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        setCsvPreview([]);
+                        setCsvFileName('');
+                        setIsCsvModalOpen(true);
+                      }}
+                      leftIcon={<Upload className="w-3.5 h-3.5" />}
+                      className="font-bold bg-[#1b6b3a] hover:bg-[#15532d] text-white"
+                    >
+                      Upload CSV Questions
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleAddSampleExamQuestion}
+                      leftIcon={<Sparkles className="w-3.5 h-3.5 text-amber-500" />}
+                    >
+                      Add Sample Question
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -2842,6 +2939,47 @@ export const AdminCourseCreate: React.FC = () => {
                   rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
                 >
                   Next: Review & Publish
+                </Button>
+              </div>
+            </div>
+
+            {/* Top Toolbar: Dropdown Selection & Inline Upload Button */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex-1 max-w-md">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Choose Certificate Template
+                </label>
+                <select
+                  value={selectedCertificateTemplateId}
+                  onChange={(e) => setSelectedCertificateTemplateId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
+                >
+                  {certificateTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.template_name} ({t.layout || 'classic'}) {t.file_path ? '• [Custom Upload]' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2 pt-2 sm:pt-0">
+                <input
+                  type="file"
+                  ref={certTemplateInputRef}
+                  onChange={handleUploadNewTemplate}
+                  accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => certTemplateInputRef.current?.click()}
+                  leftIcon={isUploadingCertTemplate ? <Upload className="w-4 h-4 animate-bounce" /> : <Upload className="w-4 h-4 text-emerald-600" />}
+                  className="font-bold border-emerald-600/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                  disabled={isUploadingCertTemplate}
+                >
+                  {isUploadingCertTemplate ? 'Uploading Template...' : 'Upload New Template (PDF/Image)'}
                 </Button>
               </div>
             </div>

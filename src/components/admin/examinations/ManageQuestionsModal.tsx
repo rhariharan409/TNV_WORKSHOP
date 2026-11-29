@@ -4,6 +4,7 @@ import { dataProvider } from '../../../lib/dataProvider';
 import {
   parseQuestionsCSV,
   downloadQuestionCSVTemplate,
+  isPlaceholderQuestion,
   ParsedQuestionRow,
 } from '../../../lib/csvQuestionParser';
 import { Modal } from '../../ui/Modal';
@@ -67,12 +68,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
   const isLocked = attemptsCount > 0;
 
-  const placeholderQuestions = questions.filter(
-    (q) =>
-      !q.question_text ||
-      !q.question_text.trim() ||
-      q.question_text.startsWith('What is the primary technical objective of Module')
-  );
+  const placeholderQuestions = questions.filter(isPlaceholderQuestion);
 
   const handlePurgePlaceholders = async () => {
     if (isLocked) return;
@@ -178,28 +174,41 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
     setFormError(null);
 
     const txt = qText.trim();
-    const optA = qOptA.trim();
-    const optB = qOptB.trim();
-    const optC = qOptC.trim();
-    const optD = qOptD.trim();
+    const optA = String(qOptA ?? '').trim();
+    const optB = String(qOptB ?? '').trim();
+    const optC = String(qOptC ?? '').trim();
+    const optD = String(qOptD ?? '').trim();
     const marksNum = parseInt(qMarks, 10) || 2;
 
-    if (!txt || !optA || !optB || !optC || !optD) {
-      setFormError('All question fields and 4 options must be filled.');
+    if (!txt) {
+      setFormError('Question prompt is required.');
       return;
     }
 
-    // Validation: Options must not be duplicated
-    const options = [optA, optB, optC, optD];
+    const rawOptions = [
+      { text: optA, origIdx: 0 },
+      { text: optB, origIdx: 1 },
+      { text: optC, origIdx: 2 },
+      { text: optD, origIdx: 3 },
+    ];
+    const nonBlankOpts = rawOptions.filter((o) => o.text.length > 0);
+
+    if (nonBlankOpts.length < 2) {
+      setFormError('At least 2 options (e.g. Option A and Option B) are required.');
+      return;
+    }
+
+    const options = nonBlankOpts.map((o) => o.text);
     const setOfOpts = new Set(options.map((o) => o.toLowerCase()));
-    if (setOfOpts.size !== 4) {
-      setFormError('Option values must not be duplicated. Each of the 4 options must be unique.');
+    if (setOfOpts.size !== options.length) {
+      setFormError('Each option value must be distinct (no duplicate options).');
       return;
     }
 
-    // Validation: Exactly one correct option index (0..3)
-    if (qCorrect < 0 || qCorrect > 3) {
-      setFormError('Please select exactly one correct option.');
+    // Determine correct option index:
+    const resolvedCorrectIdx = nonBlankOpts.findIndex((o) => o.origIdx === qCorrect);
+    if (resolvedCorrectIdx === -1) {
+      setFormError('The option selected as "Correct" is empty. Please select a valid option or enter its text.');
       return;
     }
 
@@ -209,7 +218,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
         await dataProvider.updateExamQuestion(editingQId, {
           question_text: txt,
           options,
-          correct_option_index: qCorrect,
+          correct_option_index: resolvedCorrectIdx,
           marks: marksNum,
         });
       } else {
@@ -217,7 +226,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
           exam_id: exam.id,
           question_text: txt,
           options,
-          correct_option_index: qCorrect,
+          correct_option_index: resolvedCorrectIdx,
           marks: marksNum,
           order_index: questions.length + 1,
         });

@@ -7,12 +7,12 @@ export const AdminLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
-      <div className="flex flex-1 min-h-screen relative overflow-x-hidden">
+    <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
+      <div className="flex flex-1 min-h-screen md:min-h-0 md:h-full relative overflow-x-hidden md:overflow-x-visible">
         <AdminSidebar mobileOpen={sidebarOpen} onCloseMobile={() => setSidebarOpen(false)} />
-        <div className="flex-1 flex flex-col min-w-0 w-full">
+        <div className="flex-1 flex flex-col min-w-0 w-full md:h-full md:overflow-y-auto">
           <DashboardHeader onToggleSidebar={() => setSidebarOpen((prev) => !prev)} />
-          <main className="flex-1 p-3.5 sm:p-5 lg:p-8 overflow-y-auto w-full max-w-full">
+          <main className="flex-1 p-3.5 sm:p-5 lg:p-8 w-full max-w-full">
             <Outlet />
           </main>
         </div>

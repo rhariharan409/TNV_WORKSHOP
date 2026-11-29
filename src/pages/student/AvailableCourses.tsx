@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
+import { cn, getCardAccent } from '../../lib/utils';
 import {
   Compass,
   BookOpen,
@@ -131,15 +132,19 @@ export const AvailableCourses: React.FC = () => {
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {courses.map((course) => {
+          {courses.map((course, idx) => {
             const enr = enrollmentsMap.get(course.id);
             const isPendingVerification = enr?.status === 'payment_verification_pending';
             const isActiveEnrolled = Boolean(enr) && !isPendingVerification;
+            const accent = getCardAccent(course.category || idx);
 
             return (
               <Card
                 key={course.id}
-                className="overflow-hidden flex flex-col justify-between border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow"
+                className={cn(
+                  "overflow-hidden flex flex-col justify-between border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow",
+                  accent.topBorder
+                )}
               >
                 <div>
                   <div className="relative h-48 w-full bg-slate-50 dark:bg-slate-900 overflow-hidden flex items-center justify-center p-3 border-b border-slate-100 dark:border-slate-800">

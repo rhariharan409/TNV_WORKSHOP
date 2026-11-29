@@ -23,89 +23,24 @@ import {
 } from 'lucide-react';
 
 const ISSUE_CATEGORIES = [
-  'Bug / Technical Issue',
+  'Technical Issue',
   'Course Content',
-  'Payment',
+  'Exam/Quiz',
   'Certificate',
-  'Account',
-  'Suggestion',
+  'Payment',
+  'Account/Login',
   'Other',
 ] as const;
 
 type IssueCategoryType = (typeof ISSUE_CATEGORIES)[number];
 
-const CATEGORY_SUBJECTS: Record<IssueCategoryType, string[]> = {
-  'Bug / Technical Issue': [
-    'Video / Playback Issue',
-    'Page Not Loading / Error',
-    'Login / Authentication Problem',
-    'Exam / Quiz Glitch',
-    'Assignment Upload Failed',
-    'Other',
-  ],
-  'Course Content': [
-    'Incorrect / Outdated Content',
-    'Missing Study Materials / Notes',
-    'Audio / Video Quality Issue',
-    'Curriculum Doubt / Question',
-    'Broken Links or References',
-    'Other',
-  ],
-  'Payment': [
-    'Payment not verified',
-    'Refund',
-    'Wrong amount',
-    'Invoice / Receipt Needed',
-    'Transaction Failed but Amount Deducted',
-    'Other',
-  ],
-  'Certificate': [
-    'Not received',
-    'Wrong details',
-    'Download issue',
-    'QR Verification Error',
-    'Name / Spelling Correction',
-    'Other',
-  ],
-  'Account': [
-    'Profile Details Update',
-    'Password Reset Issue',
-    'Email Address Change',
-    'Unenrollment Request',
-    'Duplicate Account Found',
-    'Other',
-  ],
-  'Suggestion': [
-    'New Course / Workshop Topic',
-    'Platform Feature Request',
-    'UI / UX Improvement',
-    'Schedule / Timing Suggestion',
-    'Other',
-  ],
-  'Other': [
-    'General Inquiry',
-    'Instructor Communication',
-    'Event / Masterclass Query',
-    'Other',
-  ],
-};
-
-const CATEGORY_TO_DB_MAP: Record<IssueCategoryType, Feedback['category']> = {
-  'Bug / Technical Issue': 'technical_issue',
-  'Course Content': 'improvement',
-  'Payment': 'complaint',
-  'Certificate': 'general',
-  'Account': 'general',
-  'Suggestion': 'improvement',
-  'Other': 'general',
-};
-
 export const FeedbackPage: React.FC = () => {
   const { user } = useAuth();
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
-  const [category, setCategory] = useState<IssueCategoryType>('Bug / Technical Issue');
+  const [category, setCategory] = useState<IssueCategoryType>('Technical Issue');
   const [subject, setSubject] = useState<string>('');
-  const [customSubject, setCustomSubject] = useState<string>('');
+  const [selectedCourseId, setSelectedCourseId] = useState<string>('');
+  const [enrolledCourses, setEnrolledCourses] = useState<{ id: string; title: string }[]>([]);
   const [description, setDescription] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState('');
@@ -118,9 +53,22 @@ export const FeedbackPage: React.FC = () => {
 
   const loadData = async () => {
     if (!user?.id) return;
-    const list = await dataProvider.getFeedbacks(user.id);
-    setFeedbacks(list);
-    setIsLoading(false);
+    try {
+      const [list, enrs] = await Promise.all([
+        dataProvider.getFeedbacks(user.id),
+        dataProvider.getStudentCourseEnrollments(user.id).catch(() => []),
+      ]);
+      setFeedbacks(list);
+      const courses = (enrs || []).map((e: any) => ({
+        id: e.course_id,
+        title: e.course?.title || 'Enrolled Course',
+      }));
+      setEnrolledCourses(courses);
+    } catch (e) {
+      console.warn('Error loading feedback data:', e);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -163,7 +111,7 @@ export const FeedbackPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const finalSubject = subject === 'Other' ? customSubject.trim() : subject.trim();
+    const finalSubject = subject.trim();
     if (!user?.id || !finalSubject || !description.trim()) return;
 
     setIsSubmitting(true);
@@ -177,19 +125,19 @@ export const FeedbackPage: React.FC = () => {
         );
       }
 
-      // 2. Submit ticket with attachment URLs
-      const dbCategory = CATEGORY_TO_DB_MAP[category] || 'general';
+      // 2. Submit ticket with category, free-text subject, and optional course_id
       await dataProvider.submitFeedback(
         user.id,
-        dbCategory,
+        category,
         finalSubject,
-        description,
-        uploadedUrls
+        description.trim(),
+        uploadedUrls,
+        selectedCourseId || undefined
       );
 
       setSuccess(true);
       setSubject('');
-      setCustomSubject('');
+      setSelectedCourseId('');
       setDescription('');
       setSelectedFiles([]);
       await loadData();
@@ -200,6 +148,8 @@ export const FeedbackPage: React.FC = () => {
       setIsSubmitting(false);
     }
   };
+
+  const isCourseRelatedCategory = ['Course Content', 'Exam/Quiz', 'Certificate'].includes(category);
 
   return (
     <div className="max-w-4xl mx-auto space-y-8">
@@ -228,15 +178,16 @@ export const FeedbackPage: React.FC = () => {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className={`grid grid-cols-1 ${isCourseRelatedCategory ? 'sm:grid-cols-2' : ''} gap-4`}>
             <Select
               label="Issue Category *"
               value={category}
               onChange={(e) => {
                 const newCat = e.target.value as IssueCategoryType;
                 setCategory(newCat);
-                setSubject('');
-                setCustomSubject('');
+                if (!['Course Content', 'Exam/Quiz', 'Certificate'].includes(newCat)) {
+                  setSelectedCourseId('');
+                }
               }}
               options={ISSUE_CATEGORIES.map((cat) => ({
                 value: cat,
@@ -244,37 +195,40 @@ export const FeedbackPage: React.FC = () => {
               }))}
             />
 
-            <Select
-              label="Subject *"
-              value={subject}
-              onChange={(e) => {
-                setSubject(e.target.value);
-                if (e.target.value !== 'Other') {
-                  setCustomSubject('');
-                }
-              }}
-              options={[
-                { value: '', label: '-- Select a Subject --' },
-                ...CATEGORY_SUBJECTS[category].map((sub) => ({
-                  value: sub,
-                  label: sub,
-                })),
-              ]}
-              required
-            />
+            {isCourseRelatedCategory && (
+              <Select
+                label="Related Enrolled Course (Optional)"
+                value={selectedCourseId}
+                onChange={(e) => setSelectedCourseId(e.target.value)}
+                options={[
+                  { value: '', label: '-- General / Not Course-Specific --' },
+                  ...enrolledCourses.map((c) => ({
+                    value: c.id,
+                    label: c.title,
+                  })),
+                ]}
+              />
+            )}
           </div>
 
-          {subject === 'Other' && (
-            <div className="pt-0.5">
-              <Input
-                label="Custom Subject *"
-                placeholder="Enter specific subject..."
-                value={customSubject}
-                onChange={(e) => setCustomSubject(e.target.value)}
-                required
-              />
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+              Subject * <span className="text-[10px] lowercase text-slate-400 font-normal">(short summary, max 100 characters)</span>
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={100}
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="e.g. Cannot access quiz in session 2, video playback error..."
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-[#eef3f8] dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a] transition-all"
+            />
+            <div className="flex justify-between text-[10px] text-slate-400 mt-1 px-1">
+              <span>Concise summary of your issue or request</span>
+              <span>{subject.length} / 100</span>
             </div>
-          )}
+          </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">

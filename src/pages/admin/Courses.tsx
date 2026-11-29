@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course } from '../../types/database';
-import { formatDate } from '../../lib/utils';
+import { formatDate, cn, getCardAccent } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -25,6 +25,7 @@ export const AdminCourses: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [courses, setCourses] = useState<Course[]>([]);
   const [publishedExamCourseIds, setPublishedExamCourseIds] = useState<Set<string>>(new Set());
+  const [existingExamCourseIds, setExistingExamCourseIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'main' | 'published'>(
@@ -56,7 +57,9 @@ export const AdminCourses: React.FC = () => {
       dataProvider.getExaminations(undefined, adminId, true),
     ]);
     setCourses(cList);
-    const pubCourseIds = new Set(eList.filter((e) => e.is_published).map((e) => e.course_id));
+    const existingIds = new Set(eList.map((e) => e.course_id).filter(Boolean) as string[]);
+    const pubCourseIds = new Set(eList.filter((e) => e.is_published).map((e) => e.course_id).filter(Boolean) as string[]);
+    setExistingExamCourseIds(existingIds);
     setPublishedExamCourseIds(pubCourseIds);
     setIsLoading(false);
   };
@@ -78,6 +81,17 @@ export const AdminCourses: React.FC = () => {
         switchTab('main');
       } else {
         await dataProvider.publishCourse(course.id, user.id);
+        // Ensure any configured examination for this course is published so enrolled students can take it
+        try {
+          const courseExams = await dataProvider.getExaminations(course.id);
+          for (const ex of courseExams) {
+            if (!ex.is_published) {
+              await dataProvider.publishExamination(ex.id, true).catch(async () => {
+                await dataProvider.updateExamination(ex.id, { is_published: true }).catch(() => {});
+              });
+            }
+          }
+        } catch {}
         showNotification(`"${course.title}" published! Placed into Published Courses section.`);
         switchTab('published');
       }
@@ -240,14 +254,18 @@ export const AdminCourses: React.FC = () => {
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {currentList.map((course) => {
+          {currentList.map((course, idx) => {
             const isPublished = Boolean(course.is_published);
             const isProcessing = actionLoading === course.id;
+            const accent = getCardAccent(course.category || idx);
 
             return (
               <Card
                 key={course.id}
-                className="overflow-hidden flex flex-col justify-between border-slate-200 dark:border-slate-800 shadow-sm hover:border-brand-green/40 transition-all"
+                className={cn(
+                  "overflow-hidden flex flex-col justify-between border-slate-200 dark:border-slate-800 shadow-sm hover:border-brand-green/40 transition-all",
+                  accent.topBorder
+                )}
               >
                 <div>
                   <div className="relative h-48 w-full bg-slate-50 dark:bg-slate-900 overflow-hidden flex items-center justify-center p-3 border-b border-slate-100 dark:border-slate-800">
@@ -305,7 +323,7 @@ export const AdminCourses: React.FC = () => {
                       </span>
                     </div>
 
-                    {!publishedExamCourseIds.has(course.id) && (
+                    {!existingExamCourseIds.has(course.id) && (
                       <div className="mt-2.5 p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
                         <span>No exam: students cannot earn a certificate.</span>

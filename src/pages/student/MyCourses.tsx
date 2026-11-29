@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Modal } from '../../components/ui/Modal';
+import { cn, getCardAccent } from '../../lib/utils';
 import {
   BookOpen,
   ArrowRight,
@@ -103,10 +104,15 @@ export const MyCourses: React.FC = () => {
             const progress = enr.progress_percentage || 0;
             const isCompleted = enr.is_completed || progress >= 100;
 
+            const accent = getCardAccent(course?.category || enr.id);
+
             return (
               <Card
                 key={enr.id}
-                className="overflow-hidden border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow"
+                className={cn(
+                  "overflow-hidden border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow",
+                  accent.topBorder
+                )}
               >
                 <div className="p-6 sm:p-8 space-y-6">
                   {/* Header Row */}
