@@ -37,6 +37,9 @@ export default {
           yellow: '#F5C518',
           'yellow-hover': '#E6B800',
           'yellow-tint': '#FFF6D6',
+          canvas: '#F0F4F1',
+          input: '#EEF3F8',
+          border: '#D0E7D9',
         },
         navy: {
           800: '#0B1E13',
