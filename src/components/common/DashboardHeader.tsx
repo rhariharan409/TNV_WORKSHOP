@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { getRoleDisplayLabel } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { Notification } from '../../types/database';
@@ -216,8 +217,10 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
   const isUserAdmin =
     role === 'admin' ||
     role === 'super_admin' ||
+    role === 'master_admin' ||
     user?.role === 'admin' ||
     user?.role === 'super_admin' ||
+    user?.role === 'master_admin' ||
     user?.email?.toLowerCase() === 'masteradmin@gmail.com' ||
     user?.email?.toLowerCase() === 'materadmin@gmail.com';
 
@@ -226,8 +229,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
   const isInAdminPortal = location.pathname.startsWith('/admin');
   const isInInstructorPortal = location.pathname.startsWith('/instructor');
 
-  const roleHierarchyLabel = isUserAdmin ? 'Admin' : isUserInstructor ? 'Instructor' : 'Student';
-  const roleHierarchyTier = isUserAdmin ? 'Tier 1' : isUserInstructor ? 'Tier 2' : 'Tier 3';
+  const effectiveRole =
+    user?.role ||
+    role ||
+    (isUserAdmin ? 'master_admin' : isUserInstructor ? 'instructor' : 'student');
+  const roleDisplayLabel = getRoleDisplayLabel(effectiveRole);
 
   const rawName = user?.full_name || (isUserAdmin ? 'masteradmin' : isUserInstructor ? 'Instructor' : 'Student');
   const displayName = rawName.replace(/materadmin/gi, 'masteradmin');
@@ -318,9 +324,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
 
         {/* Theme toggle */}
         <button
+          type="button"
           onClick={toggleTheme}
           className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
-          title="Toggle color mode"
+          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
         </button>
@@ -457,11 +465,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       : 'text-blue-600 dark:text-blue-400'
                   }
                 >
-                  {roleHierarchyLabel}
-                </span>
-                <span className="text-slate-300 dark:text-slate-600">•</span>
-                <span className="text-slate-400 font-semibold text-[9px]">
-                  {roleHierarchyTier}
+                  {roleDisplayLabel}
                 </span>
               </p>
             </div>
@@ -476,17 +480,17 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                   {isUserAdmin ? (
                     <>
                       <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
-                      <span className="text-amber-700 dark:text-amber-400">Admin Console</span>
+                      <span className="text-amber-700 dark:text-amber-400">{roleDisplayLabel}</span>
                     </>
                   ) : isUserInstructor ? (
                     <>
                       <GraduationCap className="w-3.5 h-3.5 text-[#1b6b3a]" />
-                      <span className="text-[#1b6b3a] dark:text-emerald-400">Instructor Portal</span>
+                      <span className="text-[#1b6b3a] dark:text-emerald-400">{roleDisplayLabel}</span>
                     </>
                   ) : (
                     <>
                       <User className="w-3.5 h-3.5 text-blue-600" />
-                      <span className="text-blue-700 dark:text-blue-400">Student Portal</span>
+                      <span className="text-blue-700 dark:text-blue-400">{roleDisplayLabel}</span>
                     </>
                   )}
                 </div>

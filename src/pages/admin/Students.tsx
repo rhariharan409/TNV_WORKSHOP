@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, Profile } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -37,6 +38,7 @@ interface StudentRow {
 
 export const AdminStudents: React.FC = () => {
   const { user } = useAuth();
+  const { isRestrictedAdmin } = usePermissions();
   const [courses, setCourses] = useState<Course[]>([]);
   const [studentRows, setStudentRows] = useState<StudentRow[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -48,7 +50,7 @@ export const AdminStudents: React.FC = () => {
   const loadData = async () => {
     if (!user) return;
     setIsLoading(true);
-    const adminId = user.role === 'super_admin' ? undefined : user.id;
+    const adminId = isRestrictedAdmin ? user.id : undefined;
 
     // 1. Fetch courses owned by this admin
     const adminCourses = await dataProvider.getCourses({ adminId });
@@ -85,7 +87,7 @@ export const AdminStudents: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, [user?.id]);
+  }, [user?.id, isRestrictedAdmin]);
 
   // Filtering
   const filteredRows = studentRows.filter((row) => {

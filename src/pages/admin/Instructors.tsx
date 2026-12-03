@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Profile, Course, CourseInstructor, CourseAssignmentRequest } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -30,8 +31,13 @@ import {
   Check,
 } from 'lucide-react';
 
-export const AdminInstructors: React.FC = () => {
+export interface AdminInstructorsProps {
+  embedded?: boolean;
+}
+
+export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = false }) => {
   const { user } = useAuth();
+  const { isRestrictedAdmin } = usePermissions();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState<'instructors' | 'requests'>(
@@ -79,10 +85,11 @@ export const AdminInstructors: React.FC = () => {
   const loadData = async () => {
     setIsLoading(true);
     try {
+      const adminId = isRestrictedAdmin ? user?.id : undefined;
       const [instrList, profList, courseList, assignList, reqList] = await Promise.all([
         dataProvider.getInstructors(),
         dataProvider.getProfiles(),
-        dataProvider.getCourses(),
+        dataProvider.getCourses({ adminId }),
         dataProvider.getCourseInstructors(),
         dataProvider.getCourseAssignmentRequests(),
       ]);
@@ -119,7 +126,7 @@ export const AdminInstructors: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [user?.id, isRestrictedAdmin]);
 
   // Handle promote user to instructor
   const handlePromote = async () => {
@@ -225,11 +232,14 @@ export const AdminInstructors: React.FC = () => {
     );
   });
 
-  // Students eligible for promotion
+  // Students eligible for promotion (hide admin_assistant everywhere, exclude self & staff roles)
   const eligibleStudents = allProfiles.filter(
     (p) =>
-      p.role !== 'admin' &&
+      p.id !== user?.id &&
+      p.role !== 'master_admin' &&
       p.role !== 'super_admin' &&
+      p.role !== 'admin' &&
+      p.role !== 'admin_assistant' &&
       p.role !== 'instructor' &&
       !instructors.some((i) => i.id === p.id)
   );
@@ -263,30 +273,52 @@ export const AdminInstructors: React.FC = () => {
       )}
 
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
-            <UserCheck className="w-7 h-7 text-[#1b6b3a]" />
-            <span>Instructor & Faculty Management</span>
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Promote academy members to instructors, configure course curriculum assignments, and manage access privileges.
+      {embedded ? (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {isRestrictedAdmin
+              ? 'Assign instructors to your assigned courses, manage faculty privileges, or review course requests.'
+              : 'Promote members to instructors, configure course curriculum assignments, and review faculty requests.'}
           </p>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setSelectedStudentId('');
+              setPromoteCourseIds([]);
+              setPromoteSearch('');
+              setIsPromoteModalOpen(true);
+            }}
+            leftIcon={<Plus className="w-4 h-4" />}
+          >
+            Promote User to Instructor
+          </Button>
         </div>
+      ) : (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
+              <UserCheck className="w-7 h-7 text-[#1b6b3a]" />
+              <span>Instructor & Faculty Management</span>
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              Promote academy members to instructors, configure course curriculum assignments, and manage access privileges.
+            </p>
+          </div>
 
-        <Button
-          variant="primary"
-          onClick={() => {
-            setSelectedStudentId('');
-            setPromoteCourseIds([]);
-            setPromoteSearch('');
-            setIsPromoteModalOpen(true);
-          }}
-          leftIcon={<Plus className="w-4 h-4" />}
-        >
-          Promote User to Instructor
-        </Button>
-      </div>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setSelectedStudentId('');
+              setPromoteCourseIds([]);
+              setPromoteSearch('');
+              setIsPromoteModalOpen(true);
+            }}
+            leftIcon={<Plus className="w-4 h-4" />}
+          >
+            Promote User to Instructor
+          </Button>
+        </div>
+      )}
 
 
       {/* KPI Stats - Matching Card Style of Image 2 */}
@@ -330,7 +362,7 @@ export const AdminInstructors: React.FC = () => {
         <button
           onClick={() => {
             setActiveTab('instructors');
-            setSearchParams({});
+            if (!embedded) setSearchParams({});
           }}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
             activeTab === 'instructors'
@@ -345,7 +377,7 @@ export const AdminInstructors: React.FC = () => {
         <button
           onClick={() => {
             setActiveTab('requests');
-            setSearchParams({ tab: 'requests' });
+            if (!embedded) setSearchParams({ tab: 'requests' });
           }}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
             activeTab === 'requests'

@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { getRoleDisplayLabel } from '../../context/PermissionsContext';
 import { cn } from '../../lib/utils';
 
 export interface AdminSidebarProps {
@@ -34,7 +35,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ mobileOpen = false, 
   const links = [
     { name: 'Dashboard & Analytics', href: '/admin/dashboard', icon: LayoutDashboard },
     { name: 'Courses', href: '/admin/courses', icon: BookOpen },
-    { name: 'Instructors', href: '/admin/instructors', icon: ShieldCheck },
+    { name: 'Assign', href: '/admin/assign', icon: ShieldCheck },
     { name: 'Student Management', href: '/admin/students', icon: Users },
     { name: 'Assignment Manager', href: '/admin/assignments', icon: FileText },
     { name: 'Submissions & Grading', href: '/admin/submissions', icon: FileCheck2 },
@@ -176,7 +177,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ mobileOpen = false, 
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#f5c518]" />
                   <span className="text-[10px] text-amber-300 font-bold uppercase tracking-wider truncate">
-                    Super Admin
+                    {getRoleDisplayLabel(user?.role)}
                   </span>
                 </div>
               </div>

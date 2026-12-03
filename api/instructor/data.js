@@ -9,13 +9,14 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, max-age=30');
 
   try {
-    const auth = await requireUser(req, ['instructor', 'admin', 'super_admin']);
+    const auth = await requireUser(req, ['instructor', 'admin', 'super_admin', 'master_admin']);
     if (auth.error) {
       return sendJson(res, auth.status || 401, { error: auth.error });
     }
 
     const adminClient = auth.adminClient;
-    const isCallerAdmin = auth.role === 'admin' || auth.role === 'super_admin';
+    const isCallerAdmin =
+      auth.role === 'admin' || auth.role === 'super_admin' || auth.role === 'master_admin';
 
     const parsedUrl = new URL(req.url, 'http://localhost');
     let instructorId;
@@ -42,7 +43,12 @@ export default async function handler(req, res) {
           .select('role')
           .eq('id', instructorId)
           .maybeSingle();
-        if (targetProfile && (targetProfile.role === 'admin' || targetProfile.role === 'super_admin')) {
+        if (
+          targetProfile &&
+          (targetProfile.role === 'admin' ||
+            targetProfile.role === 'super_admin' ||
+            targetProfile.role === 'master_admin')
+        ) {
           shouldReturnAllCourses = true;
         }
       }

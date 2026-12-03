@@ -34,6 +34,7 @@ import {
   AdminSettings,
   Profile,
   CourseInstructor,
+  CourseAdmin,
   CourseAssignmentRequest,
 } from '../types/database';
 import { generateUUID } from './utils';
@@ -167,6 +168,23 @@ export const dataProvider = {
   },
   getInstructorData(force = false): Promise<any> {
     return getInstructorData(force);
+  },
+  async getAdminAssignedCourseIds(adminId?: string): Promise<Set<string>> {
+    if (!adminId) return new Set<string>();
+    if (isSupabaseConfigured()) {
+      try {
+        const { data, error } = await supabase
+          .from('course_admins')
+          .select('course_id')
+          .eq('admin_id', adminId);
+        if (!error && Array.isArray(data)) {
+          return new Set(data.map((r: any) => r.course_id).filter(Boolean));
+        }
+      } catch (e) {
+        console.warn('Error fetching course_admins scope:', e);
+      }
+    }
+    return new Set<string>();
   },
   // ==========================================
   // 1. WORKSHOPS (Supabase Connected)
@@ -591,9 +609,10 @@ export const dataProvider = {
       }
 
       let filteredCourses = courses || [];
-      // Super admins see all courses regardless of created_by
+      // Restricted admins see only courses assigned in course_admins; super/master admins see all courses
       if (opts.adminId && !opts.isSuperAdmin) {
-        filteredCourses = filteredCourses.filter((c: any) => !c.created_by || c.created_by === opts.adminId);
+        const assignedIds = await this.getAdminAssignedCourseIds(opts.adminId);
+        filteredCourses = filteredCourses.filter((c: any) => assignedIds.has(c.id));
       }
       if (opts.publishedOnly) {
         filteredCourses = filteredCourses.filter(
@@ -1259,7 +1278,8 @@ export const dataProvider = {
       }
 
       if (adminId) {
-        results = results.filter((e) => !e.course?.created_by || e.course.created_by === adminId);
+        const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+        results = results.filter((e) => assignedIds.has(e.course_id || e.course?.id || ''));
       }
       return results;
     }
@@ -2231,7 +2251,8 @@ export const dataProvider = {
         } catch { }
       }
       if (adminId) {
-        enrollments = enrollments.filter((e) => !e.course?.created_by || e.course.created_by === adminId);
+        const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+        enrollments = enrollments.filter((e) => assignedIds.has(e.course_id || e.course?.id));
       }
 
       // 2. Fetch all modules, sessions, assignments, submissions, quiz attempts, and certificates
@@ -2774,14 +2795,20 @@ export const dataProvider = {
           if (courseId) flatQuery = flatQuery.eq('course_id', courseId);
           const flatRes = await flatQuery;
           if (!flatRes.error && flatRes.data) {
-            return flatRes.data as Assignment[];
+            let flatList = flatRes.data as Assignment[];
+            if (adminId) {
+              const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+              flatList = flatList.filter((a: any) => assignedIds.has(a.course_id));
+            }
+            return flatList;
           }
         } catch { }
         return [];
       }
       let list = (data || []) as Assignment[];
       if (adminId) {
-        list = list.filter((a: any) => !a.course?.created_by || a.course?.created_by === adminId);
+        const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+        list = list.filter((a: any) => assignedIds.has(a.course_id || a.course?.id));
       }
       return list;
     }
@@ -2885,7 +2912,10 @@ export const dataProvider = {
     }
 
     if (adminId) {
-      subs = subs.filter((s: any) => !s.assignment?.course?.created_by || s.assignment?.course?.created_by === adminId);
+      const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+      subs = subs.filter((s: any) =>
+        assignedIds.has(s.assignment?.course_id || s.assignment?.course?.id)
+      );
     }
     return subs;
   },
@@ -3281,7 +3311,8 @@ export const dataProvider = {
       });
 
       if (adminId) {
-        list = list.filter((e: any) => !e.course?.created_by || e.course?.created_by === adminId);
+        const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+        list = list.filter((e: any) => assignedIds.has(e.course_id || e.course?.id));
       }
 
       if (typeof window !== 'undefined') {
@@ -4121,7 +4152,10 @@ export const dataProvider = {
         }
       }
       if (adminId) {
-        attempts = attempts.filter((a: any) => !a.examination?.course?.created_by || a.examination?.course?.created_by === adminId);
+        const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+        attempts = attempts.filter((a: any) =>
+          assignedIds.has(a.examination?.course_id || a.examination?.course?.id)
+        );
       }
       return attempts;
     }
@@ -4143,7 +4177,8 @@ export const dataProvider = {
       }
       let list = (data || []) as Project[];
       if (adminId) {
-        list = list.filter((p: any) => !p.course?.created_by || p.course?.created_by === adminId);
+        const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+        list = list.filter((p: any) => assignedIds.has(p.course_id || p.course?.id));
       }
       return list;
     }
@@ -4317,7 +4352,7 @@ export const dataProvider = {
     });
   },
 
-  async getLiveSessions(courseId?: string): Promise<LiveSession[]> {
+  async getLiveSessions(courseId?: string, adminId?: string): Promise<LiveSession[]> {
     if (getCurrentUserRole() === 'instructor') {
       const json = await getInstructorData();
       if (json?.sessions) {
@@ -4328,6 +4363,7 @@ export const dataProvider = {
         return this.normalizeLiveSessions(list);
       }
     }
+    const assignedIds = adminId ? await this.getAdminAssignedCourseIds(adminId) : null;
     if (isSupabaseConfigured()) {
       try {
         let q = supabase
@@ -4343,12 +4379,14 @@ export const dataProvider = {
             .from('live_sessions')
             .select('*, course:courses(title, slug, instructor_name, is_published)');
           if (!fallbackRes.error && fallbackRes.data) {
-            return this.normalizeLiveSessions(fallbackRes.data);
+            const normalized = this.normalizeLiveSessions(fallbackRes.data);
+            return assignedIds ? normalized.filter((s) => assignedIds.has(s.course_id)) : normalized;
           }
           console.error('Error fetching live sessions from Supabase:', error);
           return [];
         }
-        return this.normalizeLiveSessions(data || []);
+        const normalized = this.normalizeLiveSessions(data || []);
+        return assignedIds ? normalized.filter((s) => assignedIds.has(s.course_id)) : normalized;
       } catch (err: any) {
         console.error('Error fetching live sessions from Supabase:', err);
         return [];
@@ -4356,9 +4394,12 @@ export const dataProvider = {
     }
 
     // Local fallback ONLY when Supabase is not configured
-    const local = getLocalStore<LiveSession[]>('live_sessions', []);
+    let local = getLocalStore<LiveSession[]>('live_sessions', []);
     if (courseId) {
-      return local.filter((s) => s.course_id === courseId);
+      local = local.filter((s) => s.course_id === courseId);
+    }
+    if (assignedIds) {
+      local = local.filter((s) => assignedIds.has(s.course_id));
     }
     return local;
   },
@@ -4547,7 +4588,7 @@ export const dataProvider = {
     }
   },
 
-  async getAttendance(liveSessionId?: string, studentId?: string): Promise<Attendance[]> {
+  async getAttendance(liveSessionId?: string, studentId?: string, adminId?: string): Promise<Attendance[]> {
     let dbRecords: Attendance[] = [];
     if (isSupabaseConfigured()) {
       try {
@@ -4595,7 +4636,13 @@ export const dataProvider = {
       map.set(`${r.live_session_id}_${r.student_id}`, r);
     });
 
-    return Array.from(map.values());
+    let merged = Array.from(map.values());
+    if (adminId) {
+      const scopedSessions = await this.getLiveSessions(undefined, adminId);
+      const allowedSessionIds = new Set(scopedSessions.map((s) => s.id));
+      merged = merged.filter((r) => allowedSessionIds.has(r.live_session_id));
+    }
+    return merged;
   },
 
   async markAttendance(
@@ -4705,11 +4752,11 @@ export const dataProvider = {
 
     let certs = Array.from(mergedMap.values());
     if (adminId) {
-      certs = certs.filter(
-        (c) =>
-          (c.course && (!c.course.created_by || c.course.created_by === adminId)) ||
-          (c.workshop && (!c.workshop.created_by || c.workshop.created_by === adminId))
-      );
+      const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+      certs = certs.filter((c) => {
+        const cId = c.course_id || c.course?.id;
+        return Boolean(cId && assignedIds.has(cId));
+      });
     }
     return certs;
   },
@@ -5132,7 +5179,7 @@ export const dataProvider = {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       currentUserId = user?.id;
-    } catch {}
+    } catch { }
 
     const newTemplate = await this.saveCertificateTemplate({
       template_name: cleanName,
@@ -6234,41 +6281,74 @@ export const dataProvider = {
     const courseIds = new Set(courses.map((c) => c.id));
     const workshopIds = new Set(workshops.map((w) => w.id));
 
-    const scopedSubmissions = submissions.filter((s) => !s.assignment?.course_id || courseIds.has(s.assignment.course_id));
+    const scopedSubmissions = submissions.filter((s) =>
+      adminId
+        ? Boolean(s.assignment?.course_id && courseIds.has(s.assignment.course_id))
+        : !s.assignment?.course_id || courseIds.has(s.assignment.course_id)
+    );
     const pendingEvals = scopedSubmissions.filter((s) => s.status === 'submitted' || s.status === 'under_review');
-    const scopedExams = exams.filter((e) => !e.examination?.course_id || courseIds.has(e.examination.course_id));
-    const scopedCerts = certs.filter((c) => (c.course_id && courseIds.has(c.course_id)) || (c.workshop_id && workshopIds.has(c.workshop_id)));
+    const scopedExams = exams.filter((e) =>
+      adminId
+        ? Boolean(e.examination?.course_id && courseIds.has(e.examination.course_id))
+        : !e.examination?.course_id || courseIds.has(e.examination.course_id)
+    );
+    const scopedCerts = certs.filter((c) =>
+      adminId
+        ? Boolean(c.course_id && courseIds.has(c.course_id))
+        : (c.course_id && courseIds.has(c.course_id)) || (c.workshop_id && workshopIds.has(c.workshop_id))
+    );
+    const scopedProjectSubmissions = adminId
+      ? projectSubmissions.filter((ps) => Boolean(ps.project?.course_id && courseIds.has(ps.project.course_id)))
+      : projectSubmissions;
 
     // Unique students enrolled in this admin's courses
     const enrolledStudentIds = new Set<string>();
     courseEnrs.forEach((e) => enrolledStudentIds.add(e.student_id));
-    if (adminId) {
-      workshopEnrs.filter((e) => workshopIds.has(e.workshop_id)).forEach((e) => enrolledStudentIds.add(e.student_id));
-    } else {
-      workshopEnrs.forEach((e) => enrolledStudentIds.add(e.student_id));
-    }
+    const scopedWorkshopEnrs = adminId
+      ? workshopEnrs.filter((e) => workshopIds.has(e.workshop_id))
+      : workshopEnrs;
+    scopedWorkshopEnrs.forEach((e) => enrolledStudentIds.add(e.student_id));
 
-    const totalRevenue = payments
-      .filter((p) => p.status === 'verified')
-      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const scopedPayments = adminId
+      ? payments.filter((p) => {
+          if (p.status !== 'verified') return false;
+          const pCourseId = (p as any).course_id;
+          const pWorkshopId = (p as any).workshop_id;
+          if (pCourseId) return courseIds.has(pCourseId);
+          if (pWorkshopId) return workshopIds.has(pWorkshopId);
+          return false;
+        })
+      : payments.filter((p) => p.status === 'verified');
+
+    const totalRevenue = scopedPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
     const publishedCourses = courses.filter((c) => Boolean(c.is_published));
     const activeCourseEnrs = courseEnrs.filter((e) => !e.status || e.status === 'active');
-    const activeWorkshopEnrs = workshopEnrs.filter((e) => e.status === 'approved');
+    const activeWorkshopEnrs = scopedWorkshopEnrs.filter((e) => e.status === 'approved');
+    const pendingWorkshopVerifs = scopedWorkshopEnrs.filter(
+      (e) => e.status === 'payment_verification_pending' || e.status === 'payment_pending'
+    ).length;
+    const pendingCourseVerifs = courseEnrs.filter(
+      (e) => e.status === 'payment_verification_pending' || e.status === 'payment_pending'
+    ).length;
+
+    const totalStudentCount = adminId
+      ? enrolledStudentIds.size
+      : allStudents.filter((s) => s.role === 'student').length || enrolledStudentIds.size;
 
     return {
       totalCourses: courses.length,
       totalPublishedCourses: publishedCourses.length,
       totalWorkshops: workshops.length,
-      totalRegisteredStudents: allStudents.filter((s) => s.role === 'student').length || enrolledStudentIds.size,
-      totalEnrolledStudents: enrolledStudentIds.size || allStudents.filter((s) => s.role === 'student').length,
+      totalRegisteredStudents: totalStudentCount,
+      totalEnrolledStudents: adminId ? enrolledStudentIds.size : enrolledStudentIds.size || allStudents.filter((s) => s.role === 'student').length,
       totalActiveEnrollments: activeCourseEnrs.length + activeWorkshopEnrs.length,
       totalCompletedEnrollments: courseEnrs.filter((e) => e.is_completed || e.status === 'completed').length,
       totalApprovedEnrollments: activeCourseEnrs.length + activeWorkshopEnrs.length,
-      pendingVerificationsCount: workshopEnrs.filter((e) => e.status === 'payment_verification_pending' || e.status === 'payment_pending').length,
+      pendingVerificationsCount: pendingCourseVerifs + pendingWorkshopVerifs,
       totalAssignmentsSubmitted: scopedSubmissions.length,
       pendingAssignmentEvaluations: pendingEvals.length,
-      totalProjectsSubmitted: projectSubmissions.length,
+      totalProjectsSubmitted: scopedProjectSubmissions.length,
       totalExamsTaken: scopedExams.length,
       totalCertificatesIssued: scopedCerts.filter((c) => c.status === 'issued').length,
       totalRevenue,
@@ -6347,10 +6427,16 @@ export const dataProvider = {
 
   async promoteToInstructor(userId: string): Promise<void> {
     if (isSupabaseConfigured()) {
-      try {
-        await supabase.from('profiles').update({ role: 'instructor' }).eq('id', userId);
-      } catch (e) {
-        console.warn('Supabase update profile role to instructor notice:', e);
+      const { error } = await supabase.rpc('assign_role', {
+        target_user_id: userId,
+        new_role: 'instructor',
+      });
+      if (error) {
+        console.warn('assign_role RPC notice, trying profile fallback:', error.message);
+        const { error: fbErr } = await supabase.from('profiles').update({ role: 'instructor' }).eq('id', userId);
+        if (fbErr) {
+          throw new Error(error.message || fbErr.message || 'Failed to promote user to instructor.');
+        }
       }
     }
     // Update local cache
@@ -6386,13 +6472,24 @@ export const dataProvider = {
   },
 
   async revokeInstructorRole(userId: string): Promise<void> {
+    let roleRevoked = true;
     if (isSupabaseConfigured()) {
-      try {
-        await supabase.from('profiles').update({ role: 'student' }).eq('id', userId);
+      const { data, error } = await supabase.rpc('revoke_role', {
+        target_user_id: userId,
+      });
+      if (error) {
+        console.warn('revoke_role RPC notice, trying fallback:', error.message);
+        const { error: fbErr } = await supabase.from('profiles').update({ role: 'student' }).eq('id', userId);
+        if (fbErr) {
+          throw new Error(error.message || fbErr.message || 'Failed to revoke instructor role.');
+        }
         await supabase.from('course_instructors').delete().eq('instructor_id', userId);
-      } catch (e) {
-        console.warn('Supabase revoke instructor notice:', e);
+      } else if (data && typeof data === 'object' && 'role_revoked' in data) {
+        roleRevoked = Boolean((data as any).role_revoked);
       }
+    }
+    if (!roleRevoked) {
+      return;
     }
     // Update local cache
     const profiles = getLocalStore<Profile[]>('profiles', []);
@@ -6549,6 +6646,91 @@ export const dataProvider = {
     );
   },
 
+  async getCourseAdmins(courseId?: string, adminId?: string): Promise<CourseAdmin[]> {
+    let list: CourseAdmin[] = [];
+    if (isSupabaseConfigured()) {
+      let query = supabase
+        .from('course_admins')
+        .select('*, course:courses(*), admin:profiles!course_admins_admin_id_fkey(*)');
+      if (courseId) query = query.eq('course_id', courseId);
+      if (adminId) query = query.eq('admin_id', adminId);
+      const { data, error } = await query;
+      if (!error && data) {
+        list = data as CourseAdmin[];
+      } else {
+        let fallback = supabase.from('course_admins').select('*');
+        if (courseId) fallback = fallback.eq('course_id', courseId);
+        if (adminId) fallback = fallback.eq('admin_id', adminId);
+        const { data: raw } = await fallback;
+        if (raw) list = raw as CourseAdmin[];
+      }
+    }
+    return list;
+  },
+
+  async assignRole(targetUserId: string, newRole: 'super_admin' | 'admin' | 'instructor'): Promise<void> {
+    if (!isSupabaseConfigured()) {
+      const profiles = getLocalStore<Profile[]>('profiles', []);
+      const idx = profiles.findIndex((p) => p.id === targetUserId);
+      if (idx >= 0) {
+        profiles[idx].role = newRole;
+        setLocalStore('profiles', profiles);
+      }
+      return;
+    }
+    const { error } = await supabase.rpc('assign_role', {
+      target_user_id: targetUserId,
+      new_role: newRole,
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to assign role.');
+    }
+  },
+
+  async revokeRole(targetUserId: string): Promise<{ roleRevoked: boolean; remainingCourses: number }> {
+    if (!isSupabaseConfigured()) {
+      const profiles = getLocalStore<Profile[]>('profiles', []);
+      const idx = profiles.findIndex((p) => p.id === targetUserId);
+      if (idx >= 0) {
+        profiles[idx].role = 'student';
+        setLocalStore('profiles', profiles);
+      }
+      return { roleRevoked: true, remainingCourses: 0 };
+    }
+    const { data, error } = await supabase.rpc('revoke_role', {
+      target_user_id: targetUserId,
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to revoke role.');
+    }
+    return {
+      roleRevoked: Boolean((data as any)?.role_revoked ?? true),
+      remainingCourses: Number((data as any)?.remaining_courses ?? 0),
+    };
+  },
+
+  async assignAdminToCourse(courseId: string, adminId: string): Promise<void> {
+    if (!isSupabaseConfigured()) return;
+    const { error } = await supabase.rpc('assign_admin_to_course', {
+      course_id: courseId,
+      admin_id: adminId,
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to assign course to admin.');
+    }
+  },
+
+  async unassignAdminFromCourse(courseId: string, adminId: string): Promise<void> {
+    if (!isSupabaseConfigured()) return;
+    const { error } = await supabase.rpc('unassign_admin_from_course', {
+      course_id: courseId,
+      admin_id: adminId,
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to remove course from admin.');
+    }
+  },
+
   async getInstructorAssignedCourseIds(instructorId: string): Promise<string[]> {
     const assignments = await this.getCourseInstructors(undefined, instructorId);
     return assignments.map((a) => a.course_id);
@@ -6559,10 +6741,14 @@ export const dataProvider = {
     if (typeof window !== 'undefined') {
       try {
         const authSession = localStorage.getItem('tnv_auth_session');
-        const role = authSession ? JSON.parse(authSession)?.role : null;
-        if (role === 'admin' || role === 'super_admin') {
+        const parsedSession = authSession ? JSON.parse(authSession) : null;
+        const role = parsedSession?.role || null;
+        if (role === 'super_admin' || role === 'master_admin') {
           const allCourses = await this.getCourses();
           return allCourses;
+        }
+        if (role === 'admin' && parsedSession?.id) {
+          return this.getCourses({ adminId: parsedSession.id });
         }
       } catch { }
     }

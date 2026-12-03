@@ -2,6 +2,8 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { ToastProvider } from './context/ToastContext';
+import { PermissionsProvider } from './context/PermissionsContext';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
 import { ConfigBanner } from './components/common/ConfigBanner';
 
@@ -19,6 +21,7 @@ import { AuthCallback } from './pages/auth/AuthCallback';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { AboutPage } from './pages/AboutPage';
+import { PublicAboutPage } from './pages/PublicAboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { VerifyCertificatePage } from './pages/VerifyCertificatePage';
 
@@ -53,6 +56,7 @@ import { AdminCertificates } from './pages/admin/Certificates';
 import { AdminCertificateTemplates } from './pages/admin/CertificateTemplates';
 import { AdminFeedback } from './pages/admin/Feedback';
 import { AdminInstructors } from './pages/admin/Instructors';
+import { AdminAssign } from './pages/admin/Assign';
 import { AdminReports } from './pages/admin/Reports';
 import { AdminSettingsPage } from './pages/admin/Settings';
 import { AdminNotifications } from './pages/admin/Notifications';
@@ -73,7 +77,9 @@ export function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <BrowserRouter>
+        <ToastProvider>
+          <PermissionsProvider>
+            <BrowserRouter>
           <Routes>
             {/* STARTING TNV WORKSHOP WEBSITE AUTH & SIGN IN (Matching Image 2) */}
             <Route path="/" element={<LoginPage />} />
@@ -82,7 +88,7 @@ export function App() {
             <Route path="/auth/callback" element={<AuthCallback />} />
             <Route path="/complete-registration" element={<Navigate to="/student/dashboard" replace />} />
             <Route path="/verify-certificate/:id" element={<VerifyCertificatePage />} />
-            <Route path="/about" element={<Navigate to="/" replace />} />
+            <Route path="/about" element={<PublicAboutPage />} />
             <Route path="/contact" element={<Navigate to="/" replace />} />
             <Route path="/courses" element={<Navigate to="/" replace />} />
             <Route path="/workshops" element={<Navigate to="/" replace />} />
@@ -92,7 +98,7 @@ export function App() {
             <Route
               path="/student/courses/:id"
               element={
-                <ProtectedRoute allowedRoles={['student', 'admin', 'super_admin']}>
+                <ProtectedRoute allowedRoles={['student', 'admin', 'super_admin', 'master_admin']}>
                   <CourseView />
                 </ProtectedRoute>
               }
@@ -100,7 +106,7 @@ export function App() {
             <Route
               path="/student/courses/:id/modules/:moduleId"
               element={
-                <ProtectedRoute allowedRoles={['student', 'admin', 'super_admin']}>
+                <ProtectedRoute allowedRoles={['student', 'admin', 'super_admin', 'master_admin']}>
                   <ModuleView />
                 </ProtectedRoute>
               }
@@ -110,7 +116,7 @@ export function App() {
             <Route
               path="/student"
               element={
-                <ProtectedRoute allowedRoles={['student', 'admin', 'super_admin']}>
+                <ProtectedRoute allowedRoles={['student', 'admin', 'super_admin', 'master_admin']}>
                   <StudentLayout />
                 </ProtectedRoute>
               }
@@ -131,11 +137,11 @@ export function App() {
               <Route path="notifications" element={<NotificationsPage />} />
             </Route>
 
-            {/* ADMIN PORTAL (Protected, Role: admin / super_admin) */}
+            {/* ADMIN PORTAL (Protected, Role: admin / super_admin / master_admin) */}
             <Route
               path="/admin"
               element={
-                <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+                <ProtectedRoute allowedRoles={['admin', 'super_admin', 'master_admin']}>
                   <AdminLayout />
                 </ProtectedRoute>
               }
@@ -143,6 +149,7 @@ export function App() {
               <Route index element={<Navigate to="/admin/dashboard" replace />} />
               <Route path="dashboard" element={<AdminDashboard />} />
               <Route path="students" element={<AdminStudents />} />
+              <Route path="assign" element={<AdminAssign />} />
               <Route path="instructors" element={<AdminInstructors />} />
               <Route path="courses" element={<AdminCourses />} />
               <Route path="courses/create" element={<AdminCourseCreate />} />
@@ -161,11 +168,11 @@ export function App() {
               <Route path="settings" element={<AdminSettingsPage />} />
             </Route>
 
-            {/* INSTRUCTOR PORTAL (Protected, Role: instructor / admin / super_admin) */}
+            {/* INSTRUCTOR PORTAL (Protected, Role: instructor / admin / super_admin / master_admin) */}
             <Route
               path="/instructor"
               element={
-                <ProtectedRoute allowedRoles={['instructor', 'admin', 'super_admin']}>
+                <ProtectedRoute allowedRoles={['instructor', 'admin', 'super_admin', 'master_admin']}>
                   <InstructorLayout />
                 </ProtectedRoute>
               }
@@ -187,7 +194,9 @@ export function App() {
             {/* Fallback to home */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </BrowserRouter>
+            </BrowserRouter>
+          </PermissionsProvider>
+        </ToastProvider>
       </AuthProvider>
     </ThemeProvider>
   );

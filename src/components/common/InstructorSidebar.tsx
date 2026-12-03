@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { getRoleDisplayLabel } from '../../context/PermissionsContext';
 import { cn } from '../../lib/utils';
 
 export interface InstructorSidebarProps {
@@ -152,7 +153,7 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#f5c518]" />
                   <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider truncate">
-                    Course Instructor
+                    {user?.role === 'instructor' ? 'Course Instructor' : getRoleDisplayLabel(user?.role)}
                   </span>
                 </div>
               </div>

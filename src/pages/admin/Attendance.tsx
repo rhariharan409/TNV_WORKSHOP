@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { exportToCSV } from '../../lib/csvExport';
 import { LiveSession, Profile, Attendance, Course } from '../../types/database';
@@ -21,6 +23,9 @@ import {
 } from 'lucide-react';
 
 export const AdminAttendance: React.FC = () => {
+  const { user } = useAuth();
+  const { isRestrictedAdmin } = usePermissions();
+  const adminId = isRestrictedAdmin ? user?.id : undefined;
   const [searchParams, setSearchParams] = useSearchParams();
   const [courses, setCourses] = useState<Course[]>([]);
   const [sessions, setSessions] = useState<LiveSession[]>([]);
@@ -39,8 +44,8 @@ export const AdminAttendance: React.FC = () => {
 
   useEffect(() => {
     Promise.all([
-      dataProvider.getCourses(),
-      dataProvider.getLiveSessions(),
+      dataProvider.getCourses({ adminId }),
+      dataProvider.getLiveSessions(undefined, adminId),
       dataProvider.getProfiles(),
     ]).then(([cList, sList, pList]) => {
       setCourses(cList);
@@ -57,9 +62,12 @@ export const AdminAttendance: React.FC = () => {
       } else if (sList.length > 0) {
         setSelectedSessionId(sList[0].id);
         setSessionFilter(sList[0].id);
+      } else {
+        setSelectedSessionId('');
+        setSessionFilter('all');
       }
     });
-  }, []);
+  }, [user?.id, isRestrictedAdmin]);
 
   // Filtered sessions based on selected course
   const availableSessions = courseFilter === 'all'

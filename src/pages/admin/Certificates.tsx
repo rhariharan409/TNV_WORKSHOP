@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Certificate, Course, CourseEnrollment, Profile, Workshop } from '../../types/database';
 import { downloadCertificate } from '../../lib/certificateGenerator';
@@ -14,8 +15,9 @@ import { Link } from 'react-router-dom';
 
 export const AdminCertificates: React.FC = () => {
   const { user } = useAuth();
-  const isAdminUser = user?.role === 'admin' || user?.role === 'super_admin';
-  const adminId = user?.role === 'super_admin' ? undefined : user?.id;
+  const { isAnyAdmin, isRestrictedAdmin } = usePermissions();
+  const isAdminUser = isAnyAdmin;
+  const adminId = isRestrictedAdmin ? user?.id : undefined;
 
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -73,7 +75,7 @@ export const AdminCertificates: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, [user?.id]);
+  }, [user?.id, isRestrictedAdmin]);
 
   useEffect(() => {
     if (selectedCourseId && selectedCourseId !== 'all' && selectedCourseId !== 'workshops') {

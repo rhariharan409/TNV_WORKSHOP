@@ -225,7 +225,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const isProfileAdmin =
         isAdminAccount ||
         profileData?.role === 'admin' ||
-        profileData?.role === 'super_admin';
+        profileData?.role === 'super_admin' ||
+        profileData?.role === 'master_admin';
 
       // 2. FOR STUDENTS: READ public.signup_records
       if (!isProfileAdmin) {
@@ -261,9 +262,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           full_name: cleanName,
           email: cleanEmailStr,
           role: isProfileAdmin
-            ? profileData.role === 'admin' || profileData.role === 'super_admin'
+            ? profileData.role === 'admin' ||
+              profileData.role === 'super_admin' ||
+              profileData.role === 'master_admin'
               ? profileData.role
-              : 'super_admin'
+              : 'master_admin'
             : (profileData.role as UserRole) || 'student',
         };
       } else {
@@ -273,7 +276,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           full_name:
             signInData.user.user_metadata?.full_name?.replace(/materadmin/gi, 'masteradmin') ||
             (isProfileAdmin ? 'masteradmin' : 'TNV Student'),
-          role: isProfileAdmin ? 'super_admin' : 'student',
+          role: isProfileAdmin ? 'master_admin' : 'student',
           college_name: isProfileAdmin ? 'TNV Workshop Academy' : 'Engineering College',
           department: isProfileAdmin ? 'Administration' : 'Information Technology',
           year_of_study: isProfileAdmin ? 'Faculty' : '3rd Year',
@@ -306,7 +309,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id: 'd0a9d721-5698-4b5d-b744-64448476057b',
         email: 'masteradmin@gmail.com',
         full_name: 'masteradmin',
-        role: 'super_admin',
+        role: 'master_admin',
         college_name: 'TNV Workshop Academy',
         department: 'Administration',
         year_of_study: 'Faculty',
@@ -318,7 +321,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(fallbackAdminProfile);
       localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(fallbackAdminProfile));
       setIsLoading(false);
-      return { success: true, role: 'super_admin' };
+      return { success: true, role: 'master_admin' };
     }
 
     // Demo student fallback

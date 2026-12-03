@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { LiveSession, Course } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -26,6 +27,8 @@ import {
 
 export const AdminLiveSessions: React.FC = () => {
   const { user } = useAuth();
+  const { isRestrictedAdmin } = usePermissions();
+  const adminId = isRestrictedAdmin ? user?.id : undefined;
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -49,8 +52,8 @@ export const AdminLiveSessions: React.FC = () => {
     setIsLoading(true);
     try {
       const [sList, allCourses] = await Promise.all([
-        dataProvider.getLiveSessions(),
-        dataProvider.getCourses(),
+        dataProvider.getLiveSessions(undefined, adminId),
+        dataProvider.getCourses({ adminId }),
       ]);
 
       setSessions(sList);
@@ -74,7 +77,7 @@ export const AdminLiveSessions: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [user?.id, isRestrictedAdmin]);
 
   // Compute live timing status
   const getSessionTimingStatus = (dateStr: string, startStr: string, endStr: string) => {

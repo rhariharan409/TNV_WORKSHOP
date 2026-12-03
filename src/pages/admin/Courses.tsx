@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course } from '../../types/database';
 import { formatDate, cn, getCardAccent } from '../../lib/utils';
@@ -21,6 +22,7 @@ import {
 
 export const AdminCourses: React.FC = () => {
   const { user } = useAuth();
+  const { isFullAdmin, isRestrictedAdmin } = usePermissions();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [courses, setCourses] = useState<Course[]>([]);
@@ -46,12 +48,9 @@ export const AdminCourses: React.FC = () => {
   const loadData = async () => {
     if (!user) return;
     setIsLoading(true);
-    // Super admins see all courses regardless of created_by
-    const isSuperAdmin =
-      user.role === 'super_admin' ||
-      user.email?.toLowerCase() === 'masteradmin@gmail.com' ||
-      user.email?.toLowerCase() === 'materadmin@gmail.com';
-    const adminId = isSuperAdmin ? undefined : user.id;
+    // Super / Master admins see all courses; regular admins see only course_admins courses
+    const isSuperAdmin = isFullAdmin;
+    const adminId = isRestrictedAdmin ? user.id : undefined;
     const [cList, eList] = await Promise.all([
       dataProvider.getCourses({ adminId, isSuperAdmin }),
       dataProvider.getExaminations(undefined, adminId, true),
@@ -66,7 +65,7 @@ export const AdminCourses: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, [user?.id]);
+  }, [user?.id, isFullAdmin, isRestrictedAdmin]);
 
   const handleTogglePublish = async (course: Course) => {
     if (!user) return;

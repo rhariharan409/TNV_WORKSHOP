@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment } from '../../types/database';
 import { formatCurrency, formatDate } from '../../lib/utils';
@@ -27,6 +28,7 @@ import {
 
 export const AdminDashboard: React.FC = () => {
   const { user } = useAuth();
+  const { isRestrictedAdmin } = usePermissions();
   const [metrics, setMetrics] = useState<any>(null);
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
@@ -44,7 +46,7 @@ export const AdminDashboard: React.FC = () => {
     if (!user) return;
     setIsLoading(true);
     try {
-      const adminId = user.role === 'super_admin' ? undefined : user.id;
+      const adminId = isRestrictedAdmin ? user.id : undefined;
 
       const [m, cList] = await Promise.all([
         dataProvider.getAdminDashboardMetrics(adminId),
@@ -65,7 +67,7 @@ export const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     loadDashboard();
-  }, [user?.id]);
+  }, [user?.id, isRestrictedAdmin]);
 
   // Load course-specific activity when selectedCourseId changes
   useEffect(() => {

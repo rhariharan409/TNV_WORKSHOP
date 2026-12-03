@@ -68,15 +68,17 @@ export const PublicNavbar: React.FC = () => {
         {/* Action Controls */}
         <div className="hidden md:flex items-center gap-3">
           <button
+            type="button"
             onClick={toggleTheme}
             className="p-2 rounded-xl text-slate-500 hover:bg-brand-green-tint/60 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
-            title="Toggle color theme"
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-brand-yellow" /> : <Moon className="w-4 h-4" />}
           </button>
 
           {isAuthenticated ? (
-            <Link to={role === 'admin' || role === 'super_admin' ? '/admin/dashboard' : role === 'instructor' ? '/instructor/dashboard' : '/student/dashboard'}>
+            <Link to={role === 'admin' || role === 'super_admin' || role === 'master_admin' ? '/admin/dashboard' : role === 'instructor' ? '/instructor/dashboard' : '/student/dashboard'}>
               <Button variant="primary" size="sm" rightIcon={<ArrowRight className="w-4 h-4" />}>
                 Go to Portal
               </Button>
@@ -100,8 +102,11 @@ export const PublicNavbar: React.FC = () => {
         {/* Mobile Menu Toggle */}
         <div className="flex items-center gap-2 md:hidden">
           <button
+            type="button"
             onClick={toggleTheme}
             className="p-2 text-slate-500 dark:text-slate-400"
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-brand-yellow" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -130,7 +135,7 @@ export const PublicNavbar: React.FC = () => {
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2">
             {isAuthenticated ? (
               <Link
-                to={role === 'admin' || role === 'super_admin' ? '/admin/dashboard' : role === 'instructor' ? '/instructor/dashboard' : '/student/dashboard'}
+                to={role === 'admin' || role === 'super_admin' || role === 'master_admin' ? '/admin/dashboard' : role === 'instructor' ? '/instructor/dashboard' : '/student/dashboard'}
                 onClick={() => setMobileMenuOpen(false)}
               >
                 <Button variant="primary" size="sm" className="w-full">

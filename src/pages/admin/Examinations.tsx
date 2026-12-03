@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Examination, Course, ExamAttempt } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -30,7 +31,8 @@ import { Link } from 'react-router-dom';
 
 export const AdminExaminations: React.FC = () => {
   const { user } = useAuth();
-  const adminId = user?.role === 'super_admin' ? undefined : user?.id;
+  const { isRestrictedAdmin } = usePermissions();
+  const adminId = isRestrictedAdmin ? user?.id : undefined;
 
   const [exams, setExams] = useState<Examination[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -69,7 +71,7 @@ export const AdminExaminations: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, [user?.id]);
+  }, [user?.id, isRestrictedAdmin]);
 
   // Publish / Unpublish Toggle
   const handleTogglePublish = async (exam: Examination) => {

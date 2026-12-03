@@ -1,4 +1,6 @@
 import React from 'react';
+import { Moon, Sun } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 
 interface AuthCardLayoutProps {
   children: React.ReactNode;
@@ -11,8 +13,21 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
   welcomeTitle = 'Welcome back!',
   welcomeSubtitle = 'Your events, tasks, certificates and learning modules are waiting. Sign in to pick up where your learning journey left off.',
 }) => {
+  const { theme, toggleTheme } = useTheme();
+
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-tnv-canvas dark:bg-slate-950 p-4 font-sans text-slate-800 dark:text-slate-100 selection:bg-tnv-green selection:text-white overflow-x-hidden">
+    <div className="relative min-h-screen w-full flex items-center justify-center bg-tnv-canvas dark:bg-slate-950 px-4 pt-16 pb-6 md:p-4 font-sans text-slate-800 dark:text-slate-100 selection:bg-tnv-green selection:text-white overflow-x-hidden transition-colors">
+      {/* Theme toggle */}
+      <button
+        type="button"
+        onClick={toggleTheme}
+        className="absolute top-4 right-4 z-30 p-2.5 rounded-full bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 shadow-sm hover:bg-white dark:hover:bg-slate-800 transition-colors"
+        title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+        aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      >
+        {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+      </button>
+
       {/* Single centered card */}
       <div className="max-w-5xl w-full rounded-3xl overflow-hidden shadow-xl bg-white dark:bg-slate-900 grid grid-cols-1 md:grid-cols-2">
         {/* Left column: Form */}

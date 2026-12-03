@@ -5,7 +5,7 @@ export default async function handler(req, res) {
     return sendJson(res, 200, { ok: true });
   }
 
-  const auth = await requireUser(req, ['instructor', 'admin', 'super_admin']);
+  const auth = await requireUser(req, ['instructor', 'admin', 'super_admin', 'master_admin']);
   if (auth.error) {
     return sendJson(res, auth.status || 401, { error: auth.error });
   }

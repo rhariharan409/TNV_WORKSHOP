@@ -1,21 +1,42 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { UserRole } from '../../types/database';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
   allowedRoles?: UserRole[];
+  requiredPermission?: string;
 }
+
+const RedirectWithToast: React.FC<{ to: string; state?: any; message?: string }> = ({
+  to,
+  state,
+  message,
+}) => {
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    if (message) {
+      showToast(message, 'error');
+    }
+  }, [message, showToast]);
+
+  return <Navigate to={to} state={state} replace />;
+};
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
   allowedRoles,
+  requiredPermission,
 }) => {
   const { isAuthenticated, role, isLoading } = useAuth();
+  const { can, isLoading: permissionsLoading } = usePermissions();
   const location = useLocation();
 
-  if (isLoading) {
+  if (isLoading || (requiredPermission && permissionsLoading)) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-slate-50 dark:bg-slate-950">
         <div className="flex flex-col items-center gap-3">
@@ -32,21 +53,54 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
+  const isAnyAdmin = role === 'admin' || role === 'super_admin' || role === 'master_admin';
+  const isFullAdmin = role === 'super_admin' || role === 'master_admin';
+
+  const getFallbackPath = () => {
+    if (role === 'instructor') return '/instructor/dashboard';
+    if (role === 'student') return '/student/dashboard';
+    return '/admin/dashboard';
+  };
+
   if (allowedRoles && !allowedRoles.includes(role)) {
-    // If admin or super_admin visits student or instructor routes, allow full access
-    if ((role === 'admin' || role === 'super_admin') && (allowedRoles.includes('student') || allowedRoles.includes('instructor'))) {
+    // Allow full admins (super_admin / master_admin) on any admin route
+    if (
+      isFullAdmin &&
+      (allowedRoles.includes('admin') ||
+        allowedRoles.includes('super_admin') ||
+        allowedRoles.includes('master_admin'))
+    ) {
+      if (requiredPermission && !can(requiredPermission)) {
+        return (
+          <RedirectWithToast
+            to={getFallbackPath()}
+            message="You do not have permission to access that page."
+          />
+        );
+      }
       return <>{children}</>;
     }
-    // If instructor tries to visit unauthorized routes, redirect to instructor dashboard
-    if (role === 'instructor') {
-      return <Navigate to="/instructor/dashboard" replace />;
+
+    // If any admin visits student or instructor routes, allow full access
+    if (isAnyAdmin && (allowedRoles.includes('student') || allowedRoles.includes('instructor'))) {
+      return <>{children}</>;
     }
-    // If student tries to visit admin routes, redirect to student dashboard
-    if (role === 'student') {
-      return <Navigate to="/student/dashboard" replace />;
-    }
-    // If admin visits student routes, they can browse student view or admin dashboard
-    return <Navigate to="/admin/dashboard" replace />;
+
+    return (
+      <RedirectWithToast
+        to={getFallbackPath()}
+        message="You do not have permission to access that page."
+      />
+    );
+  }
+
+  if (requiredPermission && !can(requiredPermission)) {
+    return (
+      <RedirectWithToast
+        to={getFallbackPath()}
+        message="You do not have permission to access that page."
+      />
+    );
   }
 
   return <>{children}</>;

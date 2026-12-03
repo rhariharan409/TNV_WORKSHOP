@@ -28,27 +28,30 @@ export const AuthCallback: React.FC = () => {
           console.warn('refreshProfile notice in callback:', e);
         }
 
-        // 1. Check if admin user
+        // 1. Check existing profile role first, then metadata/email fallback
         const email = (user.email || '').toLowerCase();
-        const isAdmin =
-          email === 'masteradmin@gmail.com' ||
-          email === 'materadmin@gmail.com' ||
-          user.user_metadata?.role === 'admin' ||
-          user.user_metadata?.role === 'super_admin';
+        let existingRole: string | null = null;
+        try {
+          const { data: existingProf } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', user.id)
+            .maybeSingle();
+          existingRole = existingProf?.role || null;
+        } catch (e) {}
 
-        let isInstructor = false;
-        if (!isAdmin) {
-          try {
-            const { data: existingProf } = await supabase
-              .from('profiles')
-              .select('role')
-              .eq('id', user.id)
-              .maybeSingle();
-            if (existingProf?.role === 'instructor' || user.user_metadata?.role === 'instructor') {
-              isInstructor = true;
-            }
-          } catch (e) {}
-        }
+        const metaRole = user.user_metadata?.role;
+        const resolvedRole = existingRole || metaRole;
+        const isMasterAdminEmail =
+          email === 'masteradmin@gmail.com' || email === 'materadmin@gmail.com';
+
+        const isAdmin =
+          isMasterAdminEmail ||
+          resolvedRole === 'admin' ||
+          resolvedRole === 'super_admin' ||
+          resolvedRole === 'master_admin';
+
+        const isInstructor = !isAdmin && resolvedRole === 'instructor';
 
         // 2. Ensure profile exists in public.profiles for Google sign-in user
         try {
@@ -58,6 +61,17 @@ export const AuthCallback: React.FC = () => {
             userMeta.name ||
             (user.email ? user.email.split('@')[0] : 'TNV Student');
 
+          const defaultRole =
+            resolvedRole === 'admin' ||
+            resolvedRole === 'super_admin' ||
+            resolvedRole === 'master_admin'
+              ? resolvedRole
+              : isMasterAdminEmail
+              ? 'master_admin'
+              : isInstructor
+              ? 'instructor'
+              : 'student';
+
           await supabase
             .from('profiles')
             .upsert(
@@ -65,7 +79,7 @@ export const AuthCallback: React.FC = () => {
                 id: user.id,
                 email: (user.email || '').toLowerCase(),
                 full_name: fullName,
-                role: isAdmin ? 'super_admin' : isInstructor ? 'instructor' : 'student',
+                role: defaultRole,
               },
               { onConflict: 'id', ignoreDuplicates: true }
             );

@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { getRoleDisplayLabel } from '../../context/PermissionsContext';
 import { cn } from '../../lib/utils';
 
 export interface StudentSidebarProps {
@@ -29,6 +30,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
   const { logout, user } = useAuth();
 
   const isUserAdmin =
+    user?.role === 'master_admin' ||
     user?.role === 'super_admin' ||
     user?.role === 'admin' ||
     user?.email?.toLowerCase() === 'masteradmin@gmail.com' ||
@@ -172,7 +174,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#f5c518]" />
                   <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider truncate">
-                    {isUserAdmin ? 'Super Admin' : 'Enrolled Student'}
+                    {isUserAdmin ? getRoleDisplayLabel(user?.role) : 'Enrolled Student'}
                   </span>
                 </div>
               </div>

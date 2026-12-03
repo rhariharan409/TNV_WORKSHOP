@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { exportToCSV } from '../../lib/csvExport';
 import { formatDate } from '../../lib/utils';
@@ -23,6 +25,10 @@ import {
 } from 'lucide-react';
 
 export const AdminReports: React.FC = () => {
+  const { user } = useAuth();
+  const { isRestrictedAdmin } = usePermissions();
+  const adminId = isRestrictedAdmin ? user?.id : undefined;
+
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [enrollments, setEnrollments] = useState<any[]>([]);
@@ -35,12 +41,12 @@ export const AdminReports: React.FC = () => {
   useEffect(() => {
     setIsLoading(true);
     Promise.all([
-      dataProvider.getCourses(),
-      dataProvider.getEnrollments(),
-      dataProvider.getAssignmentSubmissions(),
-      dataProvider.getExamAttempts(),
-      dataProvider.getAttendance(),
-      dataProvider.getCertificates(),
+      dataProvider.getCourses({ adminId }),
+      adminId ? dataProvider.getCourseEnrollments(undefined, undefined, adminId) : dataProvider.getEnrollments(),
+      dataProvider.getAssignmentSubmissions(undefined, undefined, adminId),
+      dataProvider.getExamAttempts(undefined, adminId),
+      dataProvider.getAttendance(undefined, undefined, adminId),
+      dataProvider.getCertificates(adminId),
     ])
       .then(([cList, enrs, subs, exms, atts, certs]) => {
         setCourses(cList);
@@ -51,7 +57,7 @@ export const AdminReports: React.FC = () => {
         setCertificates(certs);
       })
       .finally(() => setIsLoading(false));
-  }, []);
+  }, [user?.id, isRestrictedAdmin]);
 
   const selectedCourse = courses.find((c) => c.id === selectedCourseId);
 
@@ -182,9 +188,9 @@ export const AdminReports: React.FC = () => {
       Student_Email: e.student?.email,
       College: e.student?.college_name,
       Department: e.student?.department,
-      Workshop: e.workshop?.title,
+      Workshop: e.workshop?.title || e.course?.title,
       Status: e.status,
-      Registered_At: e.registered_at,
+      Registered_At: e.registered_at || e.enrolled_at,
       Approved_At: e.approved_at || 'N/A',
     }));
     exportToCSV('TNV_All_Student_Enrollments_Report', rows);

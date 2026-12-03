@@ -63,6 +63,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
       const isAdmin =
         res.role === 'admin' ||
         res.role === 'super_admin' ||
+        res.role === 'master_admin' ||
         cleanEmail === 'masteradmin@gmail.com' ||
         cleanEmail === 'materadmin@gmail.com' ||
         cleanEmail === 'masteradmin' ||
@@ -93,6 +94,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
   };
 
   const isUserAdmin =
+    user?.role === 'master_admin' ||
     user?.role === 'super_admin' ||
     user?.role === 'admin' ||
     user?.email?.toLowerCase() === 'masteradmin@gmail.com' ||

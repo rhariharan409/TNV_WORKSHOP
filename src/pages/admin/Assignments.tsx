@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Assignment, Course, AssignmentSubmission } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -27,7 +28,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 
 export const AdminAssignments: React.FC = () => {
   const { user } = useAuth();
-  const adminId = user?.role === 'super_admin' ? undefined : user?.id;
+  const { isRestrictedAdmin } = usePermissions();
+  const adminId = isRestrictedAdmin ? user?.id : undefined;
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -76,7 +78,7 @@ export const AdminAssignments: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, [user?.id]);
+  }, [user?.id, isRestrictedAdmin]);
 
   const handleSelectCourse = (cId: string | null) => {
     setSelectedCourseId(cId);

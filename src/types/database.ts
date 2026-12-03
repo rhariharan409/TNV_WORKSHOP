@@ -3,7 +3,22 @@
 // Comprehensive TypeScript Definitions for all 32 Database Entities
 // ==============================================================================
 
-export type UserRole = 'student' | 'instructor' | 'admin' | 'super_admin';
+export type UserRole =
+  | 'student'
+  | 'instructor'
+  | 'admin_assistant'
+  | 'admin'
+  | 'super_admin'
+  | 'master_admin';
+
+export const ROLE_LEVELS: Record<UserRole, number> = {
+  student: 1,
+  instructor: 2,
+  admin_assistant: 3,
+  admin: 4,
+  super_admin: 5,
+  master_admin: 6,
+};
 
 export type EnrollmentStatus =
   | 'registered'
@@ -59,6 +74,7 @@ export interface Profile {
   department?: string | null;
   year_of_study?: string | null;
   role: UserRole;
+  role_level?: number;
   avatar_url?: string | null;
   is_suspended?: boolean;
   created_at: string;
@@ -586,4 +602,22 @@ export interface CourseAssignmentRequest {
   reviewed_at?: string | null;
   instructor?: Profile;
   course?: Course;
+}
+
+export interface RolePermission {
+  id: string;
+  role: UserRole;
+  permission: string;
+  description?: string | null;
+  created_at: string;
+}
+
+export interface CourseAdmin {
+  id: string;
+  course_id: string;
+  admin_id: string;
+  assigned_by?: string | null;
+  created_at: string;
+  course?: Course;
+  admin?: Profile;
 }

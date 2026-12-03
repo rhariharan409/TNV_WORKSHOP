@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { AssignmentSubmission, Course, Assignment } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -31,7 +32,8 @@ import {
 
 export const AdminSubmissions: React.FC = () => {
   const { user } = useAuth();
-  const adminId = user?.role === 'super_admin' ? undefined : user?.id;
+  const { isRestrictedAdmin } = usePermissions();
+  const adminId = isRestrictedAdmin ? user?.id : undefined;
 
   // Active Tab: 'audit' (100% completion dossiers) or 'submissions' (individual assignments)
   const [activeTab, setActiveTab] = useState<'audit' | 'submissions'>('audit');
@@ -81,7 +83,7 @@ export const AdminSubmissions: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, [user?.id]);
+  }, [user?.id, isRestrictedAdmin]);
 
   // Open the printable Audit Review modal
   const handleOpenReview = (audit: StudentCourseAuditItem) => {

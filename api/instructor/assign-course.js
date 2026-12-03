@@ -9,7 +9,7 @@ export default async function handler(req, res) {
     return sendJson(res, 405, { error: 'Method not allowed' });
   }
 
-  const auth = await requireUser(req, ['admin', 'super_admin']);
+  const auth = await requireUser(req, ['admin', 'super_admin', 'master_admin']);
   if (auth.error) {
     return sendJson(res, auth.status || 401, { error: auth.error });
   }
@@ -21,6 +21,18 @@ export default async function handler(req, res) {
       body = JSON.parse(body);
     }
     const { courseId, instructorId } = body || {};
+
+    if (auth.role === 'admin') {
+      const { data: ca } = await adminClient
+        .from('course_admins')
+        .select('id')
+        .eq('course_id', courseId)
+        .eq('admin_id', auth.user.id)
+        .maybeSingle();
+      if (!ca) {
+        return sendJson(res, 403, { error: 'Forbidden: You are not assigned as admin for this course.' });
+      }
+    }
 
     const { data, error } = await adminClient
       .from('course_instructors')
