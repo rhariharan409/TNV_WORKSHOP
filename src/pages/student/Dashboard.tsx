@@ -11,7 +11,9 @@ import {
   Notification,
   AdminSettings,
   SessionProgress,
+  OverallLeaderboardEntry,
 } from '../../types/database';
+import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 import { formatCurrency, formatDate, cn, getCardAccent } from '../../lib/utils';
 import { downloadCertificate } from '../../lib/certificateGenerator';
 import { Button } from '../../components/ui/Button';
@@ -37,6 +39,8 @@ import {
   Lock,
   ExternalLink,
   Sparkles,
+  Trophy,
+  Crown,
 } from 'lucide-react';
 
 export const StudentDashboard: React.FC = () => {
@@ -70,6 +74,8 @@ export const StudentDashboard: React.FC = () => {
     unreadNotifications: 0,
   });
   const [certEligibility, setCertEligibility] = useState<any>(null);
+  const [topLearners, setTopLearners] = useState<OverallLeaderboardEntry[]>([]);
+  const [isOverallLbOpen, setIsOverallLbOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   const loadData = async () => {
@@ -85,6 +91,7 @@ export const StudentDashboard: React.FC = () => {
         appSettings,
         dashMetrics,
         examCardsData,
+        overallLbData,
       ] = await Promise.all([
         dataProvider.getStudentCourseEnrollments(user.id),
         dataProvider.getCourses({ publishedOnly: true }),
@@ -94,6 +101,7 @@ export const StudentDashboard: React.FC = () => {
         dataProvider.getAdminSettings(),
         dataProvider.getStudentDashboardMetrics(user.id),
         dataProvider.getExamsForStudent(user.id).catch(() => []),
+        dataProvider.getOverallLeaderboard().catch(() => []),
       ]);
 
       setCourseEnrollments(courseEnrs);
@@ -104,6 +112,7 @@ export const StudentDashboard: React.FC = () => {
       setNotifications(notifList);
       setSettings(appSettings);
       setMetrics(dashMetrics);
+      setTopLearners(overallLbData || []);
     } catch (err) {
       console.error('Failed to load student dashboard data:', err);
     } finally {
@@ -645,6 +654,81 @@ export const StudentDashboard: React.FC = () => {
             )}
           </Card>
 
+          {/* Top Learners Widget (Overall Platform Ranking) */}
+          <Card className="p-5 space-y-3 border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Trophy className="w-4 h-4 text-amber-500" />
+                <span>Top Learners</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsOverallLbOpen(true)}
+                className="text-[11px] font-bold text-[#1b6b3a] dark:text-emerald-400 hover:underline"
+              >
+                View full leaderboard
+              </button>
+            </div>
+
+            {topLearners.length === 0 ? (
+              <p className="text-xs text-slate-400 py-3 text-center">
+                Complete courses and assessments to appear on the Top Learners board.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {topLearners.slice(0, 3).map((entry, idx) => (
+                  <div
+                    key={`${entry.rank}-${entry.display_name}-${idx}`}
+                    className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs ${
+                      entry.is_current_user
+                        ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700'
+                        : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-5 text-center font-black text-amber-600 dark:text-amber-400 shrink-0">
+                        {entry.rank === 1 ? (
+                          <Crown className="w-4 h-4 text-amber-500 mx-auto" />
+                        ) : (
+                          `#${entry.rank}`
+                        )}
+                      </span>
+                      <div className="w-7 h-7 rounded-full bg-[#1b6b3a] text-white font-bold text-[11px] flex items-center justify-center shrink-0">
+                        {entry.initials}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-white truncate">
+                          {entry.display_name}
+                          {entry.is_current_user && (
+                            <span className="ml-1 text-[10px] text-[#1b6b3a] dark:text-emerald-400">
+                              (You)
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          {entry.courses_completed} completed • {entry.avg_score}% avg
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                {(() => {
+                  const myEntry = topLearners.find((e) => e.is_current_user);
+                  if (!myEntry) return null;
+                  return (
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                      <span className="text-slate-500 font-medium">Your overall rank</span>
+                      <Badge variant="success">
+                        #{myEntry.rank} • {myEntry.courses_completed} completed ({myEntry.avg_score}%)
+                      </Badge>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+          </Card>
+
           {/* Recent Notifications */}
           <Card className="p-5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
@@ -671,6 +755,12 @@ export const StudentDashboard: React.FC = () => {
           </Card>
         </div>
       </div>
+
+      <CourseLeaderboardModal
+        isOpen={isOverallLbOpen}
+        onClose={() => setIsOverallLbOpen(false)}
+        initialTab="overall"
+      />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
+import { LiveSessionCheckInBox } from '../../components/student/LiveSessionCheckInBox';
 import { LiveSession, Attendance, CourseEnrollment, NotesRequest } from '../../types/database';
 import { formatDate } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
@@ -150,20 +151,19 @@ export const LiveSessions: React.FC = () => {
     }
   };
 
-  // Join Live Session handler
+  // Join Live Session handler: log joined_at BEFORE opening meeting link
   const handleJoinLiveSession = async (session: LiveSession) => {
     if (!user?.id) return;
     setJoiningSessionId(session.id);
 
     try {
-      // Mark attendance automatically in database
-      await dataProvider.markAttendance(session.id, user.id, 'present', 'Student joined Google Meet room');
+      await dataProvider.logLiveSessionJoin(session.id, user.id);
 
       // Refresh attendance records
       const updatedAttendance = await dataProvider.getAttendance(undefined, user.id);
       setAttendanceRecords(updatedAttendance);
     } catch (err) {
-      console.warn('Could not auto-mark attendance:', err);
+      console.warn('Could not log session join automatically:', err);
     } finally {
       setJoiningSessionId(null);
     }
@@ -351,9 +351,27 @@ export const LiveSessions: React.FC = () => {
 
                       {/* Attendance Badge */}
                       {att && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Attendance Verified: Present
-                        </span>
+                        att.status === 'present' ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Attendance Verified: Present
+                          </span>
+                        ) : att.status === 'late' ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                            <Clock className="w-3.5 h-3.5" /> Attendance: Late (&gt;15 min)
+                          </span>
+                        ) : att.status === 'excused' ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Attendance: Excused
+                          </span>
+                        ) : att.joined_at && (s.require_check_in_code ?? true) ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                            <Clock className="w-3.5 h-3.5" /> Joined • Enter 6-digit code to verify
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                            Attendance: Absent
+                          </span>
+                        )
                       )}
 
                       {/* Notes Status Badge */}
@@ -390,13 +408,44 @@ export const LiveSessions: React.FC = () => {
                     {/* Participation / Notes Action Row */}
                     <div className="text-[11px] pt-1">
                       {isLive ? (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                          <Sparkles className="w-3.5 h-3.5" /> Google Meet room is open. Click Join below to enter and record attendance.
-                        </span>
+                        <div className="space-y-2">
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                            <Sparkles className="w-3.5 h-3.5" />{' '}
+                            {(s.require_check_in_code ?? true)
+                              ? 'Click Join Session to log your join time, then enter the 6-digit check-in code shared by your instructor.'
+                              : 'Google Meet room is open. Click Join Session within the window to record attendance automatically.'}
+                          </span>
+                          {user?.id && (
+                            <LiveSessionCheckInBox
+                              session={s}
+                              studentId={user.id}
+                              attendance={att}
+                              isLive={isLive}
+                              onCheckedIn={async () => {
+                                const updated = await dataProvider.getAttendance(undefined, user.id);
+                                setAttendanceRecords(updated);
+                              }}
+                            />
+                          )}
+                        </div>
                       ) : !isEnded ? (
-                        <span className="text-slate-400 flex items-center gap-1">
-                          <Lock className="w-3 h-3" /> Access unlocks strictly at scheduled time ({s.start_time}). Early entry is prohibited.
-                        </span>
+                        <div className="space-y-2">
+                          <span className="text-slate-400 flex items-center gap-1">
+                            <Lock className="w-3 h-3" /> Access unlocks strictly at scheduled time ({s.start_time}). Early entry is prohibited.
+                          </span>
+                          {user?.id && (
+                            <LiveSessionCheckInBox
+                              session={s}
+                              studentId={user.id}
+                              attendance={att}
+                              isLive={false}
+                              onCheckedIn={async () => {
+                                const updated = await dataProvider.getAttendance(undefined, user.id);
+                                setAttendanceRecords(updated);
+                              }}
+                            />
+                          )}
+                        </div>
                       ) : (
                         <div className="flex items-center gap-3 pt-1">
                           <Button
@@ -429,7 +478,7 @@ export const LiveSessions: React.FC = () => {
                         rightIcon={<ExternalLink className="w-4 h-4" />}
                         className="bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-lg shadow-brand-600/20 px-6 py-2.5 text-xs"
                       >
-                        Join Live Class (Google Meet)
+                        Join Session (Google Meet)
                       </Button>
                     ) : isEnded ? (
                       <Button

@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
-import { Course, Module, Session, SessionProgress, Quiz } from '../../types/database';
+import { Course, CourseStudentGrade, Module, Session, SessionProgress, Quiz } from '../../types/database';
+import { StudentMyGradeCard } from '../../components/student/StudentMyGradeCard';
+import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 import { parseGoogleDriveLink } from '../../lib/utils';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -39,6 +41,7 @@ import {
   Bell,
   Info,
   Send,
+  Trophy,
 } from 'lucide-react';
 
 // Helper to ensure Quiz / Milestone Assessments are ALWAYS ordered LAST in every module
@@ -85,8 +88,11 @@ export const CourseView: React.FC = () => {
   const [activeSessionId, setActiveSessionId] = useState<string>('');
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
 
-  // Top tabs: curriculum, about, announcements, bookmarks, qa
-  const [activeTab, setActiveTab] = useState<'curriculum' | 'about' | 'announcements' | 'bookmarks' | 'qa'>('curriculum');
+  // Top tabs: curriculum, about, grade, announcements, bookmarks, qa
+  const [activeTab, setActiveTab] = useState<'curriculum' | 'about' | 'grade' | 'announcements' | 'bookmarks' | 'qa'>('curriculum');
+  const [myGrade, setMyGrade] = useState<CourseStudentGrade | null>(null);
+  const [loadingGrade, setLoadingGrade] = useState(false);
+  const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
   const [bookmarkedSessionIds, setBookmarkedSessionIds] = useState<Set<string>>(new Set());
 
   const [activeVideoIndex, setActiveVideoIndex] = useState<number>(0);
@@ -112,6 +118,19 @@ export const CourseView: React.FC = () => {
   const [courseExam, setCourseExam] = useState<any | null>(null);
   const [examAttempt, setExamAttempt] = useState<any | null>(null);
   const [isExamPassed, setIsExamPassed] = useState<boolean>(false);
+
+  // Load student's grade breakdown for this course
+  useEffect(() => {
+    if (!course?.id || !user?.id) return;
+    setLoadingGrade(true);
+    dataProvider
+      .getCourseStudentGrades(course.id, user.id)
+      .then((rows) => {
+        setMyGrade(rows[0] || null);
+      })
+      .catch(() => setMyGrade(null))
+      .finally(() => setLoadingGrade(false));
+  }, [course?.id, user?.id, activeTab, isExamPassed]);
 
   // Assignment submission state
   const [assignmentText, setAssignmentText] = useState('');
@@ -825,6 +844,20 @@ export const CourseView: React.FC = () => {
             </button>
 
             <button
+              onClick={() => setActiveTab('grade')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shrink-0 ${
+                activeTab === 'grade'
+                  ? 'bg-brand-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5" />
+              <span>
+                My Grade{myGrade ? ` (${myGrade.grade_letter})` : ''}
+              </span>
+            </button>
+
+            <button
               onClick={() => setActiveTab('announcements')}
               className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shrink-0 ${
                 activeTab === 'announcements'
@@ -858,6 +891,15 @@ export const CourseView: React.FC = () => {
             >
               <MessageSquare className="w-3.5 h-3.5" />
               <span>Q&A</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsLeaderboardOpen(true)}
+              className="px-3 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shrink-0 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/50"
+            >
+              <Trophy className="w-3.5 h-3.5 text-amber-500" />
+              <span>Leaderboard</span>
             </button>
 
             <div className="hidden lg:flex items-center gap-1 pl-2 border-l border-slate-200 dark:border-slate-800">
@@ -909,30 +951,39 @@ export const CourseView: React.FC = () => {
       {/* 2. MAIN LEARNING ENVIRONMENT LAYOUT (100% Full Width Screen) */}
       {/* ======================================================== */}
       <main className="w-full px-4 sm:px-6 lg:px-8 pt-5">
-        {/* Render Secondary Tabs (About, Announcements, Bookmarks, QA) */}
+        {/* Render Secondary Tabs (About, My Grade, Announcements, Bookmarks, QA) */}
         {activeTab === 'about' && (
-          <Card className="p-8 max-w-4xl mx-auto space-y-6">
-            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-              About {course.title}
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-              {course.description || 'Comprehensive university-grade course curriculum designed in accordance with national academic standards.'}
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
-              <div>
-                <span className="text-slate-400 block font-semibold">Duration</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{course.duration || '6 Weeks (36 Hours)'}</span>
+          <div className="max-w-4xl mx-auto space-y-6">
+            <Card className="p-8 space-y-6">
+              <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
+                About {course.title}
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                {course.description || 'Comprehensive university-grade course curriculum designed in accordance with national academic standards.'}
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
+                <div>
+                  <span className="text-slate-400 block font-semibold">Duration</span>
+                  <span className="font-extrabold text-slate-900 dark:text-white">{course.duration || '6 Weeks (36 Hours)'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block font-semibold">Instructor</span>
+                  <span className="font-extrabold text-slate-900 dark:text-white">{course.instructor_name || 'Thamilaran'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block font-semibold">Graduation Benchmark</span>
+                  <span className="font-extrabold text-brand-600">Standard Module Assessment Criteria</span>
+                </div>
               </div>
-              <div>
-                <span className="text-slate-400 block font-semibold">Instructor</span>
-                <span className="font-extrabold text-slate-900 dark:text-white">{course.instructor_name || 'Thamilaran'}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block font-semibold">Graduation Benchmark</span>
-                <span className="font-extrabold text-brand-600">Standard Module Assessment Criteria</span>
-              </div>
-            </div>
-          </Card>
+            </Card>
+            <StudentMyGradeCard grade={myGrade} isLoading={loadingGrade} />
+          </div>
+        )}
+
+        {activeTab === 'grade' && (
+          <div className="max-w-4xl mx-auto">
+            <StudentMyGradeCard grade={myGrade} isLoading={loadingGrade} />
+          </div>
         )}
 
         {activeTab === 'announcements' && (
@@ -2169,6 +2220,13 @@ export const CourseView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <CourseLeaderboardModal
+        isOpen={isLeaderboardOpen}
+        onClose={() => setIsLeaderboardOpen(false)}
+        courseId={course.id}
+        courseTitle={course.title}
+      />
     </div>
   );
 };

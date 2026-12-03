@@ -22,7 +22,9 @@ import {
   CreditCard,
   AlertCircle,
   HelpCircle,
+  Trophy,
 } from 'lucide-react';
+import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 
 export const AvailableCourses: React.FC = () => {
   const { user } = useAuth();
@@ -46,6 +48,7 @@ export const AvailableCourses: React.FC = () => {
 
   // Syllabus Modal State
   const [syllabusCourse, setSyllabusCourse] = useState<Course | null>(null);
+  const [leaderboardCourse, setLeaderboardCourse] = useState<Course | null>(null);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -209,7 +212,7 @@ export const AvailableCourses: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                     <Button
                       variant="outline"
                       size="sm"
@@ -220,8 +223,17 @@ export const AvailableCourses: React.FC = () => {
                       Syllabus
                     </Button>
 
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setLeaderboardCourse(course)}
+                      leftIcon={<Trophy className="w-3.5 h-3.5 text-amber-500" />}
+                    >
+                      Leaderboard
+                    </Button>
+
                     {isActiveEnrolled ? (
-                      <Link to={`/student/courses/${course.id}`} className="flex-1">
+                      <Link to={`/student/courses/${course.id}`} className="w-full sm:w-auto sm:flex-1">
                         <Button variant="primary" size="sm" className="w-full bg-[#1b6b3a] hover:bg-[#15542d] text-white" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
                           Continue
                         </Button>
@@ -230,7 +242,7 @@ export const AvailableCourses: React.FC = () => {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="flex-1 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20 text-xs font-semibold"
+                        className="w-full sm:w-auto sm:flex-1 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20 text-xs font-semibold"
                         onClick={() => setPendingVerificationCourse(course)}
                         leftIcon={<Clock className="w-3.5 h-3.5 text-amber-500" />}
                       >
@@ -240,7 +252,7 @@ export const AvailableCourses: React.FC = () => {
                       <Button
                         variant="primary"
                         size="sm"
-                        className="flex-1 bg-[#1b6b3a] hover:bg-[#15542d] text-white"
+                        className="w-full sm:w-auto sm:flex-1 bg-[#1b6b3a] hover:bg-[#15542d] text-white"
                         onClick={() => handleStartEnrollment(course)}
                         rightIcon={<GraduationCap className="w-3.5 h-3.5" />}
                       >
@@ -498,6 +510,18 @@ export const AvailableCourses: React.FC = () => {
           )}
         </div>
       </Modal>
+
+      <CourseLeaderboardModal
+        isOpen={Boolean(leaderboardCourse)}
+        onClose={() => setLeaderboardCourse(null)}
+        courseId={leaderboardCourse?.id}
+        courseTitle={leaderboardCourse?.title}
+        onEnroll={() => {
+          if (leaderboardCourse) {
+            handleStartEnrollment(leaderboardCourse);
+          }
+        }}
+      />
     </div>
   );
 };

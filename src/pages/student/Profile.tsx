@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Card, CardContent } from '../../components/ui/Card';
+import { dataProvider } from '../../lib/dataProvider';
+import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Badge } from '../../components/ui/Badge';
-import { User, Mail, Phone, School, BookOpen, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Trophy, AlertCircle } from 'lucide-react';
 
 export const ProfilePage: React.FC = () => {
   const { user, refreshProfile } = useAuth();
@@ -14,12 +15,45 @@ export const ProfilePage: React.FC = () => {
   const [collegeName, setCollegeName] = useState(user?.college_name || '');
   const [department, setDepartment] = useState(user?.department || '');
   const [yearOfStudy, setYearOfStudy] = useState(user?.year_of_study || '');
+  const [showOnLeaderboard, setShowOnLeaderboard] = useState<boolean>(
+    user?.show_on_leaderboard ?? true
+  );
+  const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  const handleSave = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!user) return;
+    setFullName(user.full_name || '');
+    setPhone(user.phone || '');
+    setCollegeName(user.college_name || '');
+    setDepartment(user.department || '');
+    setYearOfStudy(user.year_of_study || '');
+    setShowOnLeaderboard(user.show_on_leaderboard ?? true);
+  }, [user]);
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    if (!user?.id) return;
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await dataProvider.updateOwnProfile(user.id, {
+        full_name: fullName.trim(),
+        phone: phone.trim(),
+        college_name: collegeName.trim(),
+        department: department.trim(),
+        year_of_study: yearOfStudy.trim(),
+        show_on_leaderboard: showOnLeaderboard,
+      });
+      await refreshProfile();
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err: any) {
+      setSaveError(err.message || 'Failed to save profile details.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -49,8 +83,14 @@ export const ProfilePage: React.FC = () => {
         </div>
 
         {saved && (
-          <div className="p-3 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold flex items-center gap-2">
+          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" /> Profile details saved successfully.
+          </div>
+        )}
+
+        {saveError && (
+          <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4" /> {saveError}
           </div>
         )}
 
@@ -92,7 +132,31 @@ export const ProfilePage: React.FC = () => {
             required
           />
 
-          <Button type="submit" variant="primary" size="md">
+          {/* Leaderboard Visibility Toggle */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <label
+                htmlFor="show-on-leaderboard-toggle"
+                className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 cursor-pointer"
+              >
+                <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>Show me on leaderboard</span>
+              </label>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Other students will see your first name and last initial only.
+              </p>
+            </div>
+
+            <input
+              id="show-on-leaderboard-toggle"
+              type="checkbox"
+              checked={showOnLeaderboard}
+              onChange={(e) => setShowOnLeaderboard(e.target.checked)}
+              className="mt-1 h-5 w-5 rounded border-slate-300 text-[#1b6b3a] focus:ring-[#1b6b3a] cursor-pointer shrink-0"
+            />
+          </div>
+
+          <Button type="submit" variant="primary" size="md" isLoading={isSaving}>
             Save Profile Information
           </Button>
         </form>

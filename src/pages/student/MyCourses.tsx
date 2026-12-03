@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
-import { CourseEnrollment } from '../../types/database';
+import { CourseStudentGrade } from '../../types/database';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -19,19 +19,32 @@ import {
   Sparkles,
   AlertTriangle,
   Trash2,
+  Award,
+  Trophy,
 } from 'lucide-react';
+import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 
 export const MyCourses: React.FC = () => {
   const { user } = useAuth();
   const [courseEnrollments, setCourseEnrollments] = useState<any[]>([]);
+  const [gradesMap, setGradesMap] = useState<Record<string, CourseStudentGrade>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [unenrollTarget, setUnenrollTarget] = useState<{ id: string; courseId: string; title: string } | null>(null);
   const [isUnenrolling, setIsUnenrolling] = useState(false);
+  const [leaderboardCourse, setLeaderboardCourse] = useState<{ id: string; title: string } | null>(null);
 
   const loadData = async () => {
     if (!user?.id) return;
     setIsLoading(true);
-    const cEnrs = await dataProvider.getStudentCourseEnrollments(user.id);
+    const [cEnrs, gradeList] = await Promise.all([
+      dataProvider.getStudentCourseEnrollments(user.id),
+      dataProvider.getCourseStudentGrades(undefined, user.id).catch(() => []),
+    ]);
+    const gMap: Record<string, CourseStudentGrade> = {};
+    gradeList.forEach((g) => {
+      gMap[g.course_id] = g;
+    });
+    setGradesMap(gMap);
     setCourseEnrollments(cEnrs);
     setIsLoading(false);
   };
@@ -105,6 +118,7 @@ export const MyCourses: React.FC = () => {
             const isCompleted = enr.is_completed || progress >= 100;
 
             const accent = getCardAccent(course?.category || enr.id);
+            const courseGrade = gradesMap[courseId];
 
             return (
               <Card
@@ -124,7 +138,7 @@ export const MyCourses: React.FC = () => {
                         className="w-16 h-16 rounded-xl object-contain shrink-0 hidden sm:block p-1 bg-white border border-slate-100 dark:border-slate-800"
                       />
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Badge variant="brand">{course?.category || 'Technical Track'}</Badge>
                           <Badge variant={course?.is_paid ? 'warning' : 'outline'}>
                             {course?.is_paid ? `Paid • ₹${course.price || 0}` : 'Free'}
@@ -132,6 +146,22 @@ export const MyCourses: React.FC = () => {
                           <Badge variant={isCompleted ? 'success' : progress > 0 ? 'brand' : 'outline'}>
                             {isCompleted ? 'COMPLETED' : progress > 0 ? 'IN PROGRESS' : 'NOT STARTED'}
                           </Badge>
+                          {courseGrade && (
+                            <Badge
+                              variant={
+                                !courseGrade.passed || courseGrade.grade_letter === 'F'
+                                  ? 'destructive'
+                                  : courseGrade.grade_letter === 'A+' || courseGrade.grade_letter === 'A'
+                                  ? 'success'
+                                  : 'warning'
+                              }
+                              className="gap-1"
+                            >
+                              <Award className="w-3 h-3" />
+                              Grade: {courseGrade.grade_letter} ({courseGrade.final_score}%)
+                              {courseGrade.is_provisional ? ' • Provisional' : ''}
+                            </Badge>
+                          )}
                         </div>
                         <h2 className="text-xl font-bold text-slate-900 dark:text-white">
                           {courseTitle}
@@ -142,7 +172,16 @@ export const MyCourses: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setLeaderboardCourse({ id: courseId, title: courseTitle })}
+                        leftIcon={<Trophy className="w-3.5 h-3.5 text-amber-500" />}
+                      >
+                        Leaderboard
+                      </Button>
+
                       <Button
                         variant="outline"
                         size="sm"
@@ -249,6 +288,13 @@ export const MyCourses: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      <CourseLeaderboardModal
+        isOpen={Boolean(leaderboardCourse)}
+        onClose={() => setLeaderboardCourse(null)}
+        courseId={leaderboardCourse?.id}
+        courseTitle={leaderboardCourse?.title}
+      />
     </div>
   );
 };

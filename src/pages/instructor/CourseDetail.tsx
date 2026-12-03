@@ -17,7 +17,10 @@ import {
   BookOpen,
   Clock,
   Layers,
+  Award,
+  Trophy,
 } from 'lucide-react';
+import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 
 import { InstructorAssignments } from './Assignments';
 import { InstructorSubmissions } from './Submissions';
@@ -25,8 +28,9 @@ import { InstructorExaminations } from './Examinations';
 import { InstructorLiveSessions } from './LiveSessions';
 import { InstructorMaterials } from './Materials';
 import { InstructorStudents } from './Students';
+import { CourseGradesPanel } from '../../components/common/CourseGradesPanel';
 
-type TabKey = 'assignments' | 'submissions' | 'exams' | 'sessions' | 'materials' | 'students';
+type TabKey = 'assignments' | 'submissions' | 'exams' | 'sessions' | 'materials' | 'students' | 'grades';
 
 interface TabItem {
   key: TabKey;
@@ -38,6 +42,7 @@ const TABS: TabItem[] = [
   { key: 'assignments', label: 'Assignments', icon: FileText },
   { key: 'submissions', label: 'Submissions & Grading', icon: FileCheck2 },
   { key: 'exams', label: 'Exams', icon: GraduationCap },
+  { key: 'grades', label: 'Grades', icon: Award },
   { key: 'sessions', label: 'Sessions', icon: Video },
   { key: 'materials', label: 'Materials', icon: FolderGit2 },
   { key: 'students', label: 'Students', icon: Users },
@@ -55,6 +60,7 @@ export const InstructorCourseDetail: React.FC = () => {
 
   const [course, setCourse] = useState<Course | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
 
   useEffect(() => {
     const loadCourse = async () => {
@@ -103,7 +109,16 @@ export const InstructorCourseDetail: React.FC = () => {
             <span>Back to Dashboard</span>
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsLeaderboardOpen(true)}
+              leftIcon={<Trophy className="w-3.5 h-3.5 text-amber-500" />}
+            >
+              Leaderboard
+            </Button>
             <span
               className={`text-xs font-bold px-3 py-1 rounded-full ${
                 course?.is_published
@@ -180,7 +195,18 @@ export const InstructorCourseDetail: React.FC = () => {
         {activeTab === 'students' && (
           <InstructorStudents courseId={courseId} />
         )}
+
+        {activeTab === 'grades' && (
+          <CourseGradesPanel courseId={courseId} courseTitle={course?.title} />
+        )}
       </div>
+
+      <CourseLeaderboardModal
+        isOpen={isLeaderboardOpen}
+        onClose={() => setIsLeaderboardOpen(false)}
+        courseId={courseId}
+        courseTitle={course?.title}
+      />
     </div>
   );
 };

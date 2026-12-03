@@ -49,13 +49,13 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
     case 'under_review':
     case 'in_progress':
     case 'open':
+    case 'late':
       variant = 'warning';
       break;
 
     case 'rejected':
     case 'suspended':
     case 'absent':
-    case 'late':
     case 'timed_out':
       variant = 'destructive';
       break;

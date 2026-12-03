@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
+import { AttendanceToolsSection } from '../../components/common/AttendanceToolsSection';
 import { exportToCSV } from '../../lib/csvExport';
 import { LiveSession, Profile, Attendance, Course } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -183,13 +184,14 @@ export const InstructorAttendance: React.FC = () => {
         const targetSession = sessions.find((s) => s.id === sessionFilter);
         const course = courses.find((c) => c.id === targetSession?.course_id);
         const records = await dataProvider.getAttendance(sessionFilter);
-        const recordMap: Record<string, Attendance['status']> = {};
+        const recordMap: Record<string, Attendance> = {};
         records.forEach((r) => {
-          recordMap[r.student_id] = r.status;
+          recordMap[r.student_id] = r;
         });
 
         const rows = students.map((st) => {
-          const status = recordMap[st.id] || attendanceMap[st.id] || 'absent';
+          const rec = recordMap[st.id];
+          const status = rec?.status || attendanceMap[st.id] || 'absent';
           return {
             Student_Name: st.full_name || 'Student',
             Student_Email: st.email || 'N/A',
@@ -200,6 +202,9 @@ export const InstructorAttendance: React.FC = () => {
             Live_Session: targetSession?.title || 'Session',
             Scheduled_Date: targetSession?.scheduled_date || 'N/A',
             Attendance_Status: status.toUpperCase(),
+            Method: rec?.method || 'manual',
+            Joined_At: rec?.joined_at || '',
+            Checked_In_At: rec?.checked_in_at || '',
             Exported_At: new Date().toISOString(),
           };
         });
@@ -239,6 +244,9 @@ export const InstructorAttendance: React.FC = () => {
               Live_Session: sess.title,
               Scheduled_Date: sess.scheduled_date,
               Attendance_Status: status.toUpperCase(),
+              Method: found?.method || 'manual',
+              Joined_At: found?.joined_at || '',
+              Checked_In_At: found?.checked_in_at || '',
               Exported_At: new Date().toISOString(),
             });
           });
@@ -360,6 +368,28 @@ export const InstructorAttendance: React.FC = () => {
         </div>
       )}
 
+      {/* Automation Controls, Meet Import & Summary Report */}
+      <AttendanceToolsSection
+        courses={courses}
+        sessions={sessions}
+        students={students}
+        selectedSession={selectedSession || null}
+        courseFilter={courseFilter}
+        sessionFilter={sessionFilter}
+        refreshTrigger={savedSuccess ? 1 : 0}
+        onSessionUpdated={(updated) =>
+          setSessions((prev) => prev.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)))
+        }
+        onAttendanceImported={async (sessId) => {
+          const recs = await dataProvider.getAttendance(sessId);
+          const map: Record<string, Attendance['status']> = {};
+          recs.forEach((r) => {
+            map[r.student_id] = r.status;
+          });
+          setAttendanceMap(map);
+        }}
+      />
+
       {/* Attendance Roster Table */}
       <Card className="overflow-hidden border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="overflow-x-auto">
@@ -425,6 +455,17 @@ export const InstructorAttendance: React.FC = () => {
                             }`}
                           >
                             Present
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStatusChange(st.id, 'late')}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                              status === 'late'
+                                ? 'bg-amber-500 text-white shadow-xs'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-amber-600'
+                            }`}
+                          >
+                            Late
                           </button>
                           <button
                             type="button"

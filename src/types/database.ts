@@ -53,7 +53,9 @@ export type ExamStatus =
   | 'evaluated'
   | 'timed_out';
 
-export type AttendanceStatus = 'present' | 'absent' | 'excused';
+export type AttendanceStatus = 'present' | 'late' | 'absent' | 'excused';
+
+export type AttendanceMethod = 'join_click' | 'code' | 'import' | 'manual';
 
 export type FeedbackStatus = 'open' | 'in_progress' | 'resolved' | 'closed' | 'replied';
 
@@ -77,6 +79,7 @@ export interface Profile {
   role_level?: number;
   avatar_url?: string | null;
   is_suspended?: boolean;
+  show_on_leaderboard?: boolean;
   created_at: string;
   updated_at?: string;
 }
@@ -255,6 +258,9 @@ export interface SessionProgress {
   completed_at?: string | null;
   last_accessed_at?: string | null;
   notes?: string | null;
+  watch_seconds?: number;
+  duration_seconds?: number;
+  watch_percentage?: number;
 }
 
 export interface Assignment {
@@ -467,6 +473,9 @@ export interface LiveSession {
   platform: string;
   instructor_name?: string | null;
   is_published: boolean;
+  check_in_code?: string | null;
+  code_expires_at?: string | null;
+  require_check_in_code?: boolean;
   created_at: string;
   course?: Course;
   attendance_status?: AttendanceStatus;
@@ -477,6 +486,9 @@ export interface Attendance {
   live_session_id: string;
   student_id: string;
   status: AttendanceStatus;
+  method?: AttendanceMethod;
+  joined_at?: string | null;
+  checked_in_at?: string | null;
   marked_at: string;
   marked_by?: string | null;
   remarks?: string | null;
@@ -620,4 +632,73 @@ export interface CourseAdmin {
   created_at: string;
   course?: Course;
   admin?: Profile;
+}
+
+export interface GradingWeights {
+  exams: number;
+  assignments: number;
+  quizzes: number;
+  attendance: number;
+}
+
+export interface GradeBand {
+  label: string;
+  min: number;
+}
+
+export interface GradingConfig {
+  id?: string;
+  course_id: string;
+  weights: GradingWeights;
+  bands: GradeBand[];
+  pass_mark: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CourseStudentGrade {
+  course_id: string;
+  course_title: string;
+  student_id: string;
+  student_name: string;
+  student_email: string;
+  progress_percentage: number;
+  is_completed: boolean;
+  completed_at?: string | null;
+  courses_completed_count: number;
+  assignment_pct: number | null;
+  quiz_pct: number | null;
+  exam_pct: number | null;
+  attendance_pct: number | null;
+  final_score: number;
+  grade_letter: string;
+  passed: boolean;
+  is_provisional: boolean;
+  pass_mark: number;
+  effective_weights: GradingWeights;
+}
+
+export interface CourseLeaderboardEntry {
+  rank: number;
+  display_name: string;
+  initials: string;
+  score: number;
+  grade_letter: string;
+  progress_percentage: number;
+  is_current_user: boolean;
+  caller_is_enrolled: boolean;
+  rank_change: number | null;
+  is_new_rank: boolean;
+}
+
+export interface OverallLeaderboardEntry {
+  rank: number;
+  display_name: string;
+  initials: string;
+  courses_completed: number;
+  avg_score: number;
+  courses_enrolled: number;
+  is_current_user: boolean;
+  rank_change: number | null;
+  is_new_rank: boolean;
 }

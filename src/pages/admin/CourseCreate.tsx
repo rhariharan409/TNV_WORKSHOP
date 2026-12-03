@@ -5,11 +5,10 @@ import { dataProvider } from '../../lib/dataProvider';
 import { Course, Module, Session, CertificateTemplate, Examination } from '../../types/database';
 import { parseGoogleDriveLink, isValidGoogleDriveUrl } from '../../lib/utils';
 import {
-  parseQuestionsCSV,
-  downloadQuestionCSVTemplate,
   isPlaceholderQuestion,
   ParsedQuestionRow,
 } from '../../lib/csvQuestionParser';
+import { QuestionBatchUploadPanel } from '../../components/admin/examinations/QuestionBatchUploadPanel';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -102,13 +101,10 @@ export const AdminCourseCreate: React.FC = () => {
   const [qMarks, setQMarks] = useState('2');
   const [qError, setQError] = useState<string | null>(null);
 
-  // Step 3: CSV Batch Question Import State
+  // Step 3: Excel / CSV Batch Question Import State
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
-  const [csvPreview, setCsvPreview] = useState<ParsedQuestionRow[]>([]);
-  const [csvFileName, setCsvFileName] = useState('');
   const [isCsvImporting, setIsCsvImporting] = useState(false);
   const [csvImportMode, setCsvImportMode] = useState<'replace' | 'append'>('replace');
-  const csvFileInputRef = useRef<HTMLInputElement | null>(null);
   const certTemplateInputRef = useRef<HTMLInputElement | null>(null);
 
   // Step 4: Certificate Template Selection
@@ -479,25 +475,7 @@ export const AdminCourseCreate: React.FC = () => {
     showSuccessBanner('Cleared all questions from examination.');
   };
 
-  const handleCsvFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setCsvFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event.target?.result as string;
-      const rows = parseQuestionsCSV(text);
-      if (rows.length === 0) {
-        alert('The CSV file appears to be empty or contains only the header row.');
-      }
-      setCsvPreview(rows);
-    };
-    reader.readAsText(file);
-  };
-
-  const handleImportValidCSVToExam = () => {
-    const validRows = csvPreview.filter((r) => r.isValid);
+  const handleImportValidBatchToExam = (validRows: ParsedQuestionRow[]) => {
     if (validRows.length === 0) {
       alert('No valid question rows found to import.');
       return;
@@ -523,7 +501,7 @@ export const AdminCourseCreate: React.FC = () => {
 
       let updated: typeof examQuestions;
       if (csvImportMode === 'replace') {
-        // REPLACE ALL: Complete fresh import from CSV (all placeholders gone!)
+        // REPLACE ALL: Complete fresh import (all placeholders gone!)
         updated = newQuestions;
       } else {
         // APPEND: Keep real existing questions, append new questions
@@ -541,12 +519,10 @@ export const AdminCourseCreate: React.FC = () => {
 
       showSuccessBanner(
         csvImportMode === 'replace'
-          ? `Successfully replaced question bank with ${validRows.length} questions from CSV (all placeholders removed)!`
-          : `Successfully imported ${validRows.length} questions from CSV to examination (placeholders removed)!`
+          ? `Successfully replaced question bank with ${validRows.length} questions (all placeholders removed)!`
+          : `Successfully imported ${validRows.length} questions to examination (placeholders removed)!`
       );
       setIsCsvModalOpen(false);
-      setCsvPreview([]);
-      setCsvFileName('');
     } finally {
       setIsCsvImporting(false);
     }
@@ -2634,15 +2610,11 @@ export const AdminCourseCreate: React.FC = () => {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      setCsvPreview([]);
-                      setCsvFileName('');
-                      setIsCsvModalOpen(true);
-                    }}
+                    onClick={() => setIsCsvModalOpen(true)}
                     leftIcon={<Upload className="w-3.5 h-3.5 text-[#1b6b3a]" />}
                     className="font-bold border-[#1b6b3a]/30 text-[#1b6b3a] hover:bg-[#1b6b3a]/5"
                   >
-                    Upload CSV Questions
+                    Upload Excel / CSV
                   </Button>
 
                   <Button
@@ -2791,15 +2763,11 @@ export const AdminCourseCreate: React.FC = () => {
                       type="button"
                       variant="primary"
                       size="sm"
-                      onClick={() => {
-                        setCsvPreview([]);
-                        setCsvFileName('');
-                        setIsCsvModalOpen(true);
-                      }}
+                      onClick={() => setIsCsvModalOpen(true)}
                       leftIcon={<Upload className="w-3.5 h-3.5" />}
                       className="font-bold bg-[#1b6b3a] hover:bg-[#15532d] text-white"
                     >
-                      Upload CSV Questions
+                      Upload Excel / CSV
                     </Button>
                     <Button
                       type="button"
@@ -3293,169 +3261,25 @@ export const AdminCourseCreate: React.FC = () => {
         </Card>
       )}
 
-      {/* CSV Batch Question Import Modal */}
+      {/* Excel / CSV Batch Question Import Modal */}
       <Modal
         isOpen={isCsvModalOpen}
         onClose={() => setIsCsvModalOpen(false)}
-        title="Upload Examination Questions via CSV"
-        description="Upload a CSV file containing questions, options (including numeric options like 2, 3, 44), correct answers, and marks."
+        title="Upload Examination Questions (Excel / CSV)"
+        description="Upload a .xlsx or .csv file containing questions, options (including numeric options like 2, 3, 44), correct answers, and marks."
         maxWidth="3xl"
       >
         <div className="space-y-4">
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <FileSpreadsheet className="w-4 h-4 text-[#1b6b3a]" />
-                  CSV File Format Guidelines
-                </h4>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Required columns:{' '}
-                  <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 py-0.5 rounded text-[10px]">
-                    question, option_a, option_b, option_c, option_d, correct, marks
-                  </code>
-                </p>
-                <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5 font-medium">
-                  ✓ Supports text and numeric options (e.g. 2, 3, 44, 200).
-                  ✓ Correct answer can be option letter (A, B, C, D) or the exact option value (e.g. 44).
-                </p>
-              </div>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => downloadQuestionCSVTemplate('TNV_Course_Questions_Template.csv')}
-                leftIcon={<Download className="w-3.5 h-3.5" />}
-                className="font-bold shrink-0 text-xs"
-              >
-                Download Sample Template
-              </Button>
-            </div>
-
-            <div className="pt-2 flex flex-wrap items-center gap-3">
-              <input
-                ref={csvFileInputRef}
-                type="file"
-                accept=".csv"
-                onChange={handleCsvFileChange}
-                className="hidden"
-              />
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => csvFileInputRef.current?.click()}
-                leftIcon={<Upload className="w-3.5 h-3.5" />}
-              >
-                Select CSV File
-              </Button>
-              {csvFileName && (
-                <span className="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300">
-                  {csvFileName} ({csvPreview.length} rows parsed)
-                </span>
-              )}
-            </div>
+          <div className="max-h-[65vh] overflow-y-auto pr-1">
+            <QuestionBatchUploadPanel
+              importMode={csvImportMode}
+              onImportModeChange={setCsvImportMode}
+              onImportValid={handleImportValidBatchToExam}
+              isImporting={isCsvImporting}
+              templatePrefix="TNV_Course_Questions_Template"
+              radioGroupName="csvImportMode"
+            />
           </div>
-
-          {/* Import Mode: Replace vs Append */}
-          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <span className="font-bold text-slate-800 dark:text-slate-200">Import Mode:</span>
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="flex items-center gap-2 cursor-pointer font-bold text-emerald-700 dark:text-emerald-400">
-                <input
-                  type="radio"
-                  name="csvImportMode"
-                  checked={csvImportMode === 'replace'}
-                  onChange={() => setCsvImportMode('replace')}
-                  className="text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                />
-                <span>Replace existing questions (Removes placeholders & old questions)</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-600 dark:text-slate-400">
-                <input
-                  type="radio"
-                  name="csvImportMode"
-                  checked={csvImportMode === 'append'}
-                  onChange={() => setCsvImportMode('append')}
-                  className="text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                />
-                <span>Append to existing questions</span>
-              </label>
-            </div>
-          </div>
-
-          {/* CSV Preview Table */}
-          {csvPreview.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-700 dark:text-slate-300">
-                  Parsed Questions ({csvPreview.filter((r) => r.isValid).length} valid of {csvPreview.length} rows)
-                </span>
-
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  onClick={handleImportValidCSVToExam}
-                  isLoading={isCsvImporting}
-                  disabled={csvPreview.filter((r) => r.isValid).length === 0}
-                  leftIcon={<Check className="w-3.5 h-3.5" />}
-                >
-                  Import {csvPreview.filter((r) => r.isValid).length} Questions to Exam
-                </Button>
-              </div>
-
-              <div className="max-h-64 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden overflow-x-auto text-xs">
-                <table className="w-full text-left text-slate-600 dark:text-slate-300">
-                  <thead className="bg-slate-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700 sticky top-0">
-                    <tr>
-                      <th className="p-2">Row</th>
-                      <th className="p-2">Question</th>
-                      <th className="p-2">Options (A, B, C, D)</th>
-                      <th className="p-2 text-center">Correct Answer</th>
-                      <th className="p-2 text-center">Marks</th>
-                      <th className="p-2 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {csvPreview.map((row) => (
-                      <tr key={row.rowNum} className={row.isValid ? '' : 'bg-rose-50/50 dark:bg-rose-950/20'}>
-                        <td className="p-2 font-mono font-bold text-slate-400">#{row.rowNum}</td>
-                        <td className="p-2 font-semibold max-w-[200px] truncate" title={row.question}>
-                          {row.question}
-                        </td>
-                        <td className="p-2 text-[11px] max-w-[220px] truncate text-slate-500">
-                          A: {row.option_a} | B: {row.option_b} | C: {row.option_c} | D: {row.option_d}
-                        </td>
-                        <td className="p-2 font-bold text-center">
-                          <span className="text-emerald-700 dark:text-emerald-400 font-bold">{row.correct_raw}</span>{' '}
-                          <span className="text-[10px] text-slate-400 font-normal">
-                            (Option {String.fromCharCode(65 + row.correct_option_index)})
-                          </span>
-                        </td>
-                        <td className="p-2 text-center font-semibold">{row.marks}</td>
-                        <td className="p-2 text-right">
-                          {row.isValid ? (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                              Valid
-                            </span>
-                          ) : (
-                            <span
-                              className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 cursor-help"
-                              title={row.error}
-                            >
-                              {row.error || 'Invalid'}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
             <Button
@@ -3466,18 +3290,6 @@ export const AdminCourseCreate: React.FC = () => {
             >
               Cancel
             </Button>
-            {csvPreview.length > 0 && csvPreview.filter((r) => r.isValid).length > 0 && (
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={handleImportValidCSVToExam}
-                isLoading={isCsvImporting}
-                leftIcon={<Check className="w-3.5 h-3.5" />}
-              >
-                Import {csvPreview.filter((r) => r.isValid).length} Questions to Exam
-              </Button>
-            )}
           </div>
         </div>
       </Modal>

@@ -48,6 +48,7 @@ import { AdminDashboard } from './pages/admin/Dashboard';
 import { AdminStudents } from './pages/admin/Students';
 import { AdminCourses } from './pages/admin/Courses';
 import { AdminCourseCreate } from './pages/admin/CourseCreate';
+import { AdminCourseGrades } from './pages/admin/CourseGrades';
 import { AdminAssignments } from './pages/admin/Assignments';
 import { AdminSubmissions } from './pages/admin/Submissions';
 import { AdminExaminations } from './pages/admin/Examinations';
@@ -155,6 +156,7 @@ export function App() {
               <Route path="courses" element={<AdminCourses />} />
               <Route path="courses/create" element={<AdminCourseCreate />} />
               <Route path="courses/edit/:courseId" element={<AdminCourseCreate />} />
+              <Route path="courses/:courseId/grades" element={<AdminCourseGrades />} />
               <Route path="courses/:id" element={<AdminCourses />} />
               <Route path="assignments" element={<AdminAssignments />} />
               <Route path="submissions" element={<AdminSubmissions />} />

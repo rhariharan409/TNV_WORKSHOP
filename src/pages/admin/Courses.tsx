@@ -18,7 +18,10 @@ import {
   Lock,
   Sparkles,
   AlertTriangle,
+  Award,
+  Trophy,
 } from 'lucide-react';
+import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 
 export const AdminCourses: React.FC = () => {
   const { user } = useAuth();
@@ -34,6 +37,7 @@ export const AdminCourses: React.FC = () => {
     searchParams.get('tab') === 'published' ? 'published' : 'main'
   );
   const [notification, setNotification] = useState<string | null>(null);
+  const [leaderboardCourse, setLeaderboardCourse] = useState<Course | null>(null);
 
   const switchTab = (tab: 'main' | 'published') => {
     setActiveTab(tab);
@@ -335,9 +339,28 @@ export const AdminCourses: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <Link to={`/admin/courses/create?id=${course.id}`} className="flex-1">
                         <Button variant="outline" size="sm" className="w-full">
-                          <Edit className="w-3.5 h-3.5 mr-1" /> Edit Course & Curriculum
+                          <Edit className="w-3.5 h-3.5 mr-1" /> Edit Course
                         </Button>
                       </Link>
+                      <Link to={`/admin/courses/${course.id}/grades`}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          leftIcon={<Award className="w-3.5 h-3.5 text-[#1b6b3a]" />}
+                        >
+                          Grades
+                        </Button>
+                      </Link>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setLeaderboardCourse(course)}
+                        leftIcon={<Trophy className="w-3.5 h-3.5 text-amber-500" />}
+                        title="View course leaderboard"
+                      >
+                        Leaderboard
+                      </Button>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -368,6 +391,13 @@ export const AdminCourses: React.FC = () => {
           })}
         </div>
       )}
+
+      <CourseLeaderboardModal
+        isOpen={Boolean(leaderboardCourse)}
+        onClose={() => setLeaderboardCourse(null)}
+        courseId={leaderboardCourse?.id}
+        courseTitle={leaderboardCourse?.title}
+      />
     </div>
   );
 };

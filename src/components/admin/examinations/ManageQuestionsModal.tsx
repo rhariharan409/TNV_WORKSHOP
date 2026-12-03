@@ -1,12 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Examination, ExamQuestion } from '../../../types/database';
 import { dataProvider } from '../../../lib/dataProvider';
 import {
-  parseQuestionsCSV,
-  downloadQuestionCSVTemplate,
   isPlaceholderQuestion,
   ParsedQuestionRow,
 } from '../../../lib/csvQuestionParser';
+import { QuestionBatchUploadPanel } from './QuestionBatchUploadPanel';
 import { Modal } from '../../ui/Modal';
 import { Button } from '../../ui/Button';
 import {
@@ -59,12 +58,9 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [isSavingQ, setIsSavingQ] = useState(false);
 
-  // CSV Preview state
-  const [csvPreview, setCsvPreview] = useState<ParsedQuestionRow[]>([]);
-  const [csvFileName, setCsvFileName] = useState('');
+  // Batch Import state
   const [isImporting, setIsImporting] = useState(false);
   const [csvImportMode, setCsvImportMode] = useState<'replace' | 'append'>('replace');
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isLocked = attemptsCount > 0;
 
@@ -105,8 +101,6 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
       loadQuestions();
       resetForm();
       setActiveTab('list');
-      setCsvPreview([]);
-      setCsvFileName('');
     }
   }, [isOpen, exam?.id]);
 
@@ -243,32 +237,8 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
     }
   };
 
-  // CSV Template Download
-  const handleDownloadTemplate = () => {
-    downloadQuestionCSVTemplate();
-  };
-
-  // CSV Parse implementation
-  const handleCsvFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setCsvFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event.target?.result as string;
-      const rows = parseQuestionsCSV(text);
-      if (rows.length === 0) {
-        alert('The CSV file appears to be empty or contains only the header row.');
-      }
-      setCsvPreview(rows);
-    };
-    reader.readAsText(file);
-  };
-
-  const handleImportValidCSV = async () => {
+  const handleImportValidBatch = async (validRows: ParsedQuestionRow[]) => {
     if (!exam || isLocked) return;
-    const validRows = csvPreview.filter((r) => r.isValid);
     if (validRows.length === 0) {
       alert('No valid question rows found to import.');
       return;
@@ -286,11 +256,9 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
       await dataProvider.importExamQuestionsCSV(exam.id, payload, csvImportMode === 'replace');
       alert(
         csvImportMode === 'replace'
-          ? `Successfully replaced question bank with ${validRows.length} questions from CSV (all placeholders removed)!`
+          ? `Successfully replaced question bank with ${validRows.length} questions (all placeholders removed)!`
           : `Successfully imported ${validRows.length} questions into the question bank!`
       );
-      setCsvPreview([]);
-      setCsvFileName('');
       setActiveTab('list');
       await loadQuestions();
       onQuestionsUpdated();
@@ -309,7 +277,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={`Question Bank: ${exam?.title || 'Examination'}`}
-      description="Manage MCQ questions, set correct options, reorder index, and import via CSV"
+      description="Manage MCQ questions, set correct options, reorder index, and import via Excel or CSV"
       maxWidth="3xl"
     >
       <div className="space-y-5">
@@ -369,7 +337,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
               } ${isLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              <Upload className="w-3.5 h-3.5" /> CSV Import
+              <Upload className="w-3.5 h-3.5" /> Excel / CSV Import
             </button>
           </div>
         </div>
@@ -691,152 +659,16 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
           </form>
         )}
 
-        {/* TAB 3: CSV BATCH IMPORT */}
+        {/* TAB 3: EXCEL / CSV BATCH IMPORT */}
         {activeTab === 'csv' && (
-          <div className="space-y-4 max-h-[55vh] overflow-y-auto pr-1">
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                    Batch Import via CSV
-                  </h4>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Columns: question, option_a, option_b, option_c, option_d, correct (A/B/C/D), marks
-                  </p>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleDownloadTemplate}
-                  leftIcon={<Download className="w-3.5 h-3.5" />}
-                  className="font-bold shrink-0"
-                >
-                  Download Template
-                </Button>
-              </div>
-
-              <div className="pt-2 flex items-center gap-3">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv"
-                  onChange={handleCsvFileChange}
-                  className="hidden"
-                />
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                  leftIcon={<Upload className="w-3.5 h-3.5" />}
-                >
-                  Select CSV File
-                </Button>
-                {csvFileName && (
-                  <span className="text-xs font-mono text-slate-600 dark:text-slate-400">
-                    {csvFileName} ({csvPreview.length} rows parsed)
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Import Mode: Replace vs Append */}
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <span className="font-bold text-slate-800 dark:text-slate-200">Import Mode:</span>
-              <div className="flex flex-wrap items-center gap-4">
-                <label className="flex items-center gap-2 cursor-pointer font-bold text-emerald-700 dark:text-emerald-400">
-                  <input
-                    type="radio"
-                    name="modalCsvImportMode"
-                    checked={csvImportMode === 'replace'}
-                    onChange={() => setCsvImportMode('replace')}
-                    className="text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span>Replace existing questions (Removes placeholders & old questions)</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-600 dark:text-slate-400">
-                  <input
-                    type="radio"
-                    name="modalCsvImportMode"
-                    checked={csvImportMode === 'append'}
-                    onChange={() => setCsvImportMode('append')}
-                    className="text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span>Append to existing questions</span>
-                </label>
-              </div>
-            </div>
-
-            {/* CSV Preview Table with row-level validation */}
-            {csvPreview.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-700 dark:text-slate-300">
-                    CSV Rows Preview ({csvPreview.filter((r) => r.isValid).length} valid of {csvPreview.length})
-                  </span>
-
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={handleImportValidCSV}
-                    isLoading={isImporting}
-                    disabled={csvPreview.filter((r) => r.isValid).length === 0}
-                  >
-                    Import {csvPreview.filter((r) => r.isValid).length} Valid Questions
-                  </Button>
-                </div>
-
-                <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden overflow-x-auto text-xs">
-                  <table className="w-full text-left text-slate-600 dark:text-slate-300">
-                    <thead className="bg-slate-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700">
-                      <tr>
-                        <th className="p-2">Row</th>
-                        <th className="p-2">Question</th>
-                        <th className="p-2">Options (A, B, C, D)</th>
-                        <th className="p-2">Correct</th>
-                        <th className="p-2">Marks</th>
-                        <th className="p-2 text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {csvPreview.map((row) => (
-                        <tr key={row.rowNum} className={row.isValid ? '' : 'bg-rose-50/50 dark:bg-rose-950/20'}>
-                          <td className="p-2 font-mono font-bold text-slate-400">#{row.rowNum}</td>
-                          <td className="p-2 font-semibold max-w-[200px] truncate" title={row.question}>
-                            {row.question}
-                          </td>
-                          <td className="p-2 text-[11px] max-w-[220px] truncate text-slate-500">
-                            A: {row.option_a} | B: {row.option_b} | C: {row.option_c} | D: {row.option_d}
-                          </td>
-                          <td className="p-2 font-bold text-center">
-                            <span className="text-emerald-700 dark:text-emerald-400 font-bold">{row.correct_raw}</span>{' '}
-                            <span className="text-[10px] text-slate-400">({String.fromCharCode(65 + row.correct_option_index)})</span>
-                          </td>
-                          <td className="p-2 text-center">{row.marks}</td>
-                          <td className="p-2 text-right">
-                            {row.isValid ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                                Valid
-                              </span>
-                            ) : (
-                              <span
-                                className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 cursor-help"
-                                title={row.error}
-                              >
-                                {row.error || 'Invalid'}
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
+          <div className="max-h-[60vh] overflow-y-auto pr-1">
+            <QuestionBatchUploadPanel
+              importMode={csvImportMode}
+              onImportModeChange={setCsvImportMode}
+              onImportValid={handleImportValidBatch}
+              isImporting={isImporting}
+              radioGroupName="modalCsvImportMode"
+            />
           </div>
         )}
 

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
+import { AttendanceToolsSection } from '../../components/common/AttendanceToolsSection';
 import { exportToCSV } from '../../lib/csvExport';
 import { LiveSession, Profile, Attendance, Course } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -249,6 +250,9 @@ export const AdminAttendance: React.FC = () => {
           Live_Session: r.live_session?.title || 'Masterclass',
           Scheduled_Date: r.live_session?.scheduled_date || 'N/A',
           Attendance_Status: r.status.toUpperCase(),
+          Method: r.method || 'manual',
+          Joined_At: r.joined_at || '',
+          Checked_In_At: r.checked_in_at || '',
           Marked_At: r.marked_at ? formatDate(r.marked_at) : 'N/A',
         }));
 
@@ -354,6 +358,29 @@ export const AdminAttendance: React.FC = () => {
         </div>
       </Card>
 
+      {/* Automation Controls, Meet Import & Summary Report */}
+      <AttendanceToolsSection
+        courses={courses}
+        sessions={sessions}
+        students={students}
+        selectedSession={currentSession || null}
+        courseFilter={courseFilter}
+        sessionFilter={sessionFilter}
+        adminId={isRestrictedAdmin ? user?.id : undefined}
+        refreshTrigger={savedSuccess ? 1 : 0}
+        onSessionUpdated={(updated) =>
+          setSessions((prev) => prev.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)))
+        }
+        onAttendanceImported={async (sessId) => {
+          const recs = await dataProvider.getAttendance(sessId);
+          const map: Record<string, Attendance['status']> = {};
+          recs.forEach((r) => {
+            map[r.student_id] = r.status;
+          });
+          setAttendanceMap(map);
+        }}
+      />
+
       {/* Attendance Roster Table */}
       <Card className="overflow-hidden border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="overflow-x-auto">
@@ -411,6 +438,17 @@ export const AdminAttendance: React.FC = () => {
                           }`}
                         >
                           Present
+                        </button>
+
+                        <button
+                          onClick={() => handleStatusChange(st.id, 'late')}
+                          className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
+                            currentStatus === 'late'
+                              ? 'bg-amber-500 text-white shadow-sm'
+                              : 'bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-700 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          Late
                         </button>
 
                         <button

@@ -26,6 +26,7 @@ import {
   StudentExamLockStatus,
   LiveSession,
   Attendance,
+  AttendanceMethod,
   Certificate,
   CertificateTemplate,
   Feedback,
@@ -36,6 +37,12 @@ import {
   CourseInstructor,
   CourseAdmin,
   CourseAssignmentRequest,
+  GradingWeights,
+  GradeBand,
+  GradingConfig,
+  CourseStudentGrade,
+  CourseLeaderboardEntry,
+  OverallLeaderboardEntry,
 } from '../types/database';
 import { generateUUID } from './utils';
 
@@ -2769,6 +2776,66 @@ export const dataProvider = {
     throw new Error('Supabase is not configured');
   },
 
+  async updateSessionWatchProgress(
+    studentId: string,
+    sessionId: string,
+    watchSeconds: number,
+    durationSeconds: number,
+    autoCompleteThreshold = 0.8
+  ): Promise<SessionProgress | null> {
+    if (!isSupabaseConfigured()) return null;
+    const { data: { user } } = await supabase.auth.getUser();
+    const targetStudentId = user?.id || studentId;
+    if (!targetStudentId) return null;
+
+    const safeWatch = Math.max(0, Math.round(watchSeconds));
+    const safeDuration = Math.max(1, Math.round(durationSeconds));
+    const pct = Math.min(100, Math.round((safeWatch / safeDuration) * 10000) / 100);
+    const thresholdReached = safeWatch / safeDuration >= autoCompleteThreshold;
+    const now = new Date().toISOString();
+
+    const { data: existing } = await supabase
+      .from('session_progress')
+      .select('is_completed, completed_at, watch_seconds')
+      .eq('student_id', targetStudentId)
+      .eq('session_id', sessionId)
+      .maybeSingle();
+
+    const finalWatch = Math.max(safeWatch, Number(existing?.watch_seconds || 0));
+    const finalPct = Math.min(100, Math.round((finalWatch / safeDuration) * 10000) / 100);
+    const shouldComplete = Boolean(existing?.is_completed) || thresholdReached || finalWatch / safeDuration >= autoCompleteThreshold;
+
+    const payload: Record<string, any> = {
+      student_id: targetStudentId,
+      session_id: sessionId,
+      watch_seconds: finalWatch,
+      duration_seconds: safeDuration,
+      watch_percentage: finalPct,
+      is_completed: shouldComplete,
+      completed_at: existing?.completed_at || (shouldComplete ? now : null),
+      last_accessed_at: now,
+    };
+
+    const res = await supabase
+      .from('session_progress')
+      .upsert(payload, { onConflict: 'student_id, session_id' })
+      .select()
+      .single();
+
+    if (res.error) {
+      // Fallback if 000017 columns are not migrated yet
+      if (res.error.message.includes('column') || res.error.message.includes('schema cache')) {
+        if (shouldComplete && !existing?.is_completed) {
+          return this.updateSessionProgress(targetStudentId, sessionId, true);
+        }
+        return null;
+      }
+      throw new Error(`Failed to update watch progress: ${res.error.message}`);
+    }
+
+    return res.data as SessionProgress;
+  },
+
   // ==========================================
   // 6. ASSIGNMENTS (Supabase Connected) & SUBMISSIONS (Local Storage - Phase 2 Candidate)
   // ==========================================
@@ -4346,6 +4413,9 @@ export const dataProvider = {
         platform: row.platform || 'Google Meet',
         instructor_name: row.instructor_name || row.course?.instructor_name || 'Thamilaran (Admin)',
         is_published: row.is_published ?? true,
+        check_in_code: getCurrentUserRole() === 'student' ? null : (row.check_in_code ?? null),
+        code_expires_at: row.code_expires_at ?? null,
+        require_check_in_code: row.require_check_in_code ?? true,
         created_at: row.created_at || new Date().toISOString(),
         course: Array.isArray(row.course) ? row.course[0] : row.course,
       };
@@ -4649,10 +4719,12 @@ export const dataProvider = {
     liveSessionId: string,
     studentId: string,
     status: Attendance['status'],
-    remarks?: string
+    remarks?: string,
+    method: AttendanceMethod = 'manual'
   ): Promise<void> {
     clearInstructorCache();
     const markedAt = new Date().toISOString();
+    const checkedInAt = status !== 'absent' ? markedAt : null;
 
     // 1. Dual-persist to localStorage immediately so page refresh never resets to absent
     if (typeof window !== 'undefined') {
@@ -4662,11 +4734,15 @@ export const dataProvider = {
         const existingIdx = list.findIndex(
           (a) => a.live_session_id === liveSessionId && a.student_id === studentId
         );
+        const existingJoinedAt = existingIdx >= 0 ? list[existingIdx].joined_at || null : null;
         const record: Attendance = {
           id: existingIdx >= 0 ? list[existingIdx].id : `att-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
           live_session_id: liveSessionId,
           student_id: studentId,
           status,
+          method,
+          joined_at: existingJoinedAt,
+          checked_in_at: checkedInAt || (existingIdx >= 0 ? list[existingIdx].checked_in_at || null : null),
           remarks: remarks || null,
           marked_at: markedAt,
         };
@@ -4685,25 +4761,265 @@ export const dataProvider = {
     if (isSupabaseConfigured()) {
       try {
         const { data: { user } } = await supabase.auth.getUser();
-        const payload = {
+        const payload: Record<string, any> = {
           live_session_id: liveSessionId,
           student_id: studentId,
           status,
-          remarks: remarks || null,
+          method,
           marked_at: markedAt,
           marked_by: user?.id || null,
+          remarks: remarks || null,
         };
+        if (checkedInAt) {
+          payload.checked_in_at = checkedInAt;
+        }
 
         const { error } = await supabase
           .from('attendance')
           .upsert(payload, { onConflict: 'live_session_id, student_id' });
 
         if (error) {
-          console.warn('Supabase attendance upsert warning:', error.message);
+          // Graceful fallback if 000017 columns or enum value 'late' are not yet deployed
+          if (error.message.includes('column') || error.message.includes('schema cache')) {
+            const legacyStatus = status === 'late' ? 'present' : status;
+            await supabase
+              .from('attendance')
+              .upsert(
+                {
+                  live_session_id: liveSessionId,
+                  student_id: studentId,
+                  status: legacyStatus,
+                  remarks: remarks || null,
+                  marked_at: markedAt,
+                  marked_by: user?.id || null,
+                },
+                { onConflict: 'live_session_id, student_id' }
+              );
+          } else {
+            console.warn('Supabase attendance upsert warning:', error.message);
+          }
         }
       } catch (err: any) {
         console.warn('Supabase record attendance warning:', err?.message);
       }
+    }
+  },
+
+  async startSessionCheckIn(
+    liveSessionId: string,
+    requireCode = true
+  ): Promise<{ check_in_code: string; code_expires_at: string; require_check_in_code: boolean }> {
+    clearInstructorCache();
+    if (isSupabaseConfigured()) {
+      const { data, error } = await supabase.rpc('start_session_check_in', {
+        p_session_id: liveSessionId,
+        p_require_code: requireCode,
+      });
+
+      if (error) {
+        throw new Error(error.message || 'Failed to start check-in code');
+      }
+
+      const row = Array.isArray(data) ? data[0] : data;
+      return {
+        check_in_code: row.check_in_code,
+        code_expires_at: row.code_expires_at,
+        require_check_in_code: Boolean(row.require_check_in_code),
+      };
+    }
+
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const local = getLocalStore<LiveSession[]>('live_sessions', []);
+    setLocalStore(
+      'live_sessions',
+      local.map((s) =>
+        s.id === liveSessionId
+          ? { ...s, check_in_code: code, code_expires_at: expires, require_check_in_code: requireCode }
+          : s
+      )
+    );
+    return { check_in_code: code, code_expires_at: expires, require_check_in_code: requireCode };
+  },
+
+  async setSessionCheckInRequirement(
+    liveSessionId: string,
+    requireCode: boolean
+  ): Promise<{ require_check_in_code: boolean }> {
+    clearInstructorCache();
+    if (isSupabaseConfigured()) {
+      const { data, error } = await supabase.rpc('set_session_check_in_requirement', {
+        p_session_id: liveSessionId,
+        p_require_code: requireCode,
+      });
+      if (error) {
+        throw new Error(error.message || 'Failed to update check-in code setting');
+      }
+      const row = Array.isArray(data) ? data[0] : data;
+      return { require_check_in_code: Boolean(row?.require_check_in_code ?? requireCode) };
+    }
+
+    const local = getLocalStore<LiveSession[]>('live_sessions', []);
+    setLocalStore(
+      'live_sessions',
+      local.map((s) => (s.id === liveSessionId ? { ...s, require_check_in_code: requireCode } : s))
+    );
+    return { require_check_in_code: requireCode };
+  },
+
+  async logLiveSessionJoin(
+    liveSessionId: string,
+    studentId: string
+  ): Promise<{
+    status: Attendance['status'];
+    method: AttendanceMethod;
+    joined_at: string | null;
+    checked_in_at: string | null;
+    require_check_in_code: boolean;
+  }> {
+    clearInstructorCache();
+    const nowIso = new Date().toISOString();
+
+    if (isSupabaseConfigured()) {
+      const { data, error } = await supabase.rpc('log_live_session_join', {
+        p_session_id: liveSessionId,
+      });
+
+      if (error) {
+        throw new Error(error.message || 'Could not log session join');
+      }
+
+      const row = Array.isArray(data) ? data[0] : data;
+      const result = {
+        status: (row?.status || 'absent') as Attendance['status'],
+        method: (row?.method || 'join_click') as AttendanceMethod,
+        joined_at: row?.joined_at || nowIso,
+        checked_in_at: row?.checked_in_at || null,
+        require_check_in_code: row?.require_check_in_code ?? true,
+      };
+
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('live_attendance_records');
+          const list: Attendance[] = stored ? JSON.parse(stored) : [];
+          const idx = list.findIndex((a) => a.live_session_id === liveSessionId && a.student_id === studentId);
+          const rec: Attendance = {
+            id: idx >= 0 ? list[idx].id : `att-${Date.now()}`,
+            live_session_id: liveSessionId,
+            student_id: studentId,
+            status: result.status,
+            method: result.method,
+            joined_at: result.joined_at,
+            checked_in_at: result.checked_in_at,
+            marked_at: nowIso,
+          };
+          if (idx >= 0) list[idx] = rec;
+          else list.push(rec);
+          localStorage.setItem('live_attendance_records', JSON.stringify(list));
+        } catch {}
+      }
+
+      return result;
+    }
+
+    await this.markAttendance(liveSessionId, studentId, 'present', 'Joined session link', 'join_click');
+    return {
+      status: 'present',
+      method: 'join_click',
+      joined_at: nowIso,
+      checked_in_at: nowIso,
+      require_check_in_code: false,
+    };
+  },
+
+  async submitLiveSessionCheckIn(
+    liveSessionId: string,
+    studentId: string,
+    code: string
+  ): Promise<{
+    status: Attendance['status'];
+    method: AttendanceMethod;
+    joined_at: string | null;
+    checked_in_at: string | null;
+  }> {
+    clearInstructorCache();
+    const nowIso = new Date().toISOString();
+
+    if (isSupabaseConfigured()) {
+      const { data, error } = await supabase.rpc('submit_live_session_check_in', {
+        p_session_id: liveSessionId,
+        p_code: code.trim(),
+      });
+
+      if (error) {
+        throw new Error(error.message || 'Check-in verification failed');
+      }
+
+      const row = Array.isArray(data) ? data[0] : data;
+      const result = {
+        status: (row?.status || 'present') as Attendance['status'],
+        method: (row?.method || 'code') as AttendanceMethod,
+        joined_at: row?.joined_at || nowIso,
+        checked_in_at: row?.checked_in_at || nowIso,
+      };
+
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('live_attendance_records');
+          const list: Attendance[] = stored ? JSON.parse(stored) : [];
+          const idx = list.findIndex((a) => a.live_session_id === liveSessionId && a.student_id === studentId);
+          const rec: Attendance = {
+            id: idx >= 0 ? list[idx].id : `att-${Date.now()}`,
+            live_session_id: liveSessionId,
+            student_id: studentId,
+            status: result.status,
+            method: result.method,
+            joined_at: result.joined_at,
+            checked_in_at: result.checked_in_at,
+            marked_at: nowIso,
+          };
+          if (idx >= 0) list[idx] = rec;
+          else list.push(rec);
+          localStorage.setItem('live_attendance_records', JSON.stringify(list));
+        } catch {}
+      }
+
+      return result;
+    }
+
+    await this.markAttendance(liveSessionId, studentId, 'present', 'Verified via code', 'code');
+    return {
+      status: 'present',
+      method: 'code',
+      joined_at: nowIso,
+      checked_in_at: nowIso,
+    };
+  },
+
+  async importMeetAttendance(
+    liveSessionId: string,
+    entries: Array<{
+      student_id: string;
+      status: Attendance['status'];
+      durationMinutes?: number | null;
+      joinedTimeLabel?: string;
+    }>
+  ): Promise<void> {
+    for (const entry of entries) {
+      const parts: string[] = ['Imported from Google Meet report'];
+      if (entry.durationMinutes !== null && entry.durationMinutes !== undefined) {
+        parts.push(`Duration: ${entry.durationMinutes} min`);
+      }
+      if (entry.joinedTimeLabel) {
+        parts.push(`Joined: ${entry.joinedTimeLabel}`);
+      }
+      await this.markAttendance(
+        liveSessionId,
+        entry.student_id,
+        entry.status,
+        parts.join(' • '),
+        'import'
+      );
     }
   },
 
@@ -6311,13 +6627,13 @@ export const dataProvider = {
 
     const scopedPayments = adminId
       ? payments.filter((p) => {
-          if (p.status !== 'verified') return false;
-          const pCourseId = (p as any).course_id;
-          const pWorkshopId = (p as any).workshop_id;
-          if (pCourseId) return courseIds.has(pCourseId);
-          if (pWorkshopId) return workshopIds.has(pWorkshopId);
-          return false;
-        })
+        if (p.status !== 'verified') return false;
+        const pCourseId = (p as any).course_id;
+        const pWorkshopId = (p as any).workshop_id;
+        if (pCourseId) return courseIds.has(pCourseId);
+        if (pWorkshopId) return workshopIds.has(pWorkshopId);
+        return false;
+      })
       : payments.filter((p) => p.status === 'verified');
 
     const totalRevenue = scopedPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
@@ -6841,5 +7157,545 @@ export const dataProvider = {
       totalExamAttempts: scopedAttempts.length,
       totalSessions: scopedSessions.length,
     };
+  },
+
+  // ==========================================
+  // 16. PER-COURSE GRADING SYSTEM
+  // ==========================================
+  getDefaultGradingConfig(courseId: string): GradingConfig {
+    return {
+      course_id: courseId,
+      weights: { exams: 50, assignments: 30, quizzes: 10, attendance: 10 },
+      bands: [
+        { label: 'A+', min: 90 },
+        { label: 'A', min: 80 },
+        { label: 'B+', min: 70 },
+        { label: 'B', min: 60 },
+        { label: 'C', min: 50 },
+        { label: 'F', min: 0 },
+      ],
+      pass_mark: 50,
+    };
+  },
+
+  async getGradingConfig(courseId: string): Promise<GradingConfig> {
+    const defaults = this.getDefaultGradingConfig(courseId);
+    if (isSupabaseConfigured()) {
+      try {
+        const { data, error } = await supabase
+          .from('grading_configs')
+          .select('*')
+          .eq('course_id', courseId)
+          .maybeSingle();
+        if (!error && data) {
+          return {
+            ...defaults,
+            ...data,
+            weights: { ...defaults.weights, ...(data.weights || {}) },
+            bands: Array.isArray(data.bands) && data.bands.length > 0 ? data.bands : defaults.bands,
+            pass_mark: Number(data.pass_mark ?? defaults.pass_mark),
+          } as GradingConfig;
+        }
+      } catch (err) {
+        console.warn('getGradingConfig fallback:', err);
+      }
+    }
+    const local = getLocalStore<Record<string, GradingConfig>>('grading_configs', {});
+    return local[courseId] ? { ...defaults, ...local[courseId] } : defaults;
+  },
+
+  async saveGradingConfig(
+    courseId: string,
+    payload: { weights: GradingWeights; bands: GradeBand[]; pass_mark: number }
+  ): Promise<GradingConfig> {
+    const totalWeight =
+      Number(payload.weights.exams || 0) +
+      Number(payload.weights.assignments || 0) +
+      Number(payload.weights.quizzes || 0) +
+      Number(payload.weights.attendance || 0);
+
+    if (Math.round(totalWeight * 100) / 100 !== 100) {
+      throw new Error(`Weights must total 100% (currently ${totalWeight}%).`);
+    }
+    if (payload.pass_mark < 0 || payload.pass_mark > 100) {
+      throw new Error('Pass mark must be between 0 and 100.');
+    }
+
+    const sortedBands = [...payload.bands]
+      .map((b) => ({ label: b.label.trim(), min: Number(b.min) }))
+      .sort((a, b) => b.min - a.min);
+
+    const record: GradingConfig = {
+      course_id: courseId,
+      weights: payload.weights,
+      bands: sortedBands,
+      pass_mark: Number(payload.pass_mark),
+      updated_at: new Date().toISOString(),
+    };
+
+    if (isSupabaseConfigured()) {
+      const { data, error } = await supabase
+        .from('grading_configs')
+        .upsert(
+          {
+            course_id: courseId,
+            weights: payload.weights,
+            bands: sortedBands,
+            pass_mark: Number(payload.pass_mark),
+          },
+          { onConflict: 'course_id' }
+        )
+        .select()
+        .maybeSingle();
+
+      if (error) {
+        throw new Error(error.message || 'Failed to save grading configuration.');
+      }
+      if (data) {
+        return data as GradingConfig;
+      }
+    }
+
+    const local = getLocalStore<Record<string, GradingConfig>>('grading_configs', {});
+    local[courseId] = record;
+    setLocalStore('grading_configs', local);
+    return record;
+  },
+
+  async getCourseStudentGrades(
+    courseId?: string,
+    studentId?: string
+  ): Promise<CourseStudentGrade[]> {
+    if (isSupabaseConfigured()) {
+      try {
+        const { data, error } = await supabase.rpc('course_student_grades', {
+          p_course_id: courseId || null,
+          p_student_id: studentId || null,
+        });
+        if (!error && Array.isArray(data)) {
+          return data.map((row: any) => ({
+            course_id: row.course_id,
+            course_title: row.course_title,
+            student_id: row.student_id,
+            student_name: row.student_name,
+            student_email: row.student_email || '',
+            progress_percentage: Number(row.progress_percentage ?? 0),
+            is_completed: Boolean(row.is_completed),
+            completed_at: row.completed_at ?? null,
+            courses_completed_count: Number(row.courses_completed_count ?? 0),
+            assignment_pct: row.assignment_pct !== null && row.assignment_pct !== undefined ? Number(row.assignment_pct) : null,
+            quiz_pct: row.quiz_pct !== null && row.quiz_pct !== undefined ? Number(row.quiz_pct) : null,
+            exam_pct: row.exam_pct !== null && row.exam_pct !== undefined ? Number(row.exam_pct) : null,
+            attendance_pct: row.attendance_pct !== null && row.attendance_pct !== undefined ? Number(row.attendance_pct) : null,
+            final_score: Number(row.final_score ?? 0),
+            grade_letter: String(row.grade_letter || 'F'),
+            passed: Boolean(row.passed),
+            is_provisional: Boolean(row.is_provisional),
+            pass_mark: Number(row.pass_mark ?? 50),
+            effective_weights: row.effective_weights || { exams: 0, assignments: 0, quizzes: 0, attendance: 0 },
+          }));
+        }
+        if (error) {
+          console.warn('course_student_grades RPC notice, using fallback calculation:', error.message);
+        }
+      } catch (err) {
+        console.warn('course_student_grades RPC fallback:', err);
+      }
+    }
+
+    // Client-side fallback matching the exact SQL redistribution logic
+    const role = getCurrentUserRole();
+    let currentUserId: string | undefined = undefined;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('tnv_auth_session');
+        currentUserId = raw ? JSON.parse(raw)?.id : undefined;
+      } catch { }
+    }
+
+    const effectiveStudentId =
+      (!role || role === 'student') && currentUserId ? currentUserId : studentId;
+
+    const [enrollments, assignments, submissions, exams, attempts, sessions, attendance] =
+      await Promise.all([
+        this.getCourseEnrollments(
+          courseId,
+          effectiveStudentId,
+          role === 'admin' ? currentUserId : undefined
+        ),
+        this.getAssignments(courseId),
+        this.getAssignmentSubmissions(undefined, effectiveStudentId),
+        this.getExaminations(courseId, undefined, false),
+        this.getExamAttempts(effectiveStudentId),
+        this.getLiveSessions(courseId),
+        this.getAttendance(undefined, effectiveStudentId),
+      ]);
+
+    const targetCourses = Array.from(new Set(enrollments.map((e) => e.course_id)));
+    const configEntries = await Promise.all(
+      targetCourses.map(async (cId) => [cId, await this.getGradingConfig(cId)] as const)
+    );
+    const configMap = new Map<string, GradingConfig>(configEntries);
+
+    const completedCountByStudent = new Map<string, number>();
+    enrollments.forEach((e) => {
+      if (e.is_completed) {
+        completedCountByStudent.set(
+          e.student_id,
+          (completedCountByStudent.get(e.student_id) || 0) + 1
+        );
+      }
+    });
+
+    return enrollments.map((enr) => {
+      const cId = enr.course_id;
+      const cfg = configMap.get(cId) || this.getDefaultGradingConfig(cId);
+
+      const courseAssignments = assignments.filter((a) => a.course_id === cId && a.is_published !== false);
+      const totalAssignMax = courseAssignments.reduce((sum, a) => sum + (Number(a.max_marks) || 0), 0);
+      let assignmentPct: number | null = null;
+      if (courseAssignments.length > 0 && totalAssignMax > 0) {
+        const earned = courseAssignments.reduce((sum, a) => {
+          const sub = submissions.find(
+            (s) => s.assignment_id === a.id && s.student_id === enr.student_id && s.status === 'evaluated'
+          );
+          return sum + Math.min(Math.max(Number(sub?.marks_obtained || 0), 0), Number(a.max_marks));
+        }, 0);
+        assignmentPct = Math.round((earned / totalAssignMax) * 10000) / 100;
+      }
+
+      const courseExams = exams.filter((ex) => ex.course_id === cId && ex.is_published !== false);
+      let examPct: number | null = null;
+      if (courseExams.length > 0) {
+        const examIds = new Set(courseExams.map((ex) => ex.id));
+        const stuAttempts = attempts.filter(
+          (at) =>
+            at.student_id === enr.student_id &&
+            examIds.has(at.exam_id) &&
+            (at.status === 'submitted' || at.status === 'evaluated' || at.status === 'timed_out')
+        );
+        examPct =
+          stuAttempts.length > 0
+            ? Math.round(Math.max(...stuAttempts.map((a) => Number(a.percentage || 0))) * 100) / 100
+            : 0;
+      }
+
+      const quizPct: number | null = null;
+
+      const courseSessionIds = new Set(sessions.filter((s) => s.course_id === cId).map((s) => s.id));
+      const recordedSessions = new Set(
+        attendance.filter((a) => courseSessionIds.has(a.live_session_id)).map((a) => a.live_session_id)
+      );
+      let attendancePct: number | null = null;
+      if (recordedSessions.size > 0) {
+        const stuAtt = attendance.filter(
+          (a) => a.student_id === enr.student_id && recordedSessions.has(a.live_session_id)
+        );
+        const pts = stuAtt.reduce((sum, a) => {
+          if (a.status === 'present' || a.status === 'excused') return sum + 1;
+          if ((a.status as string) === 'late') return sum + 0.5;
+          return sum;
+        }, 0);
+        attendancePct = Math.round((pts / recordedSessions.size) * 10000) / 100;
+      }
+
+      const wExam = examPct !== null ? Number(cfg.weights.exams || 0) : 0;
+      const wAssign = assignmentPct !== null ? Number(cfg.weights.assignments || 0) : 0;
+      const wQuiz = quizPct !== null ? Number(cfg.weights.quizzes || 0) : 0;
+      const wAtt = attendancePct !== null ? Number(cfg.weights.attendance || 0) : 0;
+      const activeSum = wExam + wAssign + wQuiz + wAtt;
+
+      const finalScore =
+        activeSum > 0
+          ? Math.round(
+            (((examPct ?? 0) * wExam +
+              (assignmentPct ?? 0) * wAssign +
+              (quizPct ?? 0) * wQuiz +
+              (attendancePct ?? 0) * wAtt) /
+              activeSum) *
+            100
+          ) / 100
+          : 0;
+
+      const sortedBands = [...cfg.bands].sort((a, b) => b.min - a.min);
+      const matchedBand = sortedBands.find((b) => finalScore >= b.min);
+      const gradeLetter = matchedBand?.label || 'F';
+      const passed = finalScore >= cfg.pass_mark && gradeLetter !== 'F';
+
+      return {
+        course_id: cId,
+        course_title: enr.course?.title || 'Course',
+        student_id: enr.student_id,
+        student_name: enr.student?.full_name || 'Student',
+        student_email: enr.student?.email || '',
+        progress_percentage: Number(enr.progress_percentage ?? 0),
+        is_completed: Boolean(enr.is_completed),
+        completed_at: enr.completed_at ?? null,
+        courses_completed_count: completedCountByStudent.get(enr.student_id) || 0,
+        assignment_pct: assignmentPct,
+        quiz_pct: quizPct,
+        exam_pct: examPct,
+        attendance_pct: attendancePct,
+        final_score: finalScore,
+        grade_letter: gradeLetter,
+        passed,
+        is_provisional: !enr.is_completed,
+        pass_mark: cfg.pass_mark,
+        effective_weights: {
+          exams: activeSum > 0 && examPct !== null ? Math.round((wExam / activeSum) * 1000) / 10 : 0,
+          assignments: activeSum > 0 && assignmentPct !== null ? Math.round((wAssign / activeSum) * 1000) / 10 : 0,
+          quizzes: activeSum > 0 && quizPct !== null ? Math.round((wQuiz / activeSum) * 1000) / 10 : 0,
+          attendance: activeSum > 0 && attendancePct !== null ? Math.round((wAtt / activeSum) * 1000) / 10 : 0,
+        },
+      };
+    });
+  },
+
+  // ==========================================
+  // 17. LEADERBOARD & PROFILE PRIVACY PREFERENCES
+  // ==========================================
+  formatLeaderboardDisplayName(
+    fullName?: string | null,
+    showOnLeaderboard: boolean = true
+  ): { display_name: string; initials: string } {
+    if (!showOnLeaderboard) {
+      return { display_name: 'Anonymous learner', initials: 'AL' };
+    }
+    const clean = String(fullName || '').trim();
+    if (!clean) return { display_name: 'Student', initials: 'S' };
+    const parts = clean.split(/\s+/);
+    const first = parts[0];
+    if (parts.length >= 2) {
+      const last = parts[parts.length - 1];
+      return {
+        display_name: `${first} ${last.charAt(0).toUpperCase()}.`,
+        initials: `${first.charAt(0)}${last.charAt(0)}`.toUpperCase(),
+      };
+    }
+    return {
+      display_name: first,
+      initials: first.charAt(0).toUpperCase(),
+    };
+  },
+
+  async getCourseLeaderboard(courseId: string): Promise<CourseLeaderboardEntry[]> {
+    if (isSupabaseConfigured()) {
+      try {
+        const { data, error } = await supabase.rpc('course_leaderboard', {
+          p_course_id: courseId,
+        });
+        if (!error && Array.isArray(data)) {
+          return data.map((row: any) => ({
+            rank: Number(row.rank ?? 1),
+            display_name: String(row.display_name || 'Student'),
+            initials: String(row.initials || 'S'),
+            score: Number(row.score ?? 0),
+            grade_letter: String(row.grade_letter || 'F'),
+            progress_percentage: Number(row.progress_percentage ?? 0),
+            is_current_user: Boolean(row.is_current_user),
+            caller_is_enrolled: Boolean(row.caller_is_enrolled),
+            rank_change:
+              row.rank_change !== null && row.rank_change !== undefined
+                ? Number(row.rank_change)
+                : null,
+            is_new_rank: Boolean(row.is_new_rank),
+          }));
+        }
+        if (error) {
+          console.warn('course_leaderboard RPC notice:', error.message);
+          if (error.message?.toLowerCase().includes('forbidden')) {
+            throw new Error(error.message);
+          }
+        }
+      } catch (err: any) {
+        if (err?.message?.toLowerCase().includes('forbidden')) {
+          throw err;
+        }
+        console.warn('course_leaderboard RPC fallback:', err);
+      }
+    }
+
+    // Fallback when RPC is not yet deployed or running offline
+    let currentUserId: string | undefined;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('tnv_auth_session');
+        currentUserId = raw ? JSON.parse(raw)?.id : undefined;
+      } catch { }
+    }
+
+    const [enrollments, profiles] = await Promise.all([
+      this.getCourseEnrollments(courseId),
+      this.getProfiles(),
+    ]);
+    const profileMap = new Map(profiles.map((p) => [p.id, p]));
+    const callerEnrolled = Boolean(
+      currentUserId && enrollments.some((e) => e.student_id === currentUserId)
+    );
+
+    const rows = enrollments
+      .map((e) => {
+        const prof = profileMap.get(e.student_id) || e.student;
+        const fmt = this.formatLeaderboardDisplayName(
+          prof?.full_name,
+          prof?.show_on_leaderboard ?? true
+        );
+        return {
+          studentId: e.student_id,
+          score: Number(e.progress_percentage ?? 0),
+          grade_letter: e.is_completed ? 'A' : Number(e.progress_percentage ?? 0) >= 50 ? 'C' : 'F',
+          progress_percentage: Number(e.progress_percentage ?? 0),
+          completed_at: e.completed_at,
+          ...fmt,
+        };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    let lastScore: number | null = null;
+    let currentRank = 0;
+    return rows.map((r, idx) => {
+      if (lastScore === null || r.score < lastScore) {
+        currentRank = idx + 1;
+        lastScore = r.score;
+      }
+      return {
+        rank: currentRank,
+        display_name: r.display_name,
+        initials: r.initials,
+        score: r.score,
+        grade_letter: r.grade_letter,
+        progress_percentage: r.progress_percentage,
+        is_current_user: Boolean(currentUserId && r.studentId === currentUserId),
+        caller_is_enrolled: callerEnrolled,
+        rank_change: null,
+        is_new_rank: true,
+      };
+    });
+  },
+
+  async getOverallLeaderboard(): Promise<OverallLeaderboardEntry[]> {
+    if (isSupabaseConfigured()) {
+      try {
+        const { data, error } = await supabase.rpc('overall_leaderboard');
+        if (!error && Array.isArray(data)) {
+          return data.map((row: any) => ({
+            rank: Number(row.rank ?? 1),
+            display_name: String(row.display_name || 'Student'),
+            initials: String(row.initials || 'S'),
+            courses_completed: Number(row.courses_completed ?? 0),
+            avg_score: Number(row.avg_score ?? 0),
+            courses_enrolled: Number(row.courses_enrolled ?? 0),
+            is_current_user: Boolean(row.is_current_user),
+            rank_change:
+              row.rank_change !== null && row.rank_change !== undefined
+                ? Number(row.rank_change)
+                : null,
+            is_new_rank: Boolean(row.is_new_rank),
+          }));
+        }
+        if (error) {
+          console.warn('overall_leaderboard RPC notice:', error.message);
+        }
+      } catch (err) {
+        console.warn('overall_leaderboard RPC fallback:', err);
+      }
+    }
+
+    let currentUserId: string | undefined;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('tnv_auth_session');
+        currentUserId = raw ? JSON.parse(raw)?.id : undefined;
+      } catch { }
+    }
+
+    const [enrollments, profiles] = await Promise.all([
+      this.getCourseEnrollments(),
+      this.getProfiles(),
+    ]);
+    const profileMap = new Map(profiles.map((p) => [p.id, p]));
+    const byStudent = new Map<
+      string,
+      { completed: number; sumScore: number; count: number }
+    >();
+    enrollments.forEach((e) => {
+      const prev = byStudent.get(e.student_id) || { completed: 0, sumScore: 0, count: 0 };
+      byStudent.set(e.student_id, {
+        completed: prev.completed + (e.is_completed ? 1 : 0),
+        sumScore: prev.sumScore + Number(e.progress_percentage ?? 0),
+        count: prev.count + 1,
+      });
+    });
+
+    const list = Array.from(byStudent.entries())
+      .map(([stuId, stats]) => {
+        const prof = profileMap.get(stuId);
+        const fmt = this.formatLeaderboardDisplayName(
+          prof?.full_name,
+          prof?.show_on_leaderboard ?? true
+        );
+        return {
+          studentId: stuId,
+          courses_completed: stats.completed,
+          avg_score: stats.count > 0 ? Math.round((stats.sumScore / stats.count) * 100) / 100 : 0,
+          courses_enrolled: stats.count,
+          ...fmt,
+        };
+      })
+      .sort((a, b) =>
+        b.courses_completed !== a.courses_completed
+          ? b.courses_completed - a.courses_completed
+          : b.avg_score - a.avg_score
+      );
+
+    let prevKey = '';
+    let rank = 0;
+    return list.map((item, idx) => {
+      const key = `${item.courses_completed}_${item.avg_score}`;
+      if (key !== prevKey) {
+        rank = idx + 1;
+        prevKey = key;
+      }
+      return {
+        rank,
+        display_name: item.display_name,
+        initials: item.initials,
+        courses_completed: item.courses_completed,
+        avg_score: item.avg_score,
+        courses_enrolled: item.courses_enrolled,
+        is_current_user: Boolean(currentUserId && item.studentId === currentUserId),
+        rank_change: null,
+        is_new_rank: true,
+      };
+    });
+  },
+
+  async updateOwnProfile(
+    userId: string,
+    updates: {
+      full_name?: string;
+      phone?: string;
+      college_name?: string;
+      department?: string;
+      year_of_study?: string;
+      show_on_leaderboard?: boolean;
+    }
+  ): Promise<void> {
+    if (isSupabaseConfigured()) {
+      const { error } = await supabase
+        .from('profiles')
+        .update(updates)
+        .eq('id', userId);
+      if (error) {
+        throw new Error(error.message || 'Failed to update profile.');
+      }
+    }
+
+    const local = getLocalStore<Profile[]>('profiles', []);
+    const idx = local.findIndex((p) => p.id === userId);
+    if (idx >= 0) {
+      local[idx] = { ...local[idx], ...updates };
+      setLocalStore('profiles', local);
+    }
   },
 };

@@ -1,7 +1,12 @@
 /**
- * Utility for parsing and validating Multiple-Choice Examination Questions from CSV files.
+ * Utility for parsing and validating Multiple-Choice Examination Questions from CSV and Excel (.xlsx) files.
  * Supports options containing numbers (e.g. 2, 3, 44, 200) and flexible correct-answer indicators.
  */
+import { readSheet } from 'read-excel-file/browser';
+import writeXlsxFile, { type SheetData } from 'write-excel-file/browser';
+
+export const MAX_QUESTION_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_QUESTION_UPLOAD_ROWS = 1000;
 
 export interface ParsedQuestionRow {
   rowNum: number;
@@ -15,6 +20,7 @@ export interface ParsedQuestionRow {
   marks: number;
   error?: string;
   isValid: boolean;
+  skipped?: boolean;
 }
 
 /**
@@ -156,18 +162,21 @@ export function parseCSVLine(line: string): string[] {
   return result;
 }
 
-/**
- * Parses full CSV text into validated exam question rows.
- */
-export function parseQuestionsCSV(text: string): ParsedQuestionRow[] {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length <= 1) {
-    return [];
-  }
+interface ColumnMap {
+  qCol: number;
+  aCol: number;
+  bCol: number;
+  cCol: number;
+  dCol: number;
+  correctCol: number;
+  marksCol: number;
+}
 
-  // Detect header indices if header row is present
-  const headerCols = parseCSVLine(lines[0]).map((h) =>
-    h.toLowerCase().replace(/[\s_-]+/g, '')
+function detectQuestionColumns(headerRow: unknown[]): ColumnMap {
+  const headerCols = headerRow.map((h) =>
+    String(h ?? '')
+      .toLowerCase()
+      .replace(/[\s_-]+/g, '')
   );
 
   let qCol = headerCols.findIndex((h) => h.includes('question') || h.includes('prompt') || h.includes('title'));
@@ -182,7 +191,6 @@ export function parseQuestionsCSV(text: string): ParsedQuestionRow[] {
     (h) => h.includes('mark') || h.includes('point') || h.includes('score')
   );
 
-  // Fallback to standard positional indices 0..6 if headers not found
   if (qCol === -1) qCol = 0;
   if (aCol === -1) aCol = 1;
   if (bCol === -1) bCol = 2;
@@ -191,39 +199,47 @@ export function parseQuestionsCSV(text: string): ParsedQuestionRow[] {
   if (correctCol === -1) correctCol = 5;
   if (marksCol === -1) marksCol = 6;
 
-  const rows: ParsedQuestionRow[] = [];
+  return { qCol, aCol, bCol, cCol, dCol, correctCol, marksCol };
+}
 
-  for (let i = 1; i < lines.length; i++) {
-    const cols = parseCSVLine(lines[i]);
-    if (cols.length === 0 || cols.every((c) => c === '')) continue;
+/**
+ * Validates and re-evaluates parsed question rows, including duplicate question detection.
+ */
+export function validateQuestionRows(rows: ParsedQuestionRow[]): ParsedQuestionRow[] {
+  const seenQuestions = new Map<string, number>();
 
-    const question = String(cols[qCol] ?? '').trim();
-    const optA = String(cols[aCol] ?? '').trim();
-    const optB = String(cols[bCol] ?? '').trim();
-    const optC = String(cols[cCol] ?? '').trim();
-    const optD = String(cols[dCol] ?? '').trim();
-    const correctRaw = String(cols[correctCol] ?? '').trim();
-    const marksParsed = cols[marksCol] ? parseInt(cols[marksCol], 10) : 2;
-    const marks = isNaN(marksParsed) || marksParsed <= 0 ? 2 : marksParsed;
+  return rows.map((row) => {
+    const question = String(row.question ?? '').trim();
+    const optA = String(row.option_a ?? '').trim();
+    const optB = String(row.option_b ?? '').trim();
+    const optC = String(row.option_c ?? '').trim();
+    const optD = String(row.option_d ?? '').trim();
+    const correctRaw = String(row.correct_raw ?? '').trim();
+    const marksNum = Number(row.marks);
+    const marks = !isNaN(marksNum) && marksNum > 0 ? Math.round(marksNum) : 2;
 
     let errorMsg: string | undefined = undefined;
     let isValid = true;
     let resolvedIndex = 0;
 
     const availableOpts = [optA, optB, optC, optD].filter((o) => o.length > 0);
+    const normalizedQuestion = question.toLowerCase();
 
-    if (!question || availableOpts.length < 2) {
-      errorMsg = 'Missing question prompt or minimum 2 required options (e.g. Option A and Option B).';
+    if (!question) {
+      errorMsg = 'Missing question text.';
+      isValid = false;
+    } else if (availableOpts.length < 2) {
+      errorMsg = 'Minimum 2 required options (e.g. Option A and Option B).';
       isValid = false;
     } else {
       const setOfOpts = new Set(availableOpts.map((o) => o.toLowerCase()));
       if (setOfOpts.size !== availableOpts.length) {
-        errorMsg = 'Option values must be distinct (no duplicate options).';
+        errorMsg = 'Duplicate options within row (option values must be distinct).';
         isValid = false;
       } else {
         const foundIdx = resolveCorrectOptionIndex(correctRaw, availableOpts);
         if (foundIdx === null) {
-          errorMsg = `Could not determine correct option from '${correctRaw}'. Must match one of the options (e.g. 2, 3, 44) or option letter (A, B, C, D).`;
+          errorMsg = `Invalid correct answer '${correctRaw}'. Must match one of the options or letter (A, B, C, D).`;
           isValid = false;
         } else {
           resolvedIndex = foundIdx;
@@ -231,8 +247,19 @@ export function parseQuestionsCSV(text: string): ParsedQuestionRow[] {
       }
     }
 
-    rows.push({
-      rowNum: i + 1,
+    if (normalizedQuestion) {
+      if (seenQuestions.has(normalizedQuestion)) {
+        const firstRow = seenQuestions.get(normalizedQuestion)!;
+        const dupMsg = `Duplicate question (already appears at row #${firstRow}).`;
+        errorMsg = errorMsg ? `${errorMsg} ${dupMsg}` : dupMsg;
+        isValid = false;
+      } else {
+        seenQuestions.set(normalizedQuestion, row.rowNum);
+      }
+    }
+
+    return {
+      ...row,
       question,
       option_a: optA,
       option_b: optB,
@@ -243,10 +270,119 @@ export function parseQuestionsCSV(text: string): ParsedQuestionRow[] {
       marks,
       error: errorMsg,
       isValid,
+    };
+  });
+}
+
+function buildRowsFromMatrix(
+  matrix: unknown[][],
+  colMap: ColumnMap,
+  rowOffset: number
+): ParsedQuestionRow[] {
+  const rawRows: ParsedQuestionRow[] = [];
+
+  for (let i = 0; i < matrix.length; i++) {
+    const cols = matrix[i] || [];
+    const normalizedCols = cols.map((c) => (c === undefined || c === null ? '' : String(c).trim()));
+    if (normalizedCols.length === 0 || normalizedCols.every((c) => c === '')) continue;
+
+    const question = normalizedCols[colMap.qCol] ?? '';
+    const optA = normalizedCols[colMap.aCol] ?? '';
+    const optB = normalizedCols[colMap.bCol] ?? '';
+    const optC = normalizedCols[colMap.cCol] ?? '';
+    const optD = normalizedCols[colMap.dCol] ?? '';
+    const correctRaw = normalizedCols[colMap.correctCol] ?? '';
+    const marksParsed = normalizedCols[colMap.marksCol] ? parseInt(normalizedCols[colMap.marksCol], 10) : 2;
+    const marks = isNaN(marksParsed) || marksParsed <= 0 ? 2 : marksParsed;
+
+    rawRows.push({
+      rowNum: i + rowOffset,
+      question,
+      option_a: optA,
+      option_b: optB,
+      option_c: optC,
+      option_d: optD,
+      correct_raw: correctRaw,
+      correct_option_index: 0,
+      marks,
+      isValid: true,
     });
   }
 
-  return rows;
+  return validateQuestionRows(rawRows);
+}
+
+/**
+ * Parses full CSV text into validated exam question rows.
+ */
+export function parseQuestionsCSV(text: string): ParsedQuestionRow[] {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length <= 1) {
+    return [];
+  }
+
+  const colMap = detectQuestionColumns(parseCSVLine(lines[0]));
+  const dataMatrix = lines.slice(1).map((line) => parseCSVLine(line));
+  return buildRowsFromMatrix(dataMatrix, colMap, 2);
+}
+
+/**
+ * Parses an Excel (.xlsx) File into validated exam question rows.
+ */
+export async function parseQuestionsExcel(file: File): Promise<ParsedQuestionRow[]> {
+  const sheetData = await readSheet(file);
+  const nonEmptyRows = sheetData.filter(
+    (row) => Array.isArray(row) && row.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== '')
+  );
+  if (nonEmptyRows.length <= 1) {
+    return [];
+  }
+
+  const colMap = detectQuestionColumns(nonEmptyRows[0]);
+  const dataRows = nonEmptyRows.slice(1);
+  if (dataRows.length > MAX_QUESTION_UPLOAD_ROWS) {
+    throw new Error(
+      `File exceeds the ${MAX_QUESTION_UPLOAD_ROWS.toLocaleString()} row limit (${dataRows.length.toLocaleString()} rows found). Please split into smaller batches.`
+    );
+  }
+
+  return buildRowsFromMatrix(dataRows, colMap, 2);
+}
+
+/**
+ * Validates file type (.xlsx or .csv), size (<= 5 MB), and row limit (<= 1,000 rows), then parses questions.
+ */
+export async function parseQuestionsFile(file: File): Promise<ParsedQuestionRow[]> {
+  const name = (file.name || '').toLowerCase().trim();
+
+  if (name.endsWith('.xls')) {
+    throw new Error('Legacy .xls files are not supported. Please open the file in Excel and save it as .xlsx or .csv.');
+  }
+
+  const isCsv = name.endsWith('.csv');
+  const isXlsx = name.endsWith('.xlsx');
+
+  if (!isCsv && !isXlsx) {
+    throw new Error('Unsupported file format. Please upload a .xlsx or .csv file.');
+  }
+
+  if (file.size > MAX_QUESTION_UPLOAD_BYTES) {
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+    throw new Error(`File size (${sizeMb} MB) exceeds the 5 MB limit.`);
+  }
+
+  if (isCsv) {
+    const text = await file.text();
+    const rows = parseQuestionsCSV(text);
+    if (rows.length > MAX_QUESTION_UPLOAD_ROWS) {
+      throw new Error(
+        `File exceeds the ${MAX_QUESTION_UPLOAD_ROWS.toLocaleString()} row limit (${rows.length.toLocaleString()} rows found). Please split into smaller batches.`
+      );
+    }
+    return rows;
+  }
+
+  return parseQuestionsExcel(file);
 }
 
 /**
@@ -270,6 +406,106 @@ export function generateQuestionCSVTemplate(): string {
 export function downloadQuestionCSVTemplate(filename = 'TNV_Exam_Questions_Template.csv'): void {
   const content = generateQuestionCSVTemplate();
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Triggers a browser download of the sample questions Excel (.xlsx) template.
+ */
+export async function downloadQuestionExcelTemplate(
+  filename = 'TNV_Exam_Questions_Template.xlsx'
+): Promise<void> {
+  const sheetData: SheetData = [
+    [
+      { value: 'question', fontWeight: 'bold' },
+      { value: 'option_a', fontWeight: 'bold' },
+      { value: 'option_b', fontWeight: 'bold' },
+      { value: 'option_c', fontWeight: 'bold' },
+      { value: 'option_d', fontWeight: 'bold' },
+      { value: 'correct', fontWeight: 'bold' },
+      { value: 'marks', fontWeight: 'bold' },
+    ],
+    ['What is 22 multiplied by 2?', 2, 3, 44, 88, 44, 2],
+    ['Which HTTP status code signifies Not Found?', 200, 301, 404, 500, 404, 2],
+    [
+      'What does HTML stand for?',
+      'HyperText Markup Language',
+      'High Tech Modern Language',
+      'Hyperlink Text Mode Linux',
+      'Home Tool Markup Language',
+      'A',
+      2,
+    ],
+    ['What is the default port for HTTPS?', 80, 443, 22, 8080, 443, 2],
+    [
+      'Which data structure follows First-In-First-Out (FIFO)?',
+      'Stack',
+      'Queue',
+      'Tree',
+      'Graph',
+      'B',
+      2,
+    ],
+  ];
+
+  await writeXlsxFile(sheetData, {
+    sheet: 'Questions',
+    columns: [
+      { width: 46 },
+      { width: 24 },
+      { width: 24 },
+      { width: 24 },
+      { width: 24 },
+      { width: 14 },
+      { width: 10 },
+    ],
+  }).toFile(filename);
+}
+
+function escapeCsvCell(val: unknown): string {
+  const s = String(val ?? '');
+  if (s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+/**
+ * Exports all invalid rows and their validation errors as a downloadable CSV report.
+ */
+export function downloadQuestionErrorsCSV(
+  rows: ParsedQuestionRow[],
+  filename = 'Question_Upload_Errors.csv'
+): void {
+  const badRows = rows.filter((r) => !r.isValid);
+  if (badRows.length === 0) return;
+
+  const header = ['row', 'question', 'option_a', 'option_b', 'option_c', 'option_d', 'correct', 'marks', 'error'];
+  const lines = [
+    header.join(','),
+    ...badRows.map((r) =>
+      [
+        r.rowNum,
+        escapeCsvCell(r.question),
+        escapeCsvCell(r.option_a),
+        escapeCsvCell(r.option_b),
+        escapeCsvCell(r.option_c),
+        escapeCsvCell(r.option_d),
+        escapeCsvCell(r.correct_raw),
+        r.marks,
+        escapeCsvCell(r.error || 'Invalid row'),
+      ].join(',')
+    ),
+  ];
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
