@@ -12,7 +12,7 @@ interface LoginPageProps {
 export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, login, signInWithGoogle, logout } = useAuth();
+  const { user, login, signInWithGoogle, logout, clearJustLoggedOut } = useAuth();
 
   const [mode, setMode] = useState<'signin' | 'signup'>(defaultMode);
   const [showPassword, setShowPassword] = useState(false);
@@ -88,6 +88,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
 
   const handleSwitchAccount = async () => {
     await logout();
+    clearJustLoggedOut();
     setEmail('');
     setPassword('');
     setError(null);

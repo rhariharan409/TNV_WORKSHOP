@@ -29,7 +29,7 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login');
+    navigate('/', { replace: true });
   };
 
   const links = [

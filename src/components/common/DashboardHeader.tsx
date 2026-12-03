@@ -211,7 +211,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login');
+    navigate('/', { replace: true });
   };
 
   const isUserAdmin =

@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
-import { FlipBook, FlipBookPage } from '../components/about/FlipBook';
+import { PalmLeafBook, PalmLeafPage } from '../components/about/PalmLeafBook';
 
-const ABOUT_BOOK_PAGES: FlipBookPage[] = [
+const ABOUT_BOOK_PAGES: PalmLeafPage[] = [
   {
     id: 'cover',
     isCover: true,
@@ -65,6 +65,14 @@ const ABOUT_BOOK_PAGES: FlipBookPage[] = [
 ];
 
 export const PublicAboutPage: React.FC = () => {
+  useEffect(() => {
+    document.title = 'TNV Workshop | Tamil Nadu Volunteers';
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute('content', 'TNV Workshop | Tamil Nadu Volunteers');
+    }
+  }, []);
+
   return (
     <div className="min-h-screen flex flex-col bg-[#0D4825] text-white overflow-x-hidden">
       {/* Standalone White Sticky Header */}
@@ -115,9 +123,9 @@ export const PublicAboutPage: React.FC = () => {
         />
 
         <section className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-20 my-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
             {/* Left Column: Hero Copy */}
-            <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-left">
+            <div className="lg:col-span-6 space-y-5 sm:space-y-6 text-left">
               <div className="space-y-1.5">
                 <p className="font-tamil text-base sm:text-xl font-bold text-tnv-yellow tracking-wide">
                   இயன்றதை இணைந்து செய்வோம்!
@@ -163,9 +171,9 @@ export const PublicAboutPage: React.FC = () => {
               </blockquote>
             </div>
 
-            {/* Right Column: Interactive 3D FlipBook */}
-            <div className="lg:col-span-5 flex justify-center lg:justify-end">
-              <FlipBook pages={ABOUT_BOOK_PAGES} autoTurnMs={7000} />
+            {/* Right Column: Interactive Palm-Leaf Manuscript */}
+            <div className="lg:col-span-6 flex justify-center lg:justify-end">
+              <PalmLeafBook pages={ABOUT_BOOK_PAGES} />
             </div>
           </div>
         </section>

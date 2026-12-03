@@ -5,6 +5,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { PermissionsProvider } from './context/PermissionsContext';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
+import { HomeGate } from './components/common/HomeGate';
 import { ConfigBanner } from './components/common/ConfigBanner';
 
 // Layouts
@@ -81,8 +82,8 @@ export function App() {
           <PermissionsProvider>
             <BrowserRouter>
           <Routes>
-            {/* STARTING TNV WORKSHOP WEBSITE AUTH & SIGN IN (Matching Image 2) */}
-            <Route path="/" element={<LoginPage />} />
+            {/* HOME PAGE: Public About page for visitors, role-based dashboard redirect for signed-in users */}
+            <Route path="/" element={<HomeGate />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/auth/callback" element={<AuthCallback />} />

@@ -23,6 +23,8 @@ interface AuthContextType {
     workshopId?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
+  justLoggedOut: boolean;
+  clearJustLoggedOut: () => void;
   switchDemoRole: (role: UserRole) => Promise<void> | void;
   refreshProfile: () => Promise<void>;
 }
@@ -34,6 +36,8 @@ const LOCAL_AUTH_KEY = 'tnv_auth_session';
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<Profile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [justLoggedOut, setJustLoggedOut] = useState<boolean>(false);
+  const clearJustLoggedOut = useCallback(() => setJustLoggedOut(false), []);
   const isConfigured = isSupabaseConfigured();
 
   // Load initial session
@@ -115,6 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(null);
           localStorage.removeItem(LOCAL_AUTH_KEY);
         } else if (session?.user) {
+          setJustLoggedOut(false);
           const { data: profile } = await supabase
             .from('profiles')
             .select('*')
@@ -292,6 +297,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeProfile = newProfile;
       }
 
+      setJustLoggedOut(false);
       setUser(activeProfile);
       localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(activeProfile));
       setIsLoading(false);
@@ -318,6 +324,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         created_at: new Date().toISOString(),
       };
 
+      setJustLoggedOut(false);
       setUser(fallbackAdminProfile);
       localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(fallbackAdminProfile));
       setIsLoading(false);
@@ -354,6 +361,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
+    setJustLoggedOut(false);
     setUser(studentProfile);
     localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(studentProfile));
     setIsLoading(false);
@@ -390,6 +398,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       is_suspended: false,
       created_at: new Date().toISOString(),
     };
+    setJustLoggedOut(false);
     setUser(demoGoogleStudent);
     localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(demoGoogleStudent));
     setIsLoading(false);
@@ -436,6 +445,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await dataProvider.createEnrollment(data.workshopId, newStudentId);
     }
 
+    setJustLoggedOut(false);
     setUser(newProfile);
     localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(newProfile));
     setIsLoading(false);
@@ -443,6 +453,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
     const logout = async (): Promise<void> => {
+      setJustLoggedOut(true);
       clearInstructorCache();
       if (isConfigured) {
         try {
@@ -513,6 +524,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           signInWithGoogle,
           signup,
           logout,
+          justLoggedOut,
+          clearJustLoggedOut,
           switchDemoRole,
           refreshProfile,
         }}
