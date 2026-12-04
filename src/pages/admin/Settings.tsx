@@ -15,6 +15,10 @@ export const AdminSettingsPage: React.FC = () => {
   const [supportPhone, setSupportPhone] = useState('');
   const [upiId, setUpiId] = useState('');
   const [qrCodeUrl, setQrCodeUrl] = useState('');
+  const [accountName, setAccountName] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [ifscCode, setIfscCode] = useState('');
   const [signatory, setSignatory] = useState('Thamilaran');
   const [signatoryTitle, setSignatoryTitle] = useState('Program Director & Chief Architect');
 
@@ -30,6 +34,10 @@ export const AdminSettingsPage: React.FC = () => {
       setSupportPhone(s.support_phone || '');
       setUpiId(s.payment_upi_id || '');
       setQrCodeUrl(s.payment_qr_code_url || '');
+      setAccountName(s.payment_account_name || '');
+      setBankName(s.payment_bank_name || '');
+      setAccountNumber(s.payment_account_number || '');
+      setIfscCode(s.payment_ifsc || '');
       if (s.certificate_signatory) setSignatory(s.certificate_signatory);
       if (s.certificate_title) setSignatoryTitle(s.certificate_title);
     }).catch(err => {
@@ -52,6 +60,10 @@ export const AdminSettingsPage: React.FC = () => {
         support_phone: supportPhone,
         payment_upi_id: upiId,
         payment_qr_code_url: qrCodeUrl,
+        payment_account_name: accountName,
+        payment_bank_name: bankName,
+        payment_account_number: accountNumber,
+        payment_ifsc: ifscCode,
         certificate_signatory: signatory,
         certificate_title: signatoryTitle,
       });
@@ -135,15 +147,44 @@ export const AdminSettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
               label="Official Receiver UPI ID *"
-              placeholder="tnvworkshop@okhdfcbank"
+              placeholder="e.g. organization@hdfcbank"
               value={upiId}
               onChange={(e) => setUpiId(e.target.value)}
               required
             />
 
             <Input
-              label="Payment QR Code Image URL"
-              placeholder="https://images.unsplash.com/..."
+              label="Account Holder Name *"
+              placeholder="Organization Account Name"
+              value={accountName}
+              onChange={(e) => setAccountName(e.target.value)}
+              required
+            />
+
+            <Input
+              label="Bank & Branch Name"
+              placeholder="Bank name and branch"
+              value={bankName}
+              onChange={(e) => setBankName(e.target.value)}
+            />
+
+            <Input
+              label="Bank Account Number"
+              placeholder="Account number and type"
+              value={accountNumber}
+              onChange={(e) => setAccountNumber(e.target.value)}
+            />
+
+            <Input
+              label="IFSC Code"
+              placeholder="11-character IFSC"
+              value={ifscCode}
+              onChange={(e) => setIfscCode(e.target.value)}
+            />
+
+            <Input
+              label="Optional Static QR Code Image URL"
+              placeholder="https://..."
               value={qrCodeUrl}
               onChange={(e) => setQrCodeUrl(e.target.value)}
             />

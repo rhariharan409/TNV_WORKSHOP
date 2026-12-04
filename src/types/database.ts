@@ -28,7 +28,14 @@ export type EnrollmentStatus =
   | 'rejected'
   | 'suspended';
 
-export type PaymentStatus = 'pending' | 'verified' | 'rejected';
+export type PaymentStatus =
+  | 'awaiting_proof'
+  | 'pending_review'
+  | 'pending'
+  | 'verified'
+  | 'approved'
+  | 'rejected'
+  | 'expired';
 
 export type AssignmentStatus =
   | 'not_started'
@@ -127,19 +134,56 @@ export interface WorkshopEnrollment {
 
 export interface Payment {
   id: string;
-  enrollment_id: string;
+  enrollment_id?: string | null;
+  course_id?: string | null;
+  course_enrollment_id?: string | null;
   student_id: string;
   amount: number;
+  expected_amount?: number | null;
+  received_amount?: number | null;
   currency: string;
   payment_method: string;
+  reference_code?: string | null;
+  upi_link?: string | null;
+  expires_at?: string | null;
   transaction_reference?: string | null;
+  utr?: string | null;
+  proof_path?: string | null;
   payment_proof_url?: string | null;
   status: PaymentStatus;
   verified_by?: string | null;
   verified_at?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  rejection_reason?: string | null;
   admin_notes?: string | null;
   created_at: string;
+  updated_at?: string;
   student?: Profile;
+  course?: Course | null;
+  approver?: Profile | null;
+}
+
+export interface PaymentIntentResult {
+  payment_id: string;
+  upi_link: string;
+  reference_code: string;
+  amount: number;
+  expected_amount: number;
+  expires_at?: string | null;
+  status: PaymentStatus;
+}
+
+export interface PaymentAuditEntry {
+  id: string;
+  payment_id: string;
+  actor?: string | null;
+  action: string;
+  old_status?: string | null;
+  new_status: string;
+  amount?: number | null;
+  notes?: string | null;
+  created_at: string;
 }
 
 export interface Course {
@@ -147,6 +191,8 @@ export interface Course {
   workshop_id?: string | null;
   title: string;
   slug: string;
+  course_code?: string | null;
+  what_you_will_learn?: string[] | null;
   description?: string | null;
   instructor_name?: string | null;
   duration?: string | null;
@@ -597,6 +643,10 @@ export interface AdminSettings {
   support_phone: string;
   payment_upi_id: string;
   payment_qr_code_url: string;
+  payment_account_name?: string;
+  payment_bank_name?: string;
+  payment_account_number?: string;
+  payment_ifsc?: string;
   certificate_signatory?: string;
   certificate_title?: string;
   min_attendance_percentage?: number;

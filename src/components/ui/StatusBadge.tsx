@@ -24,7 +24,12 @@ interface StatusBadgeProps {
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
-  const normalized = (status || '').toLowerCase().replace(/_/g, ' ');
+  const normalized =
+    status === 'awaiting_proof'
+      ? 'awaiting payment'
+      : status === 'pending_review'
+      ? 'under review'
+      : (status || '').toLowerCase().replace(/_/g, ' ');
 
   // Determine variant and human readable label
   let variant: 'default' | 'brand' | 'success' | 'warning' | 'destructive' | 'outline' = 'default';
@@ -43,6 +48,8 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
       variant = 'brand';
       break;
 
+    case 'awaiting_proof':
+    case 'pending_review':
     case 'payment_pending':
     case 'payment_verification_pending':
     case 'pending':
@@ -57,6 +64,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
     case 'suspended':
     case 'absent':
     case 'timed_out':
+    case 'expired':
       variant = 'destructive';
       break;
 

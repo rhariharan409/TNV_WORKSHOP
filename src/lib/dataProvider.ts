@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { parseGoogleDriveLink } from './utils';
 import { isPlaceholderQuestion } from './csvQuestionParser';
+import { sanitizePaymentText } from './upiLink';
 import {
   Workshop,
   WorkshopEnrollment,
@@ -28,6 +29,8 @@ import {
   Attendance,
   AttendanceMethod,
   Certificate,
+  PaymentIntentResult,
+  PaymentAuditEntry,
   CertificateTemplate,
   Feedback,
   NotesRequest,
@@ -69,8 +72,15 @@ const DEFAULT_ADMIN_SETTINGS: AdminSettings = {
   whatsapp_group_url: '',
   support_email: '',
   support_phone: '',
-  payment_upi_id: '',
+  payment_upi_id:
+    (import.meta as any).env?.VITE_UPI_VPA ||
+    (import.meta as any).env?.VITE_PAYMENT_UPI_ID ||
+    '',
   payment_qr_code_url: '',
+  payment_account_name: (import.meta as any).env?.VITE_PAYMENT_ACCOUNT_NAME || '',
+  payment_bank_name: (import.meta as any).env?.VITE_PAYMENT_BANK_NAME || '',
+  payment_account_number: (import.meta as any).env?.VITE_PAYMENT_ACCOUNT_NUMBER || '',
+  payment_ifsc: (import.meta as any).env?.VITE_PAYMENT_IFSC || '',
 };
 
 // ==========================================
@@ -488,109 +498,260 @@ export const dataProvider = {
     return getLocalStore<Payment[]>('payments', []);
   },
 
-  async submitPayment(
-    enrollmentId: string,
-    studentId: string,
-    amount: number,
-    transactionRef: string,
-    proofUrl?: string
-  ): Promise<Payment> {
-    const newPayment: Payment = {
-      id: generateUUID(),
-      enrollment_id: enrollmentId,
-      student_id: studentId,
-      amount,
-      currency: 'INR',
-      payment_method: 'UPI',
-      transaction_reference: transactionRef,
-      payment_proof_url: proofUrl || null,
-      status: 'pending',
-      created_at: new Date().toISOString(),
-    };
-
-    if (isSupabaseConfigured()) {
-      const { data, error: payError } = await supabase
-        .from('payments')
-        .insert(newPayment)
-        .select()
-        .single();
-
-      if (payError) {
-        console.error('Error submitting payment to Supabase:', payError);
-        throw new Error(`Failed to submit payment: ${payError.message}`);
-      }
-
-      const { error: enrError } = await supabase
-        .from('workshop_enrollments')
-        .update({
-          status: 'payment_verification_pending',
-          notes: `Txn: ${transactionRef}`,
-        })
-        .eq('id', enrollmentId);
-
-      if (enrError) {
-        console.error('Error updating enrollment status on payment submission:', enrError);
-        throw new Error(`Failed to update enrollment status: ${enrError.message}`);
-      }
-
-      return data;
+  // ==========================================
+  // 3b. HARDENED PAID COURSE ENROLLMENTS (RPC-ONLY)
+  // ==========================================
+  async createPaymentIntent(courseId: string): Promise<PaymentIntentResult> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to generate a payment intent.');
     }
 
-    const current = getLocalStore<Payment[]>('payments', []);
-    setLocalStore('payments', [newPayment, ...current]);
-    await this.updateEnrollmentStatus(enrollmentId, 'payment_verification_pending', `Txn: ${transactionRef}`);
-    return newPayment;
+    const { data, error } = await supabase.rpc('create_payment_intent', {
+      p_course_id: courseId,
+    });
+
+    if (error) {
+      throw new Error(error.message || 'Could not initialize payment intent.');
+    }
+
+    const row = (Array.isArray(data) ? data[0] : data) as PaymentIntentResult;
+    if (!row || !row.payment_id || !row.upi_link || !row.reference_code) {
+      throw new Error('Invalid payment intent returned by server.');
+    }
+
+    return {
+      ...row,
+      amount: Number(row.amount),
+      expected_amount: Number(row.expected_amount),
+    };
   },
 
-  async verifyPayment(paymentId: string, status: 'verified' | 'rejected', notes?: string): Promise<void> {
-    if (isSupabaseConfigured()) {
-      const { data: targetPayment, error: fetchError } = await supabase
-        .from('payments')
-        .select('id, enrollment_id')
-        .eq('id', paymentId)
-        .single();
+  async cancelOpenPaymentIntent(paymentId: string): Promise<void> {
+    if (!isSupabaseConfigured()) return;
+    const { error } = await supabase.rpc('cancel_open_payment_intent', {
+      p_payment_id: paymentId,
+    });
+    if (error) {
+      throw new Error(error.message || 'Could not cancel open payment intent.');
+    }
+  },
 
-      if (fetchError || !targetPayment) {
-        console.error(`Payment ${paymentId} not found in Supabase:`, fetchError);
-        throw new Error(`Payment record not found: ${fetchError?.message || 'Unknown ID'}`);
-      }
+  async uploadPaymentProofScreenshot(
+    studentId: string,
+    paymentId: string,
+    file: File
+  ): Promise<{ path: string; signedUrl: string | null }> {
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const validExt = ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
 
-      const { error: updateError } = await supabase
-        .from('payments')
-        .update({
-          status,
-          admin_notes: notes || null,
-          verified_at: new Date().toISOString(),
-        })
-        .eq('id', paymentId);
-
-      if (updateError) {
-        console.error(`Error updating payment ${paymentId} in Supabase:`, updateError);
-        throw new Error(`Failed to update payment: ${updateError.message}`);
-      }
-
-      const newEnrollmentStatus = status === 'verified' ? 'approved' : 'rejected';
-      const enrollmentNotes = status === 'verified' ? 'Payment verified by administrator' : notes || 'Payment rejected by administrator';
-      await this.updateEnrollmentStatus(targetPayment.enrollment_id, newEnrollmentStatus, enrollmentNotes);
-      return;
+    if (!allowedMimes.includes(file.type) && !validExt) {
+      throw new Error('Only JPG, PNG, or WEBP screenshots are allowed.');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error('Screenshot file size must be 5 MB or smaller.');
     }
 
-    const allPayments = getLocalStore<Payment[]>('payments', []);
-    const target = allPayments.find((p) => p.id === paymentId);
-    if (!target) return;
-
-    const updatedPayments = allPayments.map((p) =>
-      p.id === paymentId
-        ? { ...p, status, admin_notes: notes || null, verified_at: new Date().toISOString() }
-        : p
-    );
-    setLocalStore('payments', updatedPayments);
-
-    if (status === 'verified') {
-      await this.updateEnrollmentStatus(target.enrollment_id, 'approved', 'Payment verified by administrator');
-    } else if (status === 'rejected') {
-      await this.updateEnrollmentStatus(target.enrollment_id, 'rejected', notes || 'Payment rejected by administrator');
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase storage is required to upload payment proofs.');
     }
+
+    const safeExt = validExt ? ext : 'png';
+    // Strict storage path required by RLS: {user_id}/{payment_id}/...
+    const filePath = `${studentId}/${paymentId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+
+    const { error: uploadErr } = await supabase.storage
+      .from('payment-proofs')
+      .upload(filePath, file, {
+        cacheControl: '3600',
+        upsert: false,
+        contentType: file.type || `image/${safeExt === 'jpg' ? 'jpeg' : safeExt}`,
+      });
+
+    if (uploadErr) {
+      throw new Error(`Failed to upload payment screenshot: ${uploadErr.message}`);
+    }
+
+    const { data: signedData } = await supabase.storage
+      .from('payment-proofs')
+      .createSignedUrl(filePath, 3600);
+
+    return {
+      path: filePath,
+      signedUrl: signedData?.signedUrl || null,
+    };
+  },
+
+  async getSignedPaymentProofUrl(proofPath?: string | null, expiresInSeconds = 3600): Promise<string | null> {
+    if (!proofPath) return null;
+    if (/^https?:\/\//i.test(proofPath)) {
+      return proofPath;
+    }
+    if (!isSupabaseConfigured()) return null;
+
+    const { data, error } = await supabase.storage
+      .from('payment-proofs')
+      .createSignedUrl(proofPath, expiresInSeconds);
+
+    if (error) {
+      console.warn('Could not sign payment proof URL:', error.message);
+      return null;
+    }
+    return data?.signedUrl || null;
+  },
+
+  async submitPaymentProof(
+    paymentId: string,
+    proofPath?: string,
+    utr?: string
+  ): Promise<Payment> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to submit payment proof.');
+    }
+
+    const cleanUtr = sanitizePaymentText(utr, 20).replace(/\s+/g, '') || null;
+    if (cleanUtr && !/^\d{12}$/.test(cleanUtr)) {
+      throw new Error('UTR must be a valid 12-digit numeric reference.');
+    }
+
+    const cleanPath = sanitizePaymentText(proofPath, 300) || null;
+    if (!cleanUtr && !cleanPath) {
+      throw new Error('Please upload a payment screenshot or enter your 12-digit UTR.');
+    }
+
+    const { data, error } = await supabase.rpc('submit_payment_proof', {
+      p_payment_id: paymentId,
+      p_proof_path: cleanPath,
+      p_utr: cleanUtr,
+    });
+
+    if (error) {
+      throw new Error(error.message || 'Failed to submit payment proof.');
+    }
+
+    return data as Payment;
+  },
+
+  async getStudentCoursePaymentStatus(
+    courseId: string,
+    studentId: string
+  ): Promise<{ enrollment: CourseEnrollment | null; latestPayment: Payment | null }> {
+    if (!isSupabaseConfigured() || !courseId || !studentId) {
+      return { enrollment: null, latestPayment: null };
+    }
+
+    const [enrRes, payRes] = await Promise.all([
+      supabase
+        .from('course_enrollments')
+        .select('*')
+        .eq('course_id', courseId)
+        .eq('student_id', studentId)
+        .maybeSingle(),
+      supabase
+        .from('payments')
+        .select('*')
+        .eq('course_id', courseId)
+        .eq('student_id', studentId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    return {
+      enrollment: (enrRes.data as CourseEnrollment | null) || null,
+      latestPayment: (payRes.data as Payment | null) || null,
+    };
+  },
+
+  async getPaidCourseEnrollments(adminId?: string, instructorId?: string): Promise<Payment[]> {
+    if (!isSupabaseConfigured()) {
+      return [];
+    }
+
+    const { data, error } = await supabase
+      .from('payments')
+      .select('*, student:profiles!payments_student_id_fkey(id, full_name, email, phone, college_name, department), course:courses(id, title, slug, price, is_paid, course_code, instructor_name), approver:profiles!payments_approved_by_fkey(id, full_name, email, role)')
+      .not('course_id', 'is', null)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw new Error(`Failed to load paid course enrollments: ${error.message}`);
+    }
+
+    let rows = (data || []) as Payment[];
+    if (adminId) {
+      const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+      rows = rows.filter((r) => r.course_id && assignedIds.has(r.course_id));
+    } else if (instructorId) {
+      const instCourses = await this.getInstructorCourses(instructorId);
+      const assignedIds = new Set(instCourses.map((c) => c.id));
+      rows = rows.filter((r) => r.course_id && assignedIds.has(r.course_id));
+    }
+
+    return rows;
+  },
+
+  async approvePayment(
+    paymentId: string,
+    receivedAmountRupees: number,
+    notes?: string
+  ): Promise<Payment> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to approve paid course enrollments.');
+    }
+
+    if (!Number.isFinite(receivedAmountRupees) || receivedAmountRupees <= 0) {
+      throw new Error('Please enter the exact amount received in your bank statement.');
+    }
+
+    const cleanNotes = sanitizePaymentText(notes, 500) || null;
+    const { data, error } = await supabase.rpc('approve_payment', {
+      p_payment_id: paymentId,
+      p_received_amount: receivedAmountRupees,
+      p_notes: cleanNotes,
+    });
+
+    if (error) {
+      throw new Error(error.message || 'Failed to approve payment.');
+    }
+
+    return data as Payment;
+  },
+
+  async rejectPaidCoursePayment(paymentId: string, reason: string): Promise<Payment> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to reject paid course enrollments.');
+    }
+    const cleanReason = sanitizePaymentText(reason, 500);
+    if (!cleanReason) {
+      throw new Error('Rejection reason is required.');
+    }
+
+    const { data, error } = await supabase.rpc('reject_paid_course_payment', {
+      p_payment_id: paymentId,
+      p_reason: cleanReason,
+    });
+
+    if (error) {
+      throw new Error(error.message || 'Failed to reject paid enrollment.');
+    }
+
+    return data as Payment;
+  },
+
+  async getPaymentAuditLog(paymentId: string): Promise<PaymentAuditEntry[]> {
+    if (!isSupabaseConfigured() || !paymentId) return [];
+    const { data, error } = await supabase
+      .from('payment_audit')
+      .select('*')
+      .eq('payment_id', paymentId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.warn('Could not fetch payment audit log:', error.message);
+      return [];
+    }
+    return (data || []) as PaymentAuditEntry[];
   },
 
   // ==========================================
@@ -805,28 +966,46 @@ export const dataProvider = {
         published_by: course.is_published ? user?.id : null,
         is_paid: course.is_paid ?? false,
         price: course.price ?? 0,
+        what_you_will_learn: course.what_you_will_learn || [],
+        course_code: course.course_code || null,
         certificate_template_id: course.certificate_template_id || null,
       };
 
-      // 1. Attempt insert with extended Phase 3 columns
+      // 1. Attempt insert, stripping ONLY unmigrated optional metadata columns if schema cache lacks them
+      const optionalCourseCols = ['what_you_will_learn', 'course_code', 'certificate_template_id'];
+      const insertPayload: Record<string, any> = { ...extendedPayload };
       let insertResult = await supabase
         .from('courses')
-        .insert(extendedPayload)
+        .insert(insertPayload)
         .select()
         .single();
 
-      // 2. If extended columns fail due to schema cache or missing column, fallback to base columns
-      if (insertResult.error && (insertResult.error.message.includes('schema cache') || insertResult.error.message.includes('column') || insertResult.error.message.includes('category') || insertResult.error.message.includes('is_paid') || insertResult.error.message.includes('price') || insertResult.error.message.includes('certificate_template_id'))) {
-        console.warn('Phase 3 columns not found in courses schema cache, saving with base columns.');
-        insertResult = await supabase
-          .from('courses')
-          .insert(basePayload)
-          .select()
-          .single();
+      for (const optCol of optionalCourseCols) {
+        if (
+          insertResult.error &&
+          (insertResult.error.message.includes(`'${optCol}'`) ||
+            insertResult.error.message.includes(optCol))
+        ) {
+          console.warn(`Optional column '${optCol}' missing in schema cache; retrying course insert without it.`);
+          delete insertPayload[optCol];
+          insertResult = await supabase
+            .from('courses')
+            .insert(insertPayload)
+            .select()
+            .single();
+        }
       }
 
       if (insertResult.error) {
         console.error('Error creating course in Supabase:', insertResult.error);
+        if (
+          insertResult.error.message.includes('is_paid') ||
+          insertResult.error.message.includes('price')
+        ) {
+          throw new Error(
+            'Database courses pricing columns (is_paid / price) are missing. Run migration 20240101000018_paid_course_enrollments.sql in Supabase SQL Editor.'
+          );
+        }
         throw new Error(`Failed to create course: ${insertResult.error.message}`);
       }
 
@@ -883,6 +1062,7 @@ export const dataProvider = {
       delete payload.modules_count;
       delete payload.sessions_count;
 
+      const optionalCourseCols = ['what_you_will_learn', 'course_code', 'certificate_template_id'];
       let updateResult = await supabase
         .from('courses')
         .update(payload)
@@ -890,29 +1070,33 @@ export const dataProvider = {
         .select()
         .single();
 
-      if (updateResult.error && (updateResult.error.message.includes('schema cache') || updateResult.error.message.includes('column') || updateResult.error.message.includes('category') || updateResult.error.message.includes('is_paid') || updateResult.error.message.includes('price') || updateResult.error.message.includes('certificate_template_id'))) {
-        console.warn('Phase 3 columns not found in courses schema cache, updating with base columns.');
-        delete payload.category;
-        delete payload.level;
-        delete payload.status;
-        delete payload.thumbnail_url;
-        delete payload.published_at;
-        delete payload.published_by;
-        delete payload.created_by;
-        delete payload.is_paid;
-        delete payload.price;
-        delete payload.certificate_template_id;
-
-        updateResult = await supabase
-          .from('courses')
-          .update(payload)
-          .eq('id', id)
-          .select()
-          .single();
+      for (const optCol of optionalCourseCols) {
+        if (
+          updateResult.error &&
+          (updateResult.error.message.includes(`'${optCol}'`) ||
+            updateResult.error.message.includes(optCol))
+        ) {
+          console.warn(`Optional column '${optCol}' missing in schema cache; retrying course update without it.`);
+          delete payload[optCol];
+          updateResult = await supabase
+            .from('courses')
+            .update(payload)
+            .eq('id', id)
+            .select()
+            .single();
+        }
       }
 
       if (updateResult.error) {
         console.error(`Error updating course ${id}:`, updateResult.error);
+        if (
+          updateResult.error.message.includes('is_paid') ||
+          updateResult.error.message.includes('price')
+        ) {
+          throw new Error(
+            'Database courses pricing columns (is_paid / price) are missing. Run migration 20240101000018_paid_course_enrollments.sql in Supabase SQL Editor.'
+          );
+        }
         throw new Error(`Failed to update course: ${updateResult.error.message}`);
       }
 
@@ -1326,8 +1510,12 @@ export const dataProvider = {
         } catch { }
       }
 
-      // Paid courses require admin payment verification before activation
-      const initialStatus = isPaidCourse ? 'payment_verification_pending' : 'active';
+      // Paid courses must go through create_payment_intent -> submit_payment_proof -> approve_payment RPCs
+      if (isPaidCourse) {
+        throw new Error('Paid courses must be unlocked through the UPI payment verification flow.');
+      }
+
+      const initialStatus = 'active';
 
       // 3. Insert new enrollment record (with graceful fallback if status column is not yet migrated)
       const insertPayload: any = {
@@ -1383,27 +1571,6 @@ export const dataProvider = {
       if (error) {
         console.error('Error creating course enrollment:', error);
         throw new Error(`Failed to enroll in course: ${error.message}`);
-      }
-
-      // If paid course and paymentDetails provided, record payment record
-      if (isPaidCourse && (newEnr || paymentDetails)) {
-        try {
-          if (paymentDetails?.transactionReference) {
-            await supabase.from('payments').insert({
-              enrollment_id: newEnr?.id || generateUUID(),
-              student_id: studentId,
-              amount: paymentDetails.amount || Number(course?.price) || 0,
-              currency: 'INR',
-              payment_method: 'upi_online',
-              transaction_reference: paymentDetails.transactionReference,
-              payment_proof_url: paymentDetails.paymentProofUrl || null,
-              status: 'pending',
-              created_at: new Date().toISOString(),
-            });
-          }
-        } catch (payErr) {
-          console.warn('Payment record insert note:', payErr);
-        }
       }
 
       // 4. Notify student (non-blocking)
@@ -6544,10 +6711,18 @@ export const dataProvider = {
         map[row.key] = val;
       });
 
-      return {
-        ...DEFAULT_ADMIN_SETTINGS,
-        ...map,
-      };
+      const merged: AdminSettings = { ...DEFAULT_ADMIN_SETTINGS };
+      Object.entries(map).forEach(([k, v]) => {
+        const strVal = v !== undefined && v !== null ? String(v).trim() : '';
+        if (!strVal) return;
+        // Ignore legacy seeded placeholder VPA so real env/updated VPA takes effect
+        if (k === 'payment_upi_id' && strVal.toLowerCase() === 'tnvworkshop@okhdfcbank') {
+          return;
+        }
+        (merged as any)[k] = v;
+      });
+
+      return merged;
     }
     return DEFAULT_ADMIN_SETTINGS;
   },

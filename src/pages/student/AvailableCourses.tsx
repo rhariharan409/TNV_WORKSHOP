@@ -69,6 +69,10 @@ export const AvailableCourses: React.FC = () => {
   }, [user?.id]);
 
   const handleStartEnrollment = (course: Course) => {
+    if (course.is_paid) {
+      navigate(`/student/courses/${course.id}/enroll`);
+      return;
+    }
     setSelectedCourseForEnroll(course);
     setStudentPhone(user?.phone || '');
     setTransactionRef('');
@@ -137,15 +141,23 @@ export const AvailableCourses: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {courses.map((course, idx) => {
             const enr = enrollmentsMap.get(course.id);
-            const isPendingVerification = enr?.status === 'payment_verification_pending';
-            const isActiveEnrolled = Boolean(enr) && !isPendingVerification;
+            const isPendingVerification =
+              enr?.status === 'payment_verification_pending' || enr?.status === 'payment_pending';
+            const isRejected = enr?.status === 'rejected';
+            const isActiveEnrolled = Boolean(enr) && !isPendingVerification && !isRejected;
             const accent = getCardAccent(course.category || idx);
 
             return (
               <Card
                 key={course.id}
+                onClick={
+                  course.is_paid && !isActiveEnrolled
+                    ? () => navigate(`/student/courses/${course.id}/enroll`)
+                    : undefined
+                }
                 className={cn(
                   "overflow-hidden flex flex-col justify-between border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow",
+                  course.is_paid && !isActiveEnrolled ? "cursor-pointer" : "",
                   accent.topBorder
                 )}
               >
@@ -212,7 +224,10 @@ export const AvailableCourses: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div
+                    className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <Button
                       variant="outline"
                       size="sm"
@@ -243,11 +258,26 @@ export const AvailableCourses: React.FC = () => {
                         variant="outline"
                         size="sm"
                         className="w-full sm:w-auto sm:flex-1 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20 text-xs font-semibold"
-                        onClick={() => setPendingVerificationCourse(course)}
+                        onClick={() =>
+                          course.is_paid
+                            ? navigate(`/student/courses/${course.id}/enroll`)
+                            : setPendingVerificationCourse(course)
+                        }
                         leftIcon={<Clock className="w-3.5 h-3.5 text-amber-500" />}
                       >
                         Verification Pending
                       </Button>
+                    ) : isRejected && course.is_paid ? (
+                      <Link to={`/student/courses/${course.id}/enroll`} className="w-full sm:w-auto sm:flex-1">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="w-full bg-amber-600 hover:bg-amber-700 text-white"
+                          rightIcon={<CreditCard className="w-3.5 h-3.5" />}
+                        >
+                          Pay ₹{course.price || 0} (Retry)
+                        </Button>
+                      </Link>
                     ) : (
                       <Button
                         variant="primary"
@@ -256,7 +286,7 @@ export const AvailableCourses: React.FC = () => {
                         onClick={() => handleStartEnrollment(course)}
                         rightIcon={<GraduationCap className="w-3.5 h-3.5" />}
                       >
-                        {course.is_paid ? `Enroll (₹${course.price || 0})` : 'Enroll Free'}
+                        {course.is_paid ? `Pay ₹${course.price || 0}` : 'Enroll Free'}
                       </Button>
                     )}
                   </div>
@@ -298,48 +328,16 @@ export const AvailableCourses: React.FC = () => {
             </div>
           </div>
 
-          {/* Payment Verification Section for Paid Courses */}
+          {/* Payment Verification Notice (Paid courses use /student/courses/:id/enroll) */}
           {selectedCourseForEnroll?.is_paid && (
-            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-3">
-              <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200 font-bold text-xs">
+            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-2 text-xs text-amber-800 dark:text-amber-200">
+              <div className="flex items-center gap-2 font-bold">
                 <CreditCard className="w-4 h-4 text-amber-600" />
-                <span>Payment Transfer Details</span>
+                <span>Paid Course Fee: ₹{selectedCourseForEnroll.price} INR</span>
               </div>
-              <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-amber-200 dark:border-amber-900 text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Course Fee:</span>
-                  <span className="font-extrabold text-amber-700 dark:text-amber-400 text-sm">
-                    ₹{selectedCourseForEnroll.price} INR
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">UPI ID:</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">
-                    tnvworkshop@okhdfcbank
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Account Name:</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    TNV Technical Learning Solutions
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  Transaction Reference ID / UTR Number *
-                </label>
-                <Input
-                  placeholder="e.g. 331298457621 or UPI Ref ID"
-                  value={transactionRef}
-                  onChange={(e) => setTransactionRef(e.target.value)}
-                  required
-                />
-                <p className="text-[11px] text-slate-500">
-                  Administrative team verifies this UTR number before unlocking full course sessions.
-                </p>
-              </div>
+              <p>
+                Continue to the dedicated payment checkout page to pay via UPI and upload your payment proof.
+              </p>
             </div>
           )}
 

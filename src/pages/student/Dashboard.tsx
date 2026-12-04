@@ -371,9 +371,22 @@ export const StudentDashboard: React.FC = () => {
                           {courseTitle}
                         </h3>
                       </div>
-                      <Link to={`/student/courses/${courseId}`}>
+                      <Link
+                        to={
+                          c?.is_paid &&
+                          (enr.status === 'payment_verification_pending' ||
+                            enr.status === 'payment_pending' ||
+                            enr.status === 'rejected')
+                            ? `/student/courses/${courseId}/enroll`
+                            : `/student/courses/${courseId}`
+                        }
+                      >
                         <Button variant="primary" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
-                          Continue Course
+                          {c?.is_paid && enr.status === 'payment_verification_pending'
+                            ? 'Verification Pending'
+                            : c?.is_paid && enr.status === 'rejected'
+                            ? 'Resubmit Payment'
+                            : 'Continue Course'}
                         </Button>
                       </Link>
                     </div>
@@ -429,9 +442,9 @@ export const StudentDashboard: React.FC = () => {
                         </div>
                         <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
                           <span className="text-[11px] text-slate-400 font-medium">{c.duration || 'Flexible'}</span>
-                          <Link to="/student/available-courses">
+                          <Link to={c.is_paid ? `/student/courses/${c.id}/enroll` : '/student/available-courses'}>
                             <Button variant="primary" size="sm" className="text-xs font-bold">
-                              Enroll Now
+                              {c.is_paid ? `Pay ₹${c.price || 0}` : 'Enroll Now'}
                             </Button>
                           </Link>
                         </div>

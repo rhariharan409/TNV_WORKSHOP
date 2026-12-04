@@ -5,6 +5,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { PermissionsProvider } from './context/PermissionsContext';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
+import { PaidEnrollmentGuard } from './components/common/PaidEnrollmentGuard';
 import { HomeGate } from './components/common/HomeGate';
 import { ConfigBanner } from './components/common/ConfigBanner';
 
@@ -32,6 +33,8 @@ import { AvailableCourses } from './pages/student/AvailableCourses';
 import { MyCourses } from './pages/student/MyCourses';
 import { CourseView } from './pages/student/CourseView';
 import { ModuleView } from './pages/student/ModuleView';
+import { PaidCourseEnrollPage } from './pages/student/PaidCourseEnrollPage';
+import { PaidCoursePayPage } from './pages/student/PaidCoursePayPage';
 import { Assignments } from './pages/student/Assignments';
 import { AssignmentDetail } from './pages/student/AssignmentDetail';
 import { Examinations } from './pages/student/Examinations';
@@ -46,6 +49,7 @@ import { NotificationsPage } from './pages/student/Notifications';
 // Admin Pages
 import { AdminDashboard } from './pages/admin/Dashboard';
 import { AdminStudents } from './pages/admin/Students';
+import { PaidCourseEnrollmentsPage } from './pages/admin/PaidCourseEnrollments';
 import { AdminCourses } from './pages/admin/Courses';
 import { AdminCourseCreate } from './pages/admin/CourseCreate';
 import { AdminCourseGrades } from './pages/admin/CourseGrades';
@@ -101,7 +105,9 @@ export function App() {
               path="/student/courses/:id"
               element={
                 <ProtectedRoute allowedRoles={['student', 'admin', 'super_admin', 'master_admin']}>
-                  <CourseView />
+                  <PaidEnrollmentGuard>
+                    <CourseView />
+                  </PaidEnrollmentGuard>
                 </ProtectedRoute>
               }
             />
@@ -109,7 +115,9 @@ export function App() {
               path="/student/courses/:id/modules/:moduleId"
               element={
                 <ProtectedRoute allowedRoles={['student', 'admin', 'super_admin', 'master_admin']}>
-                  <ModuleView />
+                  <PaidEnrollmentGuard>
+                    <ModuleView />
+                  </PaidEnrollmentGuard>
                 </ProtectedRoute>
               }
             />
@@ -126,6 +134,8 @@ export function App() {
               <Route index element={<Navigate to="/student/dashboard" replace />} />
               <Route path="dashboard" element={<StudentDashboard />} />
               <Route path="available-courses" element={<AvailableCourses />} />
+              <Route path="courses/:id/enroll" element={<PaidCourseEnrollPage />} />
+              <Route path="courses/:id/pay" element={<PaidCoursePayPage />} />
               <Route path="my-courses" element={<MyCourses />} />
               <Route path="assignments" element={<Assignments />} />
               <Route path="assignments/:id" element={<AssignmentDetail />} />
@@ -151,6 +161,17 @@ export function App() {
               <Route index element={<Navigate to="/admin/dashboard" replace />} />
               <Route path="dashboard" element={<AdminDashboard />} />
               <Route path="students" element={<AdminStudents />} />
+              <Route
+                path="paid-enrollments"
+                element={
+                  <ProtectedRoute
+                    allowedRoles={['admin', 'super_admin', 'master_admin']}
+                    requiredPermission="enrollments.view"
+                  >
+                    <PaidCourseEnrollmentsPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="assign" element={<AdminAssign />} />
               <Route path="instructors" element={<AdminInstructors />} />
               <Route path="courses" element={<AdminCourses />} />
@@ -191,6 +212,17 @@ export function App() {
               <Route path="live-sessions" element={<InstructorLiveSessions />} />
               <Route path="attendance" element={<InstructorAttendance />} />
               <Route path="students" element={<InstructorStudents />} />
+              <Route
+                path="paid-enrollments"
+                element={
+                  <ProtectedRoute
+                    allowedRoles={['instructor', 'admin', 'super_admin', 'master_admin']}
+                    requiredPermission="enrollments.view"
+                  >
+                    <PaidCourseEnrollmentsPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="notifications" element={<NotificationsPage />} />
             </Route>
 

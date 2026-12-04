@@ -13,9 +13,10 @@ import {
   LogOut,
   Bell,
   X,
+  CreditCard,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { getRoleDisplayLabel } from '../../context/PermissionsContext';
+import { usePermissions, getRoleDisplayLabel } from '../../context/PermissionsContext';
 import { cn } from '../../lib/utils';
 
 export interface InstructorSidebarProps {
@@ -25,6 +26,7 @@ export interface InstructorSidebarProps {
 
 export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
   const { logout, user } = useAuth();
+  const { can } = usePermissions();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -36,6 +38,9 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
     { name: 'Dashboard & Overview', href: '/instructor/dashboard', icon: LayoutDashboard },
     { name: 'Assigned Courses', href: '/instructor/courses', icon: BookOpen },
     { name: 'Student Management', href: '/instructor/students', icon: Users },
+    ...(can('enrollments.view')
+      ? [{ name: 'Paid Course Enrollments', href: '/instructor/paid-enrollments', icon: CreditCard }]
+      : []),
     { name: 'Assignment Manager', href: '/instructor/assignments', icon: FileText },
     { name: 'Submissions & Grading', href: '/instructor/submissions', icon: FileCheck2 },
     { name: 'Examination Center', href: '/instructor/examinations', icon: GraduationCap },

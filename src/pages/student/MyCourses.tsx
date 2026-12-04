@@ -119,6 +119,10 @@ export const MyCourses: React.FC = () => {
 
             const accent = getCardAccent(course?.category || enr.id);
             const courseGrade = gradesMap[courseId];
+            const isPaidPending =
+              Boolean(course?.is_paid) &&
+              (enr.status === 'payment_verification_pending' || enr.status === 'payment_pending');
+            const isPaidRejected = Boolean(course?.is_paid) && enr.status === 'rejected';
 
             return (
               <Card
@@ -143,8 +147,28 @@ export const MyCourses: React.FC = () => {
                           <Badge variant={course?.is_paid ? 'warning' : 'outline'}>
                             {course?.is_paid ? `Paid • ₹${course.price || 0}` : 'Free'}
                           </Badge>
-                          <Badge variant={isCompleted ? 'success' : progress > 0 ? 'brand' : 'outline'}>
-                            {isCompleted ? 'COMPLETED' : progress > 0 ? 'IN PROGRESS' : 'NOT STARTED'}
+                          <Badge
+                            variant={
+                              isPaidPending
+                                ? 'warning'
+                                : isPaidRejected
+                                ? 'destructive'
+                                : isCompleted
+                                ? 'success'
+                                : progress > 0
+                                ? 'brand'
+                                : 'outline'
+                            }
+                          >
+                            {isPaidPending
+                              ? 'VERIFICATION PENDING'
+                              : isPaidRejected
+                              ? 'PAYMENT REJECTED'
+                              : isCompleted
+                              ? 'COMPLETED'
+                              : progress > 0
+                              ? 'IN PROGRESS'
+                              : 'NOT STARTED'}
                           </Badge>
                           {courseGrade && (
                             <Badge
@@ -192,11 +216,25 @@ export const MyCourses: React.FC = () => {
                         Unenroll from Course
                       </Button>
 
-                      <Link to={`/student/courses/${courseId}`}>
-                        <Button variant="primary" size="md" rightIcon={<ArrowRight className="w-4 h-4" />}>
-                          Continue Learning
-                        </Button>
-                      </Link>
+                      {isPaidPending ? (
+                        <Link to={`/student/courses/${courseId}/enroll`}>
+                          <Button variant="outline" size="md" leftIcon={<Clock className="w-4 h-4 text-amber-500" />}>
+                            Verification Pending
+                          </Button>
+                        </Link>
+                      ) : isPaidRejected ? (
+                        <Link to={`/student/courses/${courseId}/pay`}>
+                          <Button variant="primary" size="md" className="bg-amber-600 hover:bg-amber-700 text-white" rightIcon={<ArrowRight className="w-4 h-4" />}>
+                            Resubmit Payment
+                          </Button>
+                        </Link>
+                      ) : (
+                        <Link to={`/student/courses/${courseId}`}>
+                          <Button variant="primary" size="md" rightIcon={<ArrowRight className="w-4 h-4" />}>
+                            Continue Learning
+                          </Button>
+                        </Link>
+                      )}
                     </div>
                   </div>
 

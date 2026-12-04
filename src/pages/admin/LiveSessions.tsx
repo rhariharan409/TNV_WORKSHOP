@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
+import { LiveSessionQuickCheckIn } from '../../components/common/LiveSessionQuickCheckIn';
 import { LiveSession, Course } from '../../types/database';
 import { formatDate } from '../../lib/utils';
 import { Card, CardContent } from '../../components/ui/Card';
@@ -324,6 +325,12 @@ export const AdminLiveSessions: React.FC = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <LiveSessionQuickCheckIn
+                      session={s}
+                      onSessionUpdated={(u) =>
+                        setSessions((prev) => prev.map((x) => (x.id === u.id ? { ...x, ...u } : x)))
+                      }
+                    />
                     <a href={s.meeting_link} target="_blank" rel="noreferrer">
                       <Button
                         variant="outline"

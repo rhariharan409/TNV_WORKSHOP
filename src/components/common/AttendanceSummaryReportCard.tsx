@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, Download, ChevronDown, ChevronUp } from 'lucide-react';
 import { Attendance, Course, LiveSession, Profile } from '../../types/database';
-import { exportToCSV, formatDate } from '../../lib/utils';
+import { exportToCSV } from '../../lib/csvExport';
+import { formatDate } from '../../lib/utils';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 

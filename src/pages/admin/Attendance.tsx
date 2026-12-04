@@ -431,11 +431,10 @@ export const AdminAttendance: React.FC = () => {
                       <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
                         <button
                           onClick={() => handleStatusChange(st.id, 'present')}
-                          className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
-                            currentStatus === 'present'
-                              ? 'bg-emerald-600 text-white shadow-sm'
-                              : 'bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
+                          className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${currentStatus === 'present'
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
                         >
                           Present
                         </button>
@@ -453,22 +452,20 @@ export const AdminAttendance: React.FC = () => {
 
                         <button
                           onClick={() => handleStatusChange(st.id, 'absent')}
-                          className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
-                            currentStatus === 'absent'
-                              ? 'bg-rose-600 text-white shadow-sm'
-                              : 'bg-slate-100 text-slate-600 hover:bg-rose-100 hover:text-rose-700 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
+                          className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${currentStatus === 'absent'
+                            ? 'bg-rose-600 text-white shadow-sm'
+                            : 'bg-slate-100 text-slate-600 hover:bg-rose-100 hover:text-rose-700 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
                         >
                           Absent
                         </button>
 
                         <button
                           onClick={() => handleStatusChange(st.id, 'excused')}
-                          className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
-                            currentStatus === 'excused'
-                              ? 'bg-amber-600 text-white shadow-sm'
-                              : 'bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-700 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
+                          className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${currentStatus === 'excused'
+                            ? 'bg-amber-600 text-white shadow-sm'
+                            : 'bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-700 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
                         >
                           Excused
                         </button>

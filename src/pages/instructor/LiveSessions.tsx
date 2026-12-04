@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
+import { LiveSessionQuickCheckIn } from '../../components/common/LiveSessionQuickCheckIn';
 import { LiveSession, Course } from '../../types/database';
 import { formatDate } from '../../lib/utils';
 import { Card, CardContent } from '../../components/ui/Card';
@@ -301,14 +302,22 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 mt-4 flex items-center justify-between gap-2">
-                  <Link
-                    to={`/instructor/attendance?course=${s.course_id}&session=${s.id}`}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1b6b3a] hover:underline"
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>Mark Roster</span>
-                  </Link>
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 mt-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to={`/instructor/attendance?course=${s.course_id}&session=${s.id}`}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1b6b3a] hover:underline"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>Mark Roster</span>
+                    </Link>
+                    <LiveSessionQuickCheckIn
+                      session={s}
+                      onSessionUpdated={(u) =>
+                        setSessions((prev) => prev.map((x) => (x.id === u.id ? { ...x, ...u } : x)))
+                      }
+                    />
+                  </div>
 
                   {s.meeting_link && (
                     <a

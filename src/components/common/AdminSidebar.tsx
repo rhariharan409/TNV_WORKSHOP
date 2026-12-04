@@ -19,9 +19,10 @@ import {
   ShieldCheck,
   Eye,
   X,
+  CreditCard,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { getRoleDisplayLabel } from '../../context/PermissionsContext';
+import { usePermissions, getRoleDisplayLabel } from '../../context/PermissionsContext';
 import { cn } from '../../lib/utils';
 
 export interface AdminSidebarProps {
@@ -31,6 +32,7 @@ export interface AdminSidebarProps {
 
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
   const { logout, user } = useAuth();
+  const { can } = usePermissions();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -43,6 +45,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ mobileOpen = false, 
     { name: 'Courses', href: '/admin/courses', icon: BookOpen },
     { name: 'Assign', href: '/admin/assign', icon: ShieldCheck },
     { name: 'Student Management', href: '/admin/students', icon: Users },
+    ...(can('enrollments.view')
+      ? [{ name: 'Paid Course Enrollments', href: '/admin/paid-enrollments', icon: CreditCard }]
+      : []),
     { name: 'Assignment Manager', href: '/admin/assignments', icon: FileText },
     { name: 'Submissions & Grading', href: '/admin/submissions', icon: FileCheck2 },
     { name: 'Examination Center', href: '/admin/examinations', icon: GraduationCap },

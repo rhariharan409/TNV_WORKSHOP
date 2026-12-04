@@ -5,6 +5,7 @@ import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseStudentGrade, Module, Session, SessionProgress, Quiz } from '../../types/database';
 import { StudentMyGradeCard } from '../../components/student/StudentMyGradeCard';
 import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
+import { RecordedSessionVideoPlayer } from '../../components/student/RecordedSessionVideoPlayer';
 import { parseGoogleDriveLink } from '../../lib/utils';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -1657,40 +1658,27 @@ export const CourseView: React.FC = () => {
                           )}
 
                           {currentVideo && (
-                            <Card className="overflow-hidden border-slate-200 dark:border-slate-800 shadow-xl bg-white dark:bg-slate-900 rounded-2xl">
-                              <div className="relative aspect-video w-full bg-black flex items-center justify-center min-h-[440px] sm:min-h-[500px] lg:min-h-[580px] xl:min-h-[660px]">
-                                <iframe
-                                  key={currentVideo.url}
-                                  src={
-                                    parseGoogleDriveLink(currentVideo.url).embedUrl ||
-                                    currentVideo.url
+                            <RecordedSessionVideoPlayer
+                              studentId={user?.id}
+                              sessionId={activeSession.id}
+                              videoUrl={currentVideo.url}
+                              videoTitle={currentVideo.title}
+                              durationMinutes={currentVideo.duration_minutes || activeSession.duration_minutes || 45}
+                              existingProgress={
+                                progressList.find((p) => p.session_id === activeSession.id) || null
+                              }
+                              onProgressSynced={(updatedRow) => {
+                                setProgressList((prev) => {
+                                  const exists = prev.some((p) => p.session_id === updatedRow.session_id);
+                                  if (exists) {
+                                    return prev.map((p) =>
+                                      p.session_id === updatedRow.session_id ? updatedRow : p
+                                    );
                                   }
-                                  className="w-full h-full border-0"
-                                  allow="autoplay; encrypted-media; fullscreen"
-                                  allowFullScreen
-                                  title={currentVideo.title}
-                                />
-                              </div>
-                              <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div>
-                                  <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">
-                                    {currentVideo.title}
-                                  </h3>
-                                  <p className="text-xs text-slate-400">
-                                    Streaming directly inside TNV Learning Environment
-                                  </p>
-                                </div>
-                                <a
-                                  href={currentVideo.url.replace('/preview', '/view')}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:underline"
-                                >
-                                  <span>Open in Google Drive</span>
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                </a>
-                              </div>
-                            </Card>
+                                  return [...prev, updatedRow];
+                                });
+                              }}
+                            />
                           )}
                         </div>
                       )}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, Module, Session, CertificateTemplate, Examination } from '../../types/database';
@@ -53,8 +53,9 @@ import {
 export const AdminCourseCreate: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { courseId: routeCourseId } = useParams<{ courseId?: string }>();
   const [searchParams] = useSearchParams();
-  const editCourseId = searchParams.get('id');
+  const editCourseId = routeCourseId || searchParams.get('id');
 
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [courseId, setCourseId] = useState<string | null>(editCourseId);
@@ -73,6 +74,8 @@ export const AdminCourseCreate: React.FC = () => {
   const [workshopId, setWorkshopId] = useState<string>('');
   const [isPaid, setIsPaid] = useState(false);
   const [price, setPrice] = useState('0');
+  const [courseCode, setCourseCode] = useState('');
+  const [whatYouWillLearnText, setWhatYouWillLearnText] = useState('');
 
   // Step 3: Examination Configuration
   const [examTitle, setExamTitle] = useState('Final Certification Examination');
@@ -226,6 +229,10 @@ export const AdminCourseCreate: React.FC = () => {
           setWorkshopId(c.workshop_id || '');
           setIsPaid(Boolean(c.is_paid));
           setPrice(String(c.price || 0));
+          setCourseCode(c.course_code || '');
+          setWhatYouWillLearnText(
+            Array.isArray(c.what_you_will_learn) ? c.what_you_will_learn.join('\n') : ''
+          );
           if (c.certificate_template_id) {
             setSelectedCertificateTemplateId(c.certificate_template_id);
           }
@@ -705,11 +712,15 @@ export const AdminCourseCreate: React.FC = () => {
         instructor_name: instructorName,
         thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
         workshop_id: workshopId || null,
-        created_by: user?.id,
-        is_published: false,
-        status: 'draft',
+        ...(courseId ? {} : { created_by: user?.id }),
+        ...(!proceedToNext || !courseId ? { is_published: false, status: 'draft' } : {}),
         is_paid: isPaid,
         price: isPaid ? (parseFloat(price) || 0) : 0,
+        course_code: courseCode.trim() || null,
+        what_you_will_learn: whatYouWillLearnText
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean),
         certificate_template_id: selectedCertificateTemplateId || null,
       };
 
@@ -764,11 +775,16 @@ export const AdminCourseCreate: React.FC = () => {
         instructor_name: instructorName,
         thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
         workshop_id: workshopId || null,
-        created_by: user?.id,
+        ...(courseId ? {} : { created_by: user?.id }),
         is_published: true,
         status: 'published',
         is_paid: isPaid,
         price: isPaid ? (parseFloat(price) || 0) : 0,
+        course_code: courseCode.trim() || null,
+        what_you_will_learn: whatYouWillLearnText
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean),
         certificate_template_id: selectedCertificateTemplateId || null,
       };
 
@@ -817,6 +833,23 @@ export const AdminCourseCreate: React.FC = () => {
       showSuccessBanner(`Module "${created.title}" added to curriculum.`);
     } catch (err: any) {
       alert(`Error adding module: ${err.message}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRenameModule = async (moduleId: string, currentTitle: string) => {
+    const nextTitle = window.prompt('Edit Module Title:', currentTitle);
+    if (nextTitle === null || !nextTitle.trim() || nextTitle.trim() === currentTitle.trim()) return;
+    setIsSaving(true);
+    try {
+      await dataProvider.updateModule(moduleId, { title: nextTitle.trim() });
+      setModules((prev) =>
+        prev.map((m) => (m.id === moduleId ? { ...m, title: nextTitle.trim() } : m))
+      );
+      showSuccessBanner(`Module renamed to "${nextTitle.trim()}".`);
+    } catch (err: any) {
+      alert(`Error renaming module: ${err.message}`);
     } finally {
       setIsSaving(false);
     }
@@ -1331,6 +1364,11 @@ export const AdminCourseCreate: React.FC = () => {
         thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
         is_paid: isPaid,
         price: isPaid ? (parseFloat(price) || 0) : 0,
+        course_code: courseCode.trim() || null,
+        what_you_will_learn: whatYouWillLearnText
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean),
         certificate_template_id: selectedCertificateTemplateId || null,
       });
 
@@ -1521,6 +1559,25 @@ export const AdminCourseCreate: React.FC = () => {
                 value={instructorName}
                 onChange={(e) => setInstructorName(e.target.value)}
               />
+              <Input
+                label="Course Code (Optional, used in UPI reference)"
+                placeholder="e.g. CLOUD101"
+                value={courseCode}
+                onChange={(e) => setCourseCode(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                What You Will Learn (Optional, one learning point per line)
+              </label>
+              <textarea
+                rows={3}
+                placeholder="e.g.&#10;Design scalable distributed architectures&#10;Deploy production containers with zero downtime"
+                value={whatYouWillLearnText}
+                onChange={(e) => setWhatYouWillLearnText(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 dark:bg-slate-900 dark:border-slate-700 dark:text-white"
+              ></textarea>
             </div>
 
             <Input
@@ -1688,6 +1745,14 @@ export const AdminCourseCreate: React.FC = () => {
                         {modIdx + 1}
                       </span>
                       <h3 className="font-bold text-base text-slate-900 dark:text-white">{mod.title}</h3>
+                      <button
+                        type="button"
+                        onClick={() => handleRenameModule(mod.id, mod.title)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-slate-800 transition-colors"
+                        title="Rename module"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
                       <Badge variant="outline">{mod.sessions.length} Sessions</Badge>
                     </div>
 

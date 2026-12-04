@@ -1,4 +1,4 @@
-import readXlsxFile from 'read-excel-file/browser';
+import { readSheet } from 'read-excel-file/browser';
 import { AttendanceStatus, LiveSession, Profile } from '../types/database';
 
 export const MEET_IMPORT_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -168,9 +168,9 @@ export async function parseAndMatchMeetAttendanceFile(
 
   let matrix: string[][];
   if (lowerName.endsWith('.xlsx')) {
-    const rawRows = await readXlsxFile(file);
+    const rawRows = await readSheet(file);
     matrix = rawRows.map((row) =>
-      row.map((cell) => (cell === null || cell === undefined ? '' : String(cell).trim()))
+      row.map((cell: unknown) => (cell === null || cell === undefined ? '' : String(cell).trim()))
     );
   } else if (lowerName.endsWith('.csv') || file.type === 'text/csv') {
     const text = await file.text();
