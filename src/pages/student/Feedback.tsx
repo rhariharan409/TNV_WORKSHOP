@@ -213,21 +213,26 @@ export const FeedbackPage: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-              Subject * <span className="text-[10px] lowercase text-slate-400 font-normal">(short summary, max 100 characters)</span>
+              Subject *
             </label>
-            <input
-              type="text"
+            <select
               required
-              maxLength={100}
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="e.g. Cannot access quiz in session 2, video playback error..."
               className="w-full px-3.5 py-2.5 rounded-2xl bg-[#eef3f8] dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a] transition-all"
-            />
-            <div className="flex justify-between text-[10px] text-slate-400 mt-1 px-1">
-              <span>Concise summary of your issue or request</span>
-              <span>{subject.length} / 100</span>
-            </div>
+            >
+              <option value="" disabled>
+                Select a subject category...
+              </option>
+              <option value="Course Content & Materials">Course Content & Materials</option>
+              <option value="Video / Live Session Issue">Video / Live Session Issue</option>
+              <option value="Assignment / Exam Issue">Assignment / Exam Issue</option>
+              <option value="Certificate Issue">Certificate Issue</option>
+              <option value="Payment & Enrollment">Payment & Enrollment</option>
+              <option value="Technical / Platform Bug">Technical / Platform Bug</option>
+              <option value="General Feedback / Suggestion">General Feedback / Suggestion</option>
+              <option value="Other">Other</option>
+            </select>
           </div>
 
           <div className="space-y-1.5">
