@@ -273,6 +273,11 @@ export function generateCertificatePDF(data: CertificateData): jsPDF {
   return doc;
 }
 
+export function getCertificatePreviewUrl(data: CertificateData): string {
+  const doc = generateCertificatePDF(data);
+  return doc.output("bloburl").toString();
+}
+
 export function downloadCertificate(data: CertificateData): void {
   const doc = generateCertificatePDF(data);
   const fileName = `TNV-Certificate-${data.certificateNumber}.pdf`;

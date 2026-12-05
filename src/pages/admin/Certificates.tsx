@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Certificate, Course, CourseEnrollment, Profile, Workshop } from '../../types/database';
-import { downloadCertificate } from '../../lib/certificateGenerator';
+import { downloadCertificate, getCertificatePreviewUrl } from '../../lib/certificateGenerator';
 import { formatDate } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -115,9 +115,12 @@ export const AdminCertificates: React.FC = () => {
     }
   };
 
-  const handleDownloadPDF = (cert: Certificate) => {
+  const [previewModalCert, setPreviewModalCert] = useState<Certificate | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string>('');
+
+  const buildCertificatePayload = (cert: Certificate) => {
     const title = cert.course?.title || cert.workshop?.title || 'Technical Workshop Program';
-    downloadCertificate({
+    return {
       studentName: cert.student?.full_name || 'Enrolled Student',
       collegeName: cert.student?.college_name || 'TNV Workshop Academy',
       department: cert.student?.department || 'Information Technology',
@@ -129,7 +132,17 @@ export const AdminCertificates: React.FC = () => {
       grade: cert.grade || 'A+',
       signatoryName: 'Thamilaran',
       signatoryTitle: 'Program Director & Chief Architect',
-    });
+    };
+  };
+
+  const handleDownloadPDF = (cert: Certificate) => {
+    downloadCertificate(buildCertificatePayload(cert));
+  };
+
+  const handlePreviewPDF = (cert: Certificate) => {
+    const url = getCertificatePreviewUrl(buildCertificatePayload(cert));
+    setPreviewUrl(url);
+    setPreviewModalCert(cert);
   };
 
   const handleRevoke = async () => {
@@ -332,6 +345,14 @@ export const AdminCertificates: React.FC = () => {
                       </td>
 
                       <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handlePreviewPDF(cert)}
+                          leftIcon={<Eye className="w-3.5 h-3.5" />}
+                        >
+                          Preview
+                        </Button>
                         <Button
                           variant="outline"
                           size="sm"
@@ -792,6 +813,51 @@ export const AdminCertificates: React.FC = () => {
             <Button variant="danger" size="sm" onClick={handleRevoke}>
               Confirm Revocation
             </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={!!previewModalCert}
+        onClose={() => {
+          setPreviewModalCert(null);
+          setPreviewUrl('');
+        }}
+        title={previewModalCert ? `Certificate Preview — ${previewModalCert.student?.full_name || 'Student'}` : 'Certificate Preview'}
+        size="xl"
+      >
+        <div className="space-y-4">
+          {previewUrl ? (
+            <div className="w-full h-[70vh] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">
+              <iframe
+                src={previewUrl}
+                title="Certificate Preview"
+                className="w-full h-full"
+              />
+            </div>
+          ) : (
+            <div className="py-12 text-center text-sm text-slate-500">Generating preview...</div>
+          )}
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPreviewModalCert(null);
+                setPreviewUrl('');
+              }}
+            >
+              Close
+            </Button>
+            {previewModalCert && (
+              <Button
+                size="sm"
+                onClick={() => handleDownloadPDF(previewModalCert)}
+                leftIcon={<Download className="w-3.5 h-3.5" />}
+              >
+                Download PDF
+              </Button>
+            )}
           </div>
         </div>
       </Modal>
