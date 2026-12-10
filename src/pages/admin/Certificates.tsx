@@ -701,8 +701,8 @@ export const AdminCertificates: React.FC = () => {
                 {reviewModalData.isEligible
                   ? `Student has satisfied 100% of academic criteria${reviewModalData.courseExam ? ` and achieved a passing score of ${reviewModalData.passedAttempt?.percentage}% on the proctored examination` : ''}. You may approve and issue the verifiable certificate.`
                   : reviewModalData.courseExam
-                  ? 'Student must complete all curriculum lectures and score above the passing benchmark on the final examination to earn 100% completion.'
-                  : 'Student must complete all curriculum lectures to reach 100% completion.'}
+                    ? 'Student must complete all curriculum lectures and score above the passing benchmark on the final examination to earn 100% completion.'
+                    : 'Student must complete all curriculum lectures to reach 100% completion.'}
               </p>
             </div>
 
@@ -824,7 +824,7 @@ export const AdminCertificates: React.FC = () => {
           setPreviewUrl('');
         }}
         title={previewModalCert ? `Certificate Preview — ${previewModalCert.student?.full_name || 'Student'}` : 'Certificate Preview'}
-        size="xl"
+        maxWidth="4xl"
       >
         <div className="space-y-4">
           {previewUrl ? (
