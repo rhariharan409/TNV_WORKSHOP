@@ -222,16 +222,14 @@ export const FeedbackPage: React.FC = () => {
               className="w-full px-3.5 py-2.5 rounded-2xl bg-[#eef3f8] dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a] transition-all"
             >
               <option value="" disabled>
-                Select a subject category...
+                Select a subject...
               </option>
-              <option value="Course Content & Materials">Course Content & Materials</option>
-              <option value="Video / Live Session Issue">Video / Live Session Issue</option>
-              <option value="Assignment / Exam Issue">Assignment / Exam Issue</option>
-              <option value="Certificate Issue">Certificate Issue</option>
-              <option value="Payment & Enrollment">Payment & Enrollment</option>
-              <option value="Technical / Platform Bug">Technical / Platform Bug</option>
-              <option value="General Feedback / Suggestion">General Feedback / Suggestion</option>
-              <option value="Other">Other</option>
+              {enrolledCourses.map((c) => (
+                <option key={c.id} value={c.title}>
+                  {c.title}
+                </option>
+              ))}
+              <option value="General / Platform">General / Platform</option>
             </select>
           </div>
 
