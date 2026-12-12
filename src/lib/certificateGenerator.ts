@@ -312,6 +312,17 @@ export function generateCertificatePDF(data: CertificateData): jsPDF {
   return doc;
 }
 
+export function isValidEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+}
+
+export function generateCertificateBase64(data: CertificateData): string {
+  const doc = generateCertificatePDF(data);
+  const dataUri = doc.output("datauristring");
+  return dataUri.split(",")[1] || "";
+}
+
 export function getCertificatePreviewUrl(data: CertificateData): string {
   const doc = generateCertificatePDF(data);
   return doc.output("bloburl").toString();

@@ -3,14 +3,14 @@ import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Certificate, Course, CourseEnrollment, Profile, Workshop } from '../../types/database';
-import { downloadCertificate, getCertificatePreviewUrl } from '../../lib/certificateGenerator';
+import { downloadCertificate, getCertificatePreviewUrl, isValidEmail, generateCertificateBase64 } from '../../lib/certificateGenerator';
 import { formatDate } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
-import { Award, Download, ShieldCheck, XCircle, CheckCircle2, Search, Filter, BookOpen, Sliders, AlertTriangle, Sparkles, Eye, Clock, GraduationCap } from 'lucide-react';
+import { Award, Download, ShieldCheck, XCircle, CheckCircle2, Search, Filter, BookOpen, Sliders, AlertTriangle, Sparkles, Eye, Clock, GraduationCap, Mail } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const AdminCertificates: React.FC = () => {
@@ -26,6 +26,15 @@ export const AdminCertificates: React.FC = () => {
   const [courseEnrollments, setCourseEnrollments] = useState<CourseEnrollment[]>([]);
   const [examinations, setExaminations] = useState<any[]>([]);
   const [examAttempts, setExamAttempts] = useState<any[]>([]);
+  const [selectedCertIds, setSelectedCertIds] = useState<string[]>([]);
+  const [isBulkProcessing, setIsBulkProcessing] = useState(false);
+  const [bulkReport, setBulkReport] = useState<{
+    action: 'generate' | 'email';
+    total: number;
+    succeeded: number;
+    failed: number;
+    details: { name: string; email?: string; status: 'success' | 'failed'; message: string }[];
+  } | null>(null);
   const [revokeModalCert, setRevokeModalCert] = useState<Certificate | null>(null);
   const [revokeReason, setRevokeReason] = useState('');
   const [forceIssueModalData, setForceIssueModalData] = useState<{
@@ -157,6 +166,105 @@ export const AdminCertificates: React.FC = () => {
     }
   };
 
+  const handleBulkEmail = async () => {
+    const targets = filteredCerts.filter((c) => selectedCertIds.includes(c.id) && c.status === 'issued');
+    if (targets.length === 0) return;
+
+    setIsBulkProcessing(true);
+    setBulkReport(null);
+    const details: { name: string; email?: string; status: 'success' | 'failed'; message: string }[] = [];
+
+    for (const cert of targets) {
+      const studentName = cert.student?.full_name || 'Student';
+      const email = cert.student?.email;
+      if (!isValidEmail(email)) {
+        details.push({ name: studentName, email, status: 'failed', message: 'Invalid or missing email address' });
+        continue;
+      }
+      try {
+        const pdfBase64 = generateCertificateBase64({
+          studentName,
+          collegeName: cert.student?.college_name || undefined,
+          department: cert.student?.department || undefined,
+          workshopTitle: cert.course?.title || 'TNV Workshop Course',
+          certificateNumber: cert.certificate_number,
+          completionDate: cert.completion_date || cert.issue_date,
+          issueDate: cert.issue_date,
+          overallScore: cert.overall_score ?? undefined,
+          grade: cert.grade ?? undefined,
+        });
+
+        const res = await fetch('/api/send-certificate-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: email,
+            studentName,
+            courseTitle: cert.course?.title || 'TNV Workshop Course',
+            certificateNumber: cert.certificate_number,
+            pdfBase64,
+          }),
+        });
+
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody.error || `HTTP ${res.status}`);
+        }
+        details.push({ name: studentName, email, status: 'success', message: 'Certificate email dispatched' });
+      } catch (err: any) {
+        details.push({ name: studentName, email, status: 'failed', message: err?.message || 'Email dispatch failed' });
+      }
+    }
+
+    const succeeded = details.filter((d) => d.status === 'success').length;
+    setBulkReport({
+      action: 'email',
+      total: targets.length,
+      succeeded,
+      failed: targets.length - succeeded,
+      details,
+    });
+    setSelectedCertIds([]);
+    setIsBulkProcessing(false);
+  };
+
+  const handleBulkGenerateEligible = async () => {
+    const unissued = activeCourseEnrs.filter((enr) => {
+      const alreadyIssued = certificates.some(
+        (c) => c.student_id === enr.student_id && c.course_id === enr.course_id && c.status === 'issued'
+      );
+      return !alreadyIssued;
+    });
+    if (unissued.length === 0) return;
+
+    setIsBulkProcessing(true);
+    setBulkReport(null);
+    const details: { name: string; email?: string; status: 'success' | 'failed'; message: string }[] = [];
+
+    for (const enr of unissued) {
+      const studentName = enr.student?.full_name || 'Student';
+      const email = enr.student?.email;
+      try {
+        const progress = Math.round(enr.progress_percentage || 0);
+        await dataProvider.issueCourseCertificate(enr.student_id, enr.course_id, user?.id, progress, false);
+        details.push({ name: studentName, email, status: 'success', message: `Certificate issued (${progress}%)` });
+      } catch (err: any) {
+        details.push({ name: studentName, email, status: 'failed', message: err?.message || 'Issuance failed' });
+      }
+    }
+
+    const succeeded = details.filter((d) => d.status === 'success').length;
+    setBulkReport({
+      action: 'generate',
+      total: unissued.length,
+      succeeded,
+      failed: unissued.length - succeeded,
+      details,
+    });
+    await loadData();
+    setIsBulkProcessing(false);
+  };
+
   const filteredCerts = certificates.filter((c) => {
     if (selectedCourseId === 'all') return true;
     if (selectedCourseId === 'workshops') return Boolean(c.workshop_id);
@@ -253,19 +361,83 @@ export const AdminCertificates: React.FC = () => {
         </Card>
       )}
 
+      {/* Bulk Operation Feedback Banner */}
+      {bulkReport && (
+        <Card className="p-4 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+              <span>
+                Bulk {bulkReport.action === 'email' ? 'Email Dispatch' : 'Certificate Generation'} Summary:
+              </span>
+              <Badge variant="success">{bulkReport.succeeded} Succeeded</Badge>
+              {bulkReport.failed > 0 && <Badge variant="destructive">{bulkReport.failed} Failed</Badge>}
+            </div>
+            <button
+              onClick={() => setBulkReport(null)}
+              className="text-xs text-slate-400 hover:text-slate-600 font-semibold"
+            >
+              Dismiss
+            </button>
+          </div>
+          <div className="max-h-36 overflow-y-auto divide-y divide-slate-200/60 dark:divide-slate-800 text-[11px]">
+            {bulkReport.details.map((d, idx) => (
+              <div key={idx} className="py-1.5 flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  {d.name} {d.email ? `(${d.email})` : ''}
+                </span>
+                <span className={d.status === 'success' ? 'text-emerald-600 font-semibold' : 'text-red-600 font-semibold'}>
+                  {d.message}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {/* Issued Certificates Table */}
       <Card className="overflow-hidden border-slate-200 dark:border-slate-800 shadow-sm">
-        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-bold text-sm text-slate-900 dark:text-white">
             Active Issued Credentials
           </h3>
-          <span className="text-xs text-slate-400">Total: {filteredCerts.length}</span>
+          <div className="flex items-center gap-2">
+            {selectedCertIds.length > 0 && (
+              <Button
+                size="sm"
+                onClick={handleBulkEmail}
+                isLoading={isBulkProcessing}
+                leftIcon={<Mail className="w-3.5 h-3.5" />}
+              >
+                Bulk Email Selected ({selectedCertIds.length})
+              </Button>
+            )}
+            <span className="text-xs text-slate-400">Total: {filteredCerts.length}</span>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
               <tr>
+                <th className="py-3.5 px-4 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all issued certificates"
+                    checked={
+                      filteredCerts.filter((c) => c.status === 'issued').length > 0 &&
+                      filteredCerts
+                        .filter((c) => c.status === 'issued')
+                        .every((c) => selectedCertIds.includes(c.id))
+                    }
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedCertIds(filteredCerts.filter((c) => c.status === 'issued').map((c) => c.id));
+                      } else {
+                        setSelectedCertIds([]);
+                      }
+                    }}
+                  />
+                </th>
                 <th className="py-3.5 px-4">Certificate ID</th>
                 <th className="py-3.5 px-4">Student</th>
                 <th className="py-3.5 px-4">Program / Course</th>
@@ -278,7 +450,7 @@ export const AdminCertificates: React.FC = () => {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
               {filteredCerts.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-xs text-slate-400">
+                  <td colSpan={8} className="py-8 text-center text-xs text-slate-400">
                     No certificates issued for this selection.
                   </td>
                 </tr>
@@ -288,6 +460,20 @@ export const AdminCertificates: React.FC = () => {
                   const realScore = cert.overall_score ?? 0;
                   return (
                     <tr key={cert.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+                      <td className="py-3.5 px-4">
+                        {cert.status === 'issued' && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select certificate for ${cert.student?.full_name || 'Student'}`}
+                            checked={selectedCertIds.includes(cert.id)}
+                            onChange={(e) => {
+                              setSelectedCertIds((prev) =>
+                                e.target.checked ? [...prev, cert.id] : prev.filter((id) => id !== cert.id)
+                              );
+                            }}
+                          />
+                        )}
+                      </td>
                       <td className="py-3.5 px-4">
                         <span className="font-mono font-bold text-slate-900 dark:text-white block">
                           {cert.certificate_number}
@@ -388,13 +574,24 @@ export const AdminCertificates: React.FC = () => {
 
       {/* Course Completion & Pending Issuance Section */}
       <Card className="p-6 space-y-4">
-        <div>
-          <h3 className="font-bold text-base text-slate-900 dark:text-white">
-            Enrolled Students Course Progress & Certificate Issuance
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Evaluate student curriculum completion, assignment submissions, and issue official course credentials or force-issue if minimum thresholds are satisfied.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-base text-slate-900 dark:text-white">
+              Enrolled Students Course Progress & Certificate Issuance
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Evaluate student curriculum completion, assignment submissions, and issue official course credentials or force-issue if minimum thresholds are satisfied.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleBulkGenerateEligible}
+            isLoading={isBulkProcessing}
+            leftIcon={<Award className="w-3.5 h-3.5" />}
+          >
+            Bulk Issue Unissued
+          </Button>
         </div>
 
         <div className="space-y-3">
