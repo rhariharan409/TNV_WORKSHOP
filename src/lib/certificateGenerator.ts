@@ -15,7 +15,47 @@ export interface CertificateData {
   grade?: string;
 }
 
+export interface CertificateValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export function validateCertificateData(data: CertificateData): CertificateValidationResult {
+  const errors: string[] = [];
+  if (!data.studentName || !data.studentName.trim()) errors.push("studentName is required");
+  if (!data.workshopTitle || !data.workshopTitle.trim()) errors.push("workshopTitle is required");
+  if (!data.certificateNumber || !data.certificateNumber.trim()) errors.push("certificateNumber is required");
+  if (!data.issueDate || !data.issueDate.trim()) errors.push("issueDate is required");
+  if (data.overallScore !== undefined && data.overallScore !== null && Number.isNaN(Number(data.overallScore))) {
+    errors.push("overallScore must be a valid number");
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+function fitCenteredText(
+  doc: jsPDF,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  initialFontSize: number,
+  minFontSize = 10
+): void {
+  let fontSize = initialFontSize;
+  doc.setFontSize(fontSize);
+  while (doc.getTextWidth(text) > maxWidth && fontSize > minFontSize) {
+    fontSize -= 0.5;
+    doc.setFontSize(fontSize);
+  }
+  doc.text(text, x, y, { align: "center" });
+}
+
 export function generateCertificatePDF(data: CertificateData): jsPDF {
+  const validation = validateCertificateData(data);
+  if (!validation.valid) {
+    throw new Error(`Invalid certificate data: ${validation.errors.join(", ")}`);
+  }
+
   // Landscape A4 orientation: 297mm x 210mm
   const doc = new jsPDF({
     orientation: "landscape",
@@ -25,7 +65,8 @@ export function generateCertificatePDF(data: CertificateData): jsPDF {
 
   const width = 297;
   const height = 210;
-  const score = data.overallScore !== undefined && data.overallScore !== null ? Number(data.overallScore) : 0;
+  const rawScore = data.overallScore !== undefined && data.overallScore !== null ? Number(data.overallScore) : 0;
+  const score = Math.max(0, Math.min(100, Number.isFinite(rawScore) ? rawScore : 0));
   const grade = data.grade || (score >= 90 ? 'A+' : score >= 80 ? 'A' : score >= 70 ? 'B+' : score >= 50 ? 'B' : 'C');
 
   // Background pure crisp white
@@ -156,9 +197,8 @@ export function generateCertificatePDF(data: CertificateData): jsPDF {
 
   // Student Full Name
   doc.setFont("times", "bold");
-  doc.setFontSize(24);
   doc.setTextColor(15, 23, 42);
-  doc.text(data.studentName.toUpperCase(), width / 2, 82, { align: "center" });
+  fitCenteredText(doc, data.studentName.trim().toUpperCase(), width / 2, 82, 240, 24, 14);
 
   // Elegant divider line below name
   doc.setDrawColor(21, 128, 61);
@@ -192,9 +232,8 @@ export function generateCertificatePDF(data: CertificateData): jsPDF {
 
   // Course Title
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
   doc.setTextColor(21, 128, 61); // Brand Green
-  doc.text(data.workshopTitle, width / 2, 120, { align: "center" });
+  fitCenteredText(doc, data.workshopTitle.trim(), width / 2, 120, 245, 16, 10);
 
   // ==========================================
   // OVERALL SCORE & PERFORMANCE BANNER
