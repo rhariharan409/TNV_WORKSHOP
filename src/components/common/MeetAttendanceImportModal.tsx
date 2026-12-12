@@ -6,12 +6,15 @@ import {
   FileSpreadsheet,
   Users,
   XCircle,
+  Download,
 } from 'lucide-react';
 import { AttendanceStatus, LiveSession, Profile } from '../../types/database';
 import {
   MatchedMeetAttendanceRow,
   MeetAttendanceParseResult,
   parseAndMatchMeetAttendanceFile,
+  downloadMeetAttendanceCSVTemplate,
+  downloadMeetAttendanceExcelTemplate,
 } from '../../lib/meetAttendanceParser';
 import { dataProvider } from '../../lib/dataProvider';
 import { Modal } from '../ui/Modal';
@@ -114,6 +117,37 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
       maxWidth="xl"
     >
       <div className="space-y-4 text-xs">
+        {/* Template Download & Formatting Instructions */}
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+          <div className="text-[11px] text-slate-600 dark:text-slate-300">
+            <span className="font-bold">Template Format:</span> Required:{' '}
+            <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700">Email</code>. Optional:{' '}
+            <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700">Participant Name</code>,{' '}
+            <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700">Duration</code>,{' '}
+            <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700">Time Joined</code>.
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => downloadMeetAttendanceCSVTemplate()}
+              leftIcon={<Download className="w-3.5 h-3.5" />}
+            >
+              Download CSV Template
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => downloadMeetAttendanceExcelTemplate()}
+              leftIcon={<Download className="w-3.5 h-3.5" />}
+            >
+              Download Excel Template
+            </Button>
+          </div>
+        </div>
+
         {/* Upload Area */}
         <label className="flex flex-col items-center justify-center p-6 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 hover:border-[#1b6b3a] transition-colors cursor-pointer">
           <FileSpreadsheet className="w-8 h-8 text-[#1b6b3a] mb-2" />

@@ -1,4 +1,5 @@
 import { readSheet } from 'read-excel-file/browser';
+import writeXlsxFile, { type SheetData } from 'write-excel-file/browser';
 import { AttendanceStatus, LiveSession, Profile } from '../types/database';
 
 export const MEET_IMPORT_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -311,4 +312,42 @@ export async function parseAndMatchMeetAttendanceFile(
     unmatched,
     totalRows: parsedByEmail.size + rowsWithoutEmail.length,
   };
+}
+
+export function downloadMeetAttendanceCSVTemplate(
+  filename = 'TNV_Meet_Attendance_Template.csv'
+): void {
+  const headers = ['Email', 'Participant Name', 'Duration', 'Time Joined'];
+  const sampleRows = [
+    ['arjun.kumar@example.com', 'Arjun Kumar', '45 min', '10:00 AM'],
+    ['priya.sharma@example.com', 'Priya Sharma', '50 min', '10:02 AM'],
+  ];
+  const csvContent = [headers, ...sampleRows]
+    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+    .join('\r\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadMeetAttendanceExcelTemplate(
+  filename = 'TNV_Meet_Attendance_Template.xlsx'
+): Promise<void> {
+  const headers = ['Email', 'Participant Name', 'Duration', 'Time Joined'];
+  const sampleRows = [
+    ['arjun.kumar@example.com', 'Arjun Kumar', '45 min', '10:00 AM'],
+    ['priya.sharma@example.com', 'Priya Sharma', '50 min', '10:02 AM'],
+  ];
+  const sheetData: SheetData = [
+    headers.map((h) => ({ value: h, fontWeight: 'bold' as const })),
+    ...sampleRows.map((row) => row.map((cell) => ({ value: cell }))),
+  ];
+  await writeXlsxFile(sheetData, { sheet: 'Attendance' }).toFile(filename);
 }
