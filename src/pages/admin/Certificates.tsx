@@ -824,7 +824,7 @@ export const AdminCertificates: React.FC = () => {
           setPreviewUrl('');
         }}
         title={previewModalCert ? `Certificate Preview — ${previewModalCert.student?.full_name || 'Student'}` : 'Certificate Preview'}
-        maxWidth="4xl"
+        maxWidth="xl"
       >
         <div className="space-y-4">
           {previewUrl ? (

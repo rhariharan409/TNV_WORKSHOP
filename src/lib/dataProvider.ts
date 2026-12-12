@@ -1026,7 +1026,7 @@ export const dataProvider = {
 
       if (course.is_published || insertResult.data?.is_published) {
         try {
-          this.notifyAllStudents(
+          await this.notifyAllStudents(
             'New course available',
             `"${createdCourse.title || 'New Course'}" is now available for enrollment! Check it out and start learning.`,
             '/student/available-courses'
@@ -1052,6 +1052,18 @@ export const dataProvider = {
             ...(updates.is_paid !== undefined ? { is_paid: Boolean(updates.is_paid) } : {}),
             ...(updates.price !== undefined ? { price: Number(updates.price) || 0 } : {}),
           }));
+        } catch { }
+      }
+
+      let wasPublished = false;
+      if (updates.is_published === true) {
+        try {
+          const { data: existingCourse } = await supabase
+            .from('courses')
+            .select('is_published')
+            .eq('id', id)
+            .maybeSingle();
+          wasPublished = Boolean(existingCourse?.is_published);
         } catch { }
       }
 
@@ -1101,9 +1113,9 @@ export const dataProvider = {
       }
 
       const updatedCourse = updateResult.data as Course;
-      if (updates.is_published === true) {
+      if (!wasPublished && updates.is_published === true) {
         try {
-          this.notifyAllStudents(
+          await this.notifyAllStudents(
             'New course available',
             `"${updatedCourse.title || 'New Course'}" is now available for enrollment! Check it out and start learning.`,
             '/student/available-courses'
@@ -1120,6 +1132,17 @@ export const dataProvider = {
 
   async publishCourse(id: string, publishedBy?: string): Promise<void> {
     if (isSupabaseConfigured()) {
+      let existingCourse: { is_published?: boolean; title?: string } | null = null;
+      try {
+        const { data } = await supabase
+          .from('courses')
+          .select('is_published, title')
+          .eq('id', id)
+          .maybeSingle();
+        existingCourse = data;
+      } catch { }
+      const wasPublished = Boolean(existingCourse?.is_published);
+
       const { data: { user } } = await supabase.auth.getUser();
       const pBy = publishedBy || user?.id || null;
 
@@ -1146,16 +1169,17 @@ export const dataProvider = {
         throw new Error(`Failed to publish course: ${error.message}`);
       }
 
-      try {
-        const course = await this.getCourseById(id);
-        const courseTitle = course?.title || 'New Course';
-        await this.notifyAllStudents(
-          'New course available',
-          `"${courseTitle}" is now available for enrollment! Check it out and start learning.`,
-          '/student/available-courses'
-        );
-      } catch (notifErr) {
-        console.warn('Course publish notification blip:', notifErr);
+      if (!wasPublished) {
+        try {
+          const courseTitle = existingCourse?.title || (await this.getCourseById(id))?.title || 'New Course';
+          await this.notifyAllStudents(
+            'New course available',
+            `"${courseTitle}" is now available for enrollment! Check it out and start learning.`,
+            '/student/available-courses'
+          );
+        } catch (notifErr) {
+          console.warn('Course publish notification blip:', notifErr);
+        }
       }
 
       return;
@@ -1271,6 +1295,18 @@ export const dataProvider = {
 
   async updateSession(id: string, updates: Partial<Session>): Promise<void> {
     if (isSupabaseConfigured()) {
+      let wasPublished = false;
+      if (updates.is_published === true) {
+        try {
+          const { data: existingCourse } = await supabase
+            .from('courses')
+            .select('is_published')
+            .eq('id', id)
+            .maybeSingle();
+          wasPublished = Boolean(existingCourse?.is_published);
+        } catch { }
+      }
+
       const payload: any = { ...updates, updated_at: new Date().toISOString() };
       delete payload.video_lecture;
       delete payload.video_lectures;
@@ -1571,42 +1607,6 @@ export const dataProvider = {
       if (error) {
         console.error('Error creating course enrollment:', error);
         throw new Error(`Failed to enroll in course: ${error.message}`);
-      }
-
-      // 4. Notify student (non-blocking)
-      try {
-        await this.createNotification(
-          studentId,
-          isPaidCourse ? 'Payment Submitted for Verification' : 'Course Enrollment Confirmed',
-          isPaidCourse
-            ? `Your payment verification for "${course?.title || 'Course'}" has been submitted. Curriculum will unlock upon administrative verification.`
-            : `You have successfully enrolled in "${course?.title || 'Course'}". Start learning immediately!`,
-          isPaidCourse ? 'info' : 'success',
-          `/student/courses/${courseId}`
-        );
-      } catch (notifErr) {
-        console.warn('Student notification non-blocking blip:', notifErr);
-      }
-
-      // 5. Notify admin/course creator if known (non-blocking)
-      if (course?.created_by) {
-        try {
-          const { data: studentProfile } = await supabase
-            .from('profiles')
-            .select('full_name')
-            .eq('id', studentId)
-            .maybeSingle();
-
-          await this.createNotification(
-            course.created_by,
-            isPaidCourse ? 'Paid Enrollment Pending Verification' : 'New Student Enrolled',
-            `${studentProfile?.full_name || 'A student'} registered for "${course.title}". ${isPaidCourse ? 'Payment verification required.' : ''}`,
-            'info',
-            '/admin/students'
-          );
-        } catch (adminNotifErr) {
-          console.warn('Admin notification non-blocking blip:', adminNotifErr);
-        }
       }
 
       return newEnr as CourseEnrollment;
