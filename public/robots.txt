@@ -1,10 +1,14 @@
 User-agent: *
 Allow: /
+Disallow: /master-admin/
+Disallow: /super-admin/
 Disallow: /admin/
 Disallow: /instructor/
 Disallow: /student/
 Disallow: /login
 Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
 Disallow: /auth/
 Disallow: /complete-registration
 Disallow: /api/
