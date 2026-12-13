@@ -6,7 +6,7 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Input } from '../../components/ui/Input';
-import { TopLeftWavyAccent, BottomRightWavyAccent } from '../../components/ui/WavyDecorations';
+import { CertificateRenderer } from '../../components/certificates/CertificateRenderer';
 import {
   Award,
   CheckCircle2,
@@ -40,8 +40,8 @@ export const AdminCertificateTemplates: React.FC = () => {
     template_name: 'TNV Official Academy Certificate',
     layout: 'classic',
     badge_title: 'Certificate of Industry Excellence & Completion',
-    signatory_name: 'Thamilaran',
-    signatory_title: 'Program Director & Chief Architect',
+    signatory_name: 'Authorized Signatory',
+    signatory_title: 'Program Director',
     signature_image_url: '',
     min_course_progress_percentage: 80,
     min_exam_percentage: 50,
@@ -90,7 +90,7 @@ export const AdminCertificateTemplates: React.FC = () => {
       template_name: 'New Certificate Style',
       layout: 'modern',
       badge_title: 'Certificate of Technical Achievement',
-      signatory_name: 'Thamilaran',
+      signatory_name: 'Authorized Signatory',
       signatory_title: 'Dean of Technology Programs',
       signature_image_url: '',
       min_course_progress_percentage: 80,
@@ -373,7 +373,7 @@ export const AdminCertificateTemplates: React.FC = () => {
                     required
                     value={formData.signatory_name || ''}
                     onChange={(e) => setFormData({ ...formData, signatory_name: e.target.value })}
-                    placeholder="e.g. Thamilaran"
+                    placeholder="e.g. Program Director Name"
                     className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
                   />
                 </div>
@@ -590,158 +590,25 @@ export const AdminCertificateTemplates: React.FC = () => {
               )}
             </div>
           ) : (
-            /* SIMULATED LAYOUT CONTAINER */
-            <div
-              className={`relative w-full rounded-[24px] bg-white text-center shadow-xl p-6 sm:p-8 overflow-hidden transition-all duration-300 ${
-                layoutStyle === 'classic'
-                  ? 'border-4 border-slate-200'
-                  : layoutStyle === 'modern'
-                  ? 'border-4 border-emerald-600 bg-gradient-to-b from-emerald-50/20 to-white'
-                  : layoutStyle === 'executive'
-                  ? 'border-8 border-amber-500/80 bg-white ring-4 ring-amber-200/50'
-                  : 'border-2 border-slate-900 bg-white'
-              }`}
-            >
-            {/* Background Corner Accents for Classic */}
-            {layoutStyle === 'classic' && (
-              <>
-                <TopLeftWavyAccent className="w-32 h-32 opacity-100" />
-                <BottomRightWavyAccent className="w-32 h-32 opacity-100" />
-              </>
-            )}
-
-            {/* Faint Watermark */}
-            <div className="absolute inset-0 flex items-center justify-center opacity-[0.035] pointer-events-none">
-              <img src="/tnv-logo.png" alt="TNV Watermark" className="w-64 h-64 object-contain" />
-            </div>
-
-            <div className="relative z-10 space-y-4">
-              {/* Top Header: TNV Seal & Academy Title */}
-              <div className="flex flex-col items-center justify-center space-y-1">
-                <div className="w-14 h-14 rounded-full p-1 bg-white shadow-md border-2 border-amber-400 flex items-center justify-center">
-                  <img
-                    src="/tnv-logo.png"
-                    alt="Tamil Nadu Volunteers Seal"
-                    className="w-full h-full object-contain rounded-full"
-                  />
-                </div>
-                <div>
-                  <h2 className="text-lg font-black tracking-tight text-emerald-800">
-                    TNV WORKSHOP ACADEMY
-                  </h2>
-                  <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500">
-                    TAMIL NADU VOLUNTEERS • CENTRE OF SYSTEMS & SOFTWARE EXCELLENCE
-                  </p>
-                </div>
-              </div>
-
-              {/* Live Badge Title */}
-              <div className="py-0.5">
-                <span
-                  className={`inline-block px-3.5 py-1 rounded-full font-black text-xs uppercase tracking-wide transition-all ${
-                    layoutStyle === 'executive'
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                      : layoutStyle === 'modern'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : layoutStyle === 'minimalist'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                  }`}
-                >
-                  {formData.badge_title || 'Certificate of Completion'}
-                </span>
-              </div>
-
-              {/* Presentation Lead */}
-              <p className="text-xs font-serif italic text-slate-600">
-                This is proudly presented to
-              </p>
-
-              {/* Student Name Placeholder */}
-              <div>
-                <h3 className="text-2xl font-black font-serif uppercase tracking-wider text-slate-900 border-b-2 border-emerald-600 pb-1.5 inline-block px-8">
-                  Nithin Ramu
-                </h3>
-                <p className="text-xs text-slate-500 font-medium mt-1">
-                  of Department of Information Technology, PSG College of Technology
-                </p>
-              </div>
-
-              {/* Completion Statement */}
-              <p className="max-w-md mx-auto text-xs text-slate-600 leading-relaxed font-serif">
-                for successfully completing theoretical curriculum, laboratory sessions, examinations, and project coursework in
-              </p>
-
-              {/* Course Title Placeholder */}
-              <div>
-                <h4 className="text-xl font-black text-emerald-700 tracking-tight">
-                  Full Stack Web Development & Cloud Architecture
-                </h4>
-              </div>
-
-              {/* Score / Performance Pill */}
-              <div className="inline-flex items-center justify-center gap-2.5 px-4 py-1.5 rounded-xl bg-emerald-50/90 border border-emerald-200 text-emerald-800 text-xs font-black shadow-xs">
-                <span>Course Progress: 100%</span>
-                <span className="text-emerald-300">•</span>
-                <span>Score: 92%</span>
-                <span className="text-emerald-300">•</span>
-                <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md text-[10px]">
-                  Grade: A+
-                </span>
-              </div>
-
-              {/* Signatures & Seal Grid */}
-              <div className="pt-4 border-t border-slate-100 grid grid-cols-3 gap-2 items-center text-center">
-                {/* Left: Live Signatory */}
-                <div className="space-y-0.5">
-                  <div className="h-7 flex items-end justify-center">
-                    {formData.signature_image_url ? (
-                      <img src={formData.signature_image_url} alt="Signature" className="h-6 object-contain mx-auto" />
-                    ) : (
-                      <span className="font-serif italic font-black text-sm text-slate-800">
-                        {formData.signatory_name || 'Signature'}
-                      </span>
-                    )}
-                  </div>
-                  <div className="w-24 border-b border-slate-400 mx-auto"></div>
-                  <p className="text-[11px] font-black text-slate-800">{formData.signatory_name || 'Signatory'}</p>
-                  <p className="text-[9px] text-slate-500 font-medium truncate max-w-[140px] mx-auto">
-                    {formData.signatory_title || 'Title'}
-                  </p>
-                </div>
-
-                {/* Center: Gold Medal */}
-                <div className="flex flex-col items-center justify-center">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-400 to-yellow-300 text-slate-900 flex items-center justify-center shadow-md border-2 border-white">
-                    <Award className="w-5 h-5 text-slate-900" />
-                  </div>
-                  <span className="text-[8px] font-black text-amber-700 mt-0.5 uppercase tracking-tighter">
-                    VERIFIED
-                  </span>
-                </div>
-
-                {/* Right: Board */}
-                <div className="space-y-0.5">
-                  <div className="h-7 flex items-end justify-center">
-                    <span className="font-serif italic font-black text-xs text-slate-800">
-                      TNV Academic Board
-                    </span>
-                  </div>
-                  <div className="w-24 border-b border-slate-400 mx-auto"></div>
-                  <p className="text-[11px] font-black text-slate-800">Council of Studies</p>
-                  <p className="text-[9px] text-slate-500 font-medium">Tamil Nadu Volunteers</p>
-                </div>
-              </div>
-
-              {/* Bottom Metadata */}
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[9px] text-slate-400 font-mono">
-                <span>Credential ID: <strong>TNV-2026-C89123</strong></span>
-                <span className="text-emerald-600 font-semibold flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3" /> TNV Verified Registry
-                </span>
-              </div>
-            </div>
-          </div>
+            <CertificateRenderer
+              compact
+              data={{
+                studentName: 'Sample Enrolled Student',
+                collegeName: 'PSG College of Technology',
+                department: 'Department of Information Technology',
+                workshopTitle: 'Full Stack Web Development & Cloud Architecture',
+                certificateNumber: 'TNV-2026-C89123',
+                completionDate: new Date().toISOString().split('T')[0],
+                issueDate: new Date().toISOString().split('T')[0],
+                overallScore: 92,
+                grade: 'A+',
+                layout: layoutStyle,
+                badgeTitle: formData.badge_title || 'Certificate of Completion',
+                signatoryName: formData.signatory_name || 'Authorized Signatory',
+                signatoryTitle: formData.signatory_title || 'Program Director',
+                signatureImageUrl: formData.signature_image_url || null,
+              }}
+            />
           )}
         </div>
       </div>

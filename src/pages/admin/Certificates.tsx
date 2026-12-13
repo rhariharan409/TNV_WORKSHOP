@@ -2,8 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
-import { Certificate, Course, CourseEnrollment, Profile, Workshop } from '../../types/database';
-import { downloadCertificate, getCertificatePreviewUrl, isValidEmail, generateCertificateBase64 } from '../../lib/certificateGenerator';
+import { AdminSettings, Certificate, CertificateTemplate, Course, CourseEnrollment, Workshop } from '../../types/database';
+import {
+  buildCertificateDataFromRecord,
+  downloadCertificate,
+  generateCertificateBase64,
+  getCertificatePreviewUrl,
+  isValidEmail,
+} from '../../lib/certificateGenerator';
+import { CertificateRenderer } from '../../components/certificates/CertificateRenderer';
 import { formatDate } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -22,6 +29,8 @@ export const AdminCertificates: React.FC = () => {
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [workshops, setWorkshops] = useState<Workshop[]>([]);
+  const [certificateTemplates, setCertificateTemplates] = useState<CertificateTemplate[]>([]);
+  const [adminSettings, setAdminSettings] = useState<AdminSettings | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('all');
   const [courseEnrollments, setCourseEnrollments] = useState<CourseEnrollment[]>([]);
   const [examinations, setExaminations] = useState<any[]>([]);
@@ -61,13 +70,15 @@ export const AdminCertificates: React.FC = () => {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [cList, courseList, wList, allCourseEnrs, allExams, allAttempts] = await Promise.all([
+      const [cList, courseList, wList, allCourseEnrs, allExams, allAttempts, tplList, appSettings] = await Promise.all([
         dataProvider.getCertificates(adminId),
         dataProvider.getCourses({ adminId }),
         dataProvider.getWorkshops(adminId),
         dataProvider.getCourseEnrollments(undefined, undefined, adminId),
         dataProvider.getExaminations(undefined, adminId).catch(() => []),
         dataProvider.getExamAttempts(undefined, adminId).catch(() => []),
+        dataProvider.getCertificateTemplates().catch(() => []),
+        dataProvider.getAdminSettings().catch(() => null),
       ]);
       setCertificates(cList);
       setCourses(courseList);
@@ -75,6 +86,8 @@ export const AdminCertificates: React.FC = () => {
       setCourseEnrollments(allCourseEnrs);
       setExaminations(allExams || []);
       setExamAttempts(allAttempts || []);
+      setCertificateTemplates(tplList || []);
+      setAdminSettings(appSettings);
     } catch (err) {
       console.error('Failed to load certificates data:', err);
     } finally {
@@ -126,32 +139,31 @@ export const AdminCertificates: React.FC = () => {
 
   const [previewModalCert, setPreviewModalCert] = useState<Certificate | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [previewTab, setPreviewTab] = useState<'design' | 'pdf'>('design');
 
   const buildCertificatePayload = (cert: Certificate) => {
-    const title = cert.course?.title || cert.workshop?.title || 'Technical Workshop Program';
-    return {
-      studentName: cert.student?.full_name || 'Enrolled Student',
-      collegeName: cert.student?.college_name || 'TNV Workshop Academy',
-      department: cert.student?.department || 'Information Technology',
-      workshopTitle: title,
-      certificateNumber: cert.certificate_number,
-      completionDate: cert.completion_date,
-      issueDate: cert.issue_date,
-      overallScore: cert.overall_score ?? 0,
-      grade: cert.grade || 'A+',
-      signatoryName: 'Thamilaran',
-      signatoryTitle: 'Program Director & Chief Architect',
-    };
+    const matchedCourse = cert.course || courses.find((c) => c.id === cert.course_id);
+    const enrichedCert = matchedCourse ? { ...cert, course: { ...matchedCourse, ...cert.course, certificate_template_id: cert.course?.certificate_template_id ?? matchedCourse.certificate_template_id } } : cert;
+    return buildCertificateDataFromRecord(enrichedCert, {
+      templates: certificateTemplates,
+      adminSettings,
+    });
   };
 
-  const handleDownloadPDF = (cert: Certificate) => {
-    downloadCertificate(buildCertificatePayload(cert));
+  const handleDownloadPDF = async (cert: Certificate) => {
+    await downloadCertificate(buildCertificatePayload(cert));
   };
 
-  const handlePreviewPDF = (cert: Certificate) => {
-    const url = getCertificatePreviewUrl(buildCertificatePayload(cert));
-    setPreviewUrl(url);
+  const handlePreviewPDF = async (cert: Certificate) => {
+    setPreviewTab('design');
     setPreviewModalCert(cert);
+    setPreviewUrl('');
+    try {
+      const url = await getCertificatePreviewUrl(buildCertificatePayload(cert));
+      setPreviewUrl(url);
+    } catch (err) {
+      console.warn('Could not build PDF preview blob:', err);
+    }
   };
 
   const handleRevoke = async () => {
@@ -182,17 +194,8 @@ export const AdminCertificates: React.FC = () => {
         continue;
       }
       try {
-        const pdfBase64 = generateCertificateBase64({
-          studentName,
-          collegeName: cert.student?.college_name || undefined,
-          department: cert.student?.department || undefined,
-          workshopTitle: cert.course?.title || 'TNV Workshop Course',
-          certificateNumber: cert.certificate_number,
-          completionDate: cert.completion_date || cert.issue_date,
-          issueDate: cert.issue_date,
-          overallScore: cert.overall_score ?? undefined,
-          grade: cert.grade ?? undefined,
-        });
+        const payload = buildCertificatePayload(cert);
+        const pdfBase64 = await generateCertificateBase64(payload);
 
         const res = await fetch('/api/send-certificate-email', {
           method: 'POST',
@@ -200,7 +203,7 @@ export const AdminCertificates: React.FC = () => {
           body: JSON.stringify({
             to: email,
             studentName,
-            courseTitle: cert.course?.title || 'TNV Workshop Course',
+            courseTitle: payload.workshopTitle,
             certificateNumber: cert.certificate_number,
             pdfBase64,
           }),
@@ -457,7 +460,7 @@ export const AdminCertificates: React.FC = () => {
               ) : (
                 filteredCerts.map((cert) => {
                   const programTitle = cert.course?.title || cert.workshop?.title || 'Certification';
-                  const realScore = cert.overall_score ?? 0;
+                  const hasScore = cert.overall_score !== undefined && cert.overall_score !== null;
                   return (
                     <tr key={cert.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
                       <td className="py-3.5 px-4">
@@ -503,12 +506,22 @@ export const AdminCertificates: React.FC = () => {
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                          {realScore}%
-                        </span>
-                        <span className="text-[10px] text-slate-400 ml-1 font-bold">
-                          ({cert.grade || 'A+'})
-                        </span>
+                        {hasScore || cert.grade ? (
+                          <>
+                            {hasScore && (
+                              <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
+                                {cert.overall_score}%
+                              </span>
+                            )}
+                            {cert.grade && (
+                              <span className={`text-[10px] text-slate-400 font-bold ${hasScore ? 'ml-1' : ''}`}>
+                                ({cert.grade})
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap text-slate-500">
@@ -1019,21 +1032,60 @@ export const AdminCertificates: React.FC = () => {
         onClose={() => {
           setPreviewModalCert(null);
           setPreviewUrl('');
+          setPreviewTab('design');
         }}
         title={previewModalCert ? `Certificate Preview — ${previewModalCert.student?.full_name || 'Student'}` : 'Certificate Preview'}
         maxWidth="xl"
       >
         <div className="space-y-4">
-          {previewUrl ? (
-            <div className="w-full h-[70vh] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">
-              <iframe
-                src={previewUrl}
-                title="Certificate Preview"
-                className="w-full h-full"
-              />
-            </div>
-          ) : (
-            <div className="py-12 text-center text-sm text-slate-500">Generating preview...</div>
+          {previewModalCert && (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTab('design')}
+                    className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
+                      previewTab === 'design'
+                        ? 'bg-[#1b6b3a] text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Live Design Preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTab('pdf')}
+                    className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
+                      previewTab === 'pdf'
+                        ? 'bg-[#1b6b3a] text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    PDF Output Preview
+                  </button>
+                </div>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {previewModalCert.certificate_number}
+                </span>
+              </div>
+
+              {previewTab === 'design' ? (
+                <div className="max-h-[70vh] overflow-y-auto rounded-2xl">
+                  <CertificateRenderer data={buildCertificatePayload(previewModalCert)} compact />
+                </div>
+              ) : previewUrl ? (
+                <div className="w-full h-[70vh] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">
+                  <iframe
+                    src={previewUrl}
+                    title="Certificate Preview"
+                    className="w-full h-full"
+                  />
+                </div>
+              ) : (
+                <div className="py-12 text-center text-sm text-slate-500">Generating PDF preview...</div>
+              )}
+            </>
           )}
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <Button
@@ -1042,6 +1094,7 @@ export const AdminCertificates: React.FC = () => {
               onClick={() => {
                 setPreviewModalCert(null);
                 setPreviewUrl('');
+                setPreviewTab('design');
               }}
             >
               Close
@@ -1049,7 +1102,7 @@ export const AdminCertificates: React.FC = () => {
             {previewModalCert && (
               <Button
                 size="sm"
-                onClick={() => handleDownloadPDF(previewModalCert)}
+                onClick={() => void handleDownloadPDF(previewModalCert)}
                 leftIcon={<Download className="w-3.5 h-3.5" />}
               >
                 Download PDF

@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { dataProvider } from '../lib/dataProvider';
-import { Certificate } from '../types/database';
-import { downloadCertificate } from '../lib/certificateGenerator';
+import {
+  CERTIFICATE_DEFAULT_BADGE_TITLE,
+  CERTIFICATE_DEFAULT_SIGNATORY_NAME,
+  CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
+  downloadCertificate,
+} from '../lib/certificateGenerator';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent } from '../components/ui/Card';
 import { Award, CheckCircle2, XCircle, Download, Search, ShieldCheck } from 'lucide-react';
@@ -43,20 +47,27 @@ export const VerifyCertificatePage: React.FC = () => {
     }
   };
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     if (!verifiedCert) return;
-    downloadCertificate({
+    await downloadCertificate({
       studentName: verifiedCert.student_name || 'Enrolled Student',
-      collegeName: 'Verified TNV Workshop Scholar',
-      department: 'Technology & Computing',
-      workshopTitle: verifiedCert.workshop_title || 'TNV Workshop Program',
+      collegeName: verifiedCert.college_name || 'TNV Workshop Academy',
+      department: verifiedCert.department || '',
+      workshopTitle: verifiedCert.course_title || verifiedCert.workshop_title || 'TNV Workshop Program',
       certificateNumber: verifiedCert.certificate_number,
       completionDate: verifiedCert.completion_date || verifiedCert.issue_date,
       issueDate: verifiedCert.issue_date,
-      overallScore: verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null ? verifiedCert.overall_score : 0,
-      grade: verifiedCert.grade || 'A+',
-      signatoryName: 'Thamilaran',
-      signatoryTitle: 'Program Director & Chief Architect',
+      overallScore:
+        verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null
+          ? verifiedCert.overall_score
+          : undefined,
+      grade: verifiedCert.grade || undefined,
+      signatoryName: verifiedCert.signatory_name || CERTIFICATE_DEFAULT_SIGNATORY_NAME,
+      signatoryTitle: verifiedCert.signatory_title || CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
+      signatureImageUrl: verifiedCert.signature_image_url || null,
+      badgeTitle: verifiedCert.badge_title || CERTIFICATE_DEFAULT_BADGE_TITLE,
+      layout: verifiedCert.layout || 'classic',
+      isForceIssued: Boolean(verifiedCert.is_force_issued),
     });
   };
 
@@ -130,27 +141,45 @@ export const VerifyCertificatePage: React.FC = () => {
                   <div className="col-span-2">
                     <span className="text-slate-500 block">Course / Program Title:</span>
                     <span className="font-bold text-brand-600 dark:text-brand-400 text-sm">
-                      {verifiedCert.workshop_title || 'TNV Workshop Curriculum'}
+                      {verifiedCert.course_title || verifiedCert.workshop_title || 'TNV Workshop Curriculum'}
                     </span>
                   </div>
-                  <div>
-                    <span className="text-slate-500 block">Overall Score & Grade:</span>
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                      {verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null ? verifiedCert.overall_score : 0}% ({verifiedCert.grade || 'A+'})
-                    </span>
-                    {verifiedCert.is_force_issued && (
-                      <span className="ml-2 inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                        Force Issued
-                      </span>
-                    )}
-                  </div>
+                  {(verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null) ||
+                  verifiedCert.grade ||
+                  verifiedCert.is_force_issued ? (
+                    <div>
+                      {(verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null) ||
+                      verifiedCert.grade ? (
+                        <>
+                          <span className="text-slate-500 block">Overall Score & Grade:</span>
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                            {verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null
+                              ? `${verifiedCert.overall_score}%`
+                              : ''}
+                            {verifiedCert.grade
+                              ? verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null
+                                ? ` (${verifiedCert.grade})`
+                                : verifiedCert.grade
+                              : ''}
+                          </span>
+                        </>
+                      ) : null}
+                      {verifiedCert.is_force_issued && (
+                        <span className="ml-2 inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                          Force Issued
+                        </span>
+                      )}
+                    </div>
+                  ) : null}
                   <div>
                     <span className="text-slate-500 block">Issue Date:</span>
                     <span className="font-medium text-slate-900 dark:text-white">{verifiedCert.issue_date}</span>
                   </div>
                   <div>
                     <span className="text-slate-500 block">Signatory:</span>
-                    <span className="font-medium text-slate-900 dark:text-white">Thamilaran</span>
+                    <span className="font-medium text-slate-900 dark:text-white">
+                      {verifiedCert.signatory_name || CERTIFICATE_DEFAULT_SIGNATORY_NAME}
+                    </span>
                   </div>
                 </div>
 
@@ -158,7 +187,7 @@ export const VerifyCertificatePage: React.FC = () => {
                   <Button
                     variant="primary"
                     size="md"
-                    onClick={handleDownloadPDF}
+                    onClick={() => void handleDownloadPDF()}
                     className="w-full"
                     leftIcon={<Download className="w-4 h-4" />}
                   >

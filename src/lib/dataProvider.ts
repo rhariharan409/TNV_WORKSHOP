@@ -5138,10 +5138,19 @@ export const dataProvider = {
     let dbCerts: Certificate[] = [];
     if (isSupabaseConfigured()) {
       try {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from('certificates')
-          .select('*, student:profiles(id, full_name, email, role), workshop:workshops(id, title, duration, created_by), course:courses(id, title, created_by)')
+          .select('*, student:profiles(id, full_name, email, college_name, department, role), workshop:workshops(id, title, duration, created_by), course:courses(id, title, created_by, certificate_template_id)')
           .order('issue_date', { ascending: false });
+
+        if (error && error.message.includes('certificate_template_id')) {
+          const fallbackRes = await supabase
+            .from('certificates')
+            .select('*, student:profiles(id, full_name, email, college_name, department, role), workshop:workshops(id, title, duration, created_by), course:courses(id, title, created_by)')
+            .order('issue_date', { ascending: false });
+          data = fallbackRes.data as any;
+          error = fallbackRes.error;
+        }
 
         if (!error && data) {
           dbCerts = data as Certificate[];
@@ -5165,10 +5174,14 @@ export const dataProvider = {
         mergedMap.set(key, c);
         const localMatch = localMap.get(key);
         const forceIssued = c.is_force_issued ?? localMatch?.is_force_issued ?? false;
-        const realScore = c.overall_score !== undefined && c.overall_score !== null ? c.overall_score : (localMatch?.overall_score ?? 0);
+        const realScore =
+          c.overall_score !== undefined && c.overall_score !== null
+            ? c.overall_score
+            : (localMatch?.overall_score ?? null);
         mergedMap.set(key, {
           ...c,
           overall_score: realScore,
+          grade: c.grade ?? localMatch?.grade ?? null,
           is_force_issued: forceIssued,
         });
       }
@@ -5207,11 +5220,21 @@ export const dataProvider = {
     let dbCerts: Certificate[] = [];
     if (isSupabaseConfigured()) {
       try {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from('certificates')
-          .select('*, student:profiles(id, full_name, email, college_name, department), workshop:workshops(id, title, duration), course:courses(id, title)')
+          .select('*, student:profiles(id, full_name, email, college_name, department), workshop:workshops(id, title, duration), course:courses(id, title, certificate_template_id)')
           .eq('student_id', studentId)
           .order('issue_date', { ascending: false });
+
+        if (error && error.message.includes('certificate_template_id')) {
+          const fallbackRes = await supabase
+            .from('certificates')
+            .select('*, student:profiles(id, full_name, email, college_name, department), workshop:workshops(id, title, duration), course:courses(id, title)')
+            .eq('student_id', studentId)
+            .order('issue_date', { ascending: false });
+          data = fallbackRes.data as any;
+          error = fallbackRes.error;
+        }
 
         if (!error && data) {
           dbCerts = data as Certificate[];
@@ -5231,8 +5254,11 @@ export const dataProvider = {
         const localMatch = localCerts.find(
           (lc) => lc.certificate_number === c.certificate_number || lc.id === c.id || (lc.student_id === c.student_id && lc.course_id === c.course_id)
         );
-        const score = c.overall_score !== undefined && c.overall_score !== null ? c.overall_score : (localMatch?.overall_score ?? 0);
-        const grade = c.grade || (score >= 90 ? 'A+' : score >= 80 ? 'A' : score >= 70 ? 'B+' : score >= 50 ? 'B' : 'C');
+        const score =
+          c.overall_score !== undefined && c.overall_score !== null
+            ? c.overall_score
+            : (localMatch?.overall_score ?? null);
+        const grade = c.grade ?? localMatch?.grade ?? null;
         const forceIssued = c.is_force_issued ?? localMatch?.is_force_issued ?? false;
         mergedMap.set(key, {
           ...c,
@@ -5358,11 +5384,14 @@ export const dataProvider = {
         });
 
         if (!error && data && data.certificate_number) {
-          const score = data.overall_score !== undefined && data.overall_score !== null ? Number(data.overall_score) : 0;
+          const score =
+            data.overall_score !== undefined && data.overall_score !== null
+              ? Number(data.overall_score)
+              : null;
           return {
             ...data,
             overall_score: score,
-            grade: data.grade || (score >= 90 ? 'A+' : score >= 80 ? 'A' : score >= 70 ? 'B+' : score >= 50 ? 'B' : 'C'),
+            grade: data.grade || null,
             is_force_issued: data.is_force_issued ?? false,
           };
         }
@@ -5371,19 +5400,41 @@ export const dataProvider = {
       }
 
       // Fallback: direct select with non-PII field projection
-      const { data: fallbackData } = await supabase
+      let { data: fallbackData, error: fallbackErr } = await supabase
         .from('certificates')
-        .select('id, certificate_number, issue_date, completion_date, status, revoked_reason, overall_score, grade, is_force_issued, student:profiles(full_name), course:courses(title), workshop:workshops(title)')
+        .select('id, certificate_number, issue_date, completion_date, status, revoked_reason, overall_score, grade, is_force_issued, student:profiles(full_name, college_name, department), course:courses(id, title, certificate_template_id), workshop:workshops(title)')
         .eq('certificate_number', cleanNum)
         .maybeSingle();
+
+      if (fallbackErr && fallbackErr.message.includes('certificate_template_id')) {
+        const retry = await supabase
+          .from('certificates')
+          .select('id, certificate_number, issue_date, completion_date, status, revoked_reason, overall_score, grade, is_force_issued, student:profiles(full_name, college_name, department), course:courses(id, title), workshop:workshops(title)')
+          .eq('certificate_number', cleanNum)
+          .maybeSingle();
+        fallbackData = retry.data as any;
+      }
 
       if (fallbackData) {
         const courseTitle = (fallbackData.course as any)?.title;
         const workshopTitle = (fallbackData.workshop as any)?.title;
-        const score = fallbackData.overall_score !== undefined && fallbackData.overall_score !== null ? Number(fallbackData.overall_score) : 0;
+        const courseTplId = (fallbackData.course as any)?.certificate_template_id;
+        let matchedTpl: CertificateTemplate | undefined;
+        try {
+          const tpls = await this.getCertificateTemplates();
+          matchedTpl = courseTplId
+            ? tpls.find((t) => t.id === courseTplId)
+            : tpls.find((t) => t.is_active) || tpls[0];
+        } catch { }
+        const score =
+          fallbackData.overall_score !== undefined && fallbackData.overall_score !== null
+            ? Number(fallbackData.overall_score)
+            : null;
         return {
           certificate_number: fallbackData.certificate_number,
           student_name: (fallbackData.student as any)?.full_name || 'Verified Scholar',
+          college_name: (fallbackData.student as any)?.college_name || undefined,
+          department: (fallbackData.student as any)?.department || undefined,
           workshop_title: courseTitle || workshopTitle || 'TNV Workshop Program',
           course_title: courseTitle,
           issue_date: fallbackData.issue_date,
@@ -5392,8 +5443,13 @@ export const dataProvider = {
           is_valid: fallbackData.status === 'issued',
           revoked_reason: fallbackData.revoked_reason,
           overall_score: score,
-          grade: fallbackData.grade || (score >= 90 ? 'A+' : score >= 80 ? 'A' : score >= 70 ? 'B+' : score >= 50 ? 'B' : 'C'),
+          grade: fallbackData.grade || null,
           is_force_issued: fallbackData.is_force_issued ?? false,
+          signatory_name: matchedTpl?.signatory_name,
+          signatory_title: matchedTpl?.signatory_title,
+          signature_image_url: matchedTpl?.signature_image_url,
+          badge_title: matchedTpl?.badge_title,
+          layout: matchedTpl?.layout || 'classic',
         };
       }
     }
@@ -5402,7 +5458,10 @@ export const dataProvider = {
     const localCerts = getLocalStore<Certificate[]>('certificates', []);
     const matched = localCerts.find((c) => c.certificate_number?.toLowerCase() === cleanNum.toLowerCase());
     if (matched) {
-      const score = matched.overall_score !== undefined && matched.overall_score !== null ? Number(matched.overall_score) : 0;
+      const score =
+        matched.overall_score !== undefined && matched.overall_score !== null
+          ? Number(matched.overall_score)
+          : null;
       return {
         certificate_number: matched.certificate_number,
         student_name: matched.student?.full_name || 'Verified Scholar',
@@ -5413,7 +5472,7 @@ export const dataProvider = {
         is_valid: matched.status === 'issued',
         revoked_reason: matched.revoked_reason,
         overall_score: score,
-        grade: matched.grade || (score >= 90 ? 'A+' : score >= 80 ? 'A' : score >= 70 ? 'B+' : score >= 50 ? 'B' : 'C'),
+        grade: matched.grade || null,
         is_force_issued: matched.is_force_issued ?? false,
       };
     }
@@ -5499,8 +5558,8 @@ export const dataProvider = {
       {
         id: '60000000-0000-0000-0000-000000000001',
         template_name: 'TNV Official Academy Certificate',
-        signatory_name: 'Thamilaran',
-        signatory_title: 'Program Director & Chief Architect',
+        signatory_name: 'Authorized Signatory',
+        signatory_title: 'Program Director',
         badge_title: 'Certificate of Industry Excellence & Completion',
         signature_image_url: '',
         min_course_progress_percentage: 80.0,
@@ -5513,7 +5572,7 @@ export const dataProvider = {
       {
         id: '60000000-0000-0000-0000-000000000002',
         template_name: 'Executive Leadership & Technology Award',
-        signatory_name: 'Thamilaran',
+        signatory_name: 'Authorized Signatory',
         signatory_title: 'Head of Engineering & Systems',
         badge_title: 'Executive Certificate of Distinction',
         signature_image_url: '',
@@ -5610,8 +5669,8 @@ export const dataProvider = {
       file_path: filePath,
       created_by: currentUserId,
       badge_title: 'Certificate of Industry Excellence & Completion',
-      signatory_name: 'Thamilaran',
-      signatory_title: 'Program Director & Chief Architect',
+      signatory_name: 'Authorized Signatory',
+      signatory_title: 'Program Director',
       is_active: true,
       layout: 'classic',
     });
@@ -5624,8 +5683,8 @@ export const dataProvider = {
       {
         id: '60000000-0000-0000-0000-000000000001',
         template_name: 'TNV Official Academy Certificate',
-        signatory_name: 'Thamilaran',
-        signatory_title: 'Program Director & Chief Architect',
+        signatory_name: 'Authorized Signatory',
+        signatory_title: 'Program Director',
         badge_title: 'Certificate of Industry Excellence & Completion',
         signature_image_url: '',
         min_course_progress_percentage: 80.0,
@@ -5642,8 +5701,8 @@ export const dataProvider = {
     const completeTemplate: CertificateTemplate = {
       id,
       template_name: template.template_name || 'Standard Certificate Template',
-      signatory_name: template.signatory_name || 'Thamilaran',
-      signatory_title: template.signatory_title || 'Program Director & Chief Architect',
+      signatory_name: template.signatory_name || 'Authorized Signatory',
+      signatory_title: template.signatory_title || 'Program Director',
       signature_image_url: template.signature_image_url || null,
       badge_title: template.badge_title || 'Certificate of Completion',
       min_course_progress_percentage: Number(template.min_course_progress_percentage) || 80,

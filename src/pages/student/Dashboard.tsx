@@ -10,12 +10,12 @@ import {
   StudentExamCardData,
   Notification,
   AdminSettings,
-  SessionProgress,
+  CertificateTemplate,
   OverallLeaderboardEntry,
 } from '../../types/database';
 import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 import { formatCurrency, formatDate, cn, getCardAccent } from '../../lib/utils';
-import { downloadCertificate } from '../../lib/certificateGenerator';
+import { buildCertificateDataFromRecord, downloadCertificate } from '../../lib/certificateGenerator';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Card } from '../../components/ui/Card';
@@ -52,6 +52,7 @@ export const StudentDashboard: React.FC = () => {
   const [studentExamCards, setStudentExamCards] = useState<StudentExamCardData[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [settings, setSettings] = useState<AdminSettings | null>(null);
+  const [certTemplates, setCertTemplates] = useState<CertificateTemplate[]>([]);
   const [metrics, setMetrics] = useState<{
     totalEnrolledCourses: number;
     inProgressCourses: number;
@@ -92,6 +93,7 @@ export const StudentDashboard: React.FC = () => {
         dashMetrics,
         examCardsData,
         overallLbData,
+        tplList,
       ] = await Promise.all([
         dataProvider.getStudentCourseEnrollments(user.id),
         dataProvider.getCourses({ publishedOnly: true }),
@@ -102,6 +104,7 @@ export const StudentDashboard: React.FC = () => {
         dataProvider.getStudentDashboardMetrics(user.id),
         dataProvider.getExamsForStudent(user.id).catch(() => []),
         dataProvider.getOverallLeaderboard().catch(() => []),
+        dataProvider.getCertificateTemplates().catch(() => []),
       ]);
 
       setCourseEnrollments(courseEnrs);
@@ -113,6 +116,7 @@ export const StudentDashboard: React.FC = () => {
       setSettings(appSettings);
       setMetrics(dashMetrics);
       setTopLearners(overallLbData || []);
+      setCertTemplates(tplList || []);
     } catch (err) {
       console.error('Failed to load student dashboard data:', err);
     } finally {
@@ -124,18 +128,20 @@ export const StudentDashboard: React.FC = () => {
     loadData();
   }, [user?.id]);
 
-  const handleDownloadCert = () => {
+  const handleDownloadCert = async () => {
     if (!certEligibility?.existing_certificate || !user) return;
     const cert = certEligibility.existing_certificate;
-    downloadCertificate({
-      studentName: user.full_name,
-      collegeName: user.college_name || 'Engineering College',
-      department: user.department || 'Information Technology',
-      workshopTitle: 'TNV Engineering Academy Program',
-      certificateNumber: cert.certificate_number,
-      completionDate: cert.completion_date,
-      issueDate: cert.issue_date,
+    const matchedCourse =
+      cert.course ||
+      courseEnrollments.find((e) => e.course_id === cert.course_id)?.course ||
+      publishedCourses.find((c) => c.id === cert.course_id);
+    const enrichedCert = matchedCourse ? { ...cert, course: matchedCourse } : cert;
+    const payload = buildCertificateDataFromRecord(enrichedCert, {
+      templates: certTemplates,
+      adminSettings: settings,
+      fallbackStudent: user,
     });
+    await downloadCertificate(payload);
   };
 
   return (
