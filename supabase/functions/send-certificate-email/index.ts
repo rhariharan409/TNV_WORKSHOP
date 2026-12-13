@@ -1,12 +1,14 @@
 // Supabase Edge Function: send-certificate-email
-// Sends a student's verified certificate PDF via Resend using server-side secrets.
+// Sends a student's verified certificate PDF via Gmail SMTP (port 465 SSL) using server-side secrets.
 // Secrets required (set via `supabase secrets set`):
-//   RESEND_API_KEY=<re_...>
-//   CERTIFICATE_FROM_EMAIL="TNV Workshop Academy <certificates@yourdomain.com>"
+//   GMAIL_USER=your-account@gmail.com
+//   GMAIL_APP_PASSWORD=your-16-char-app-password
+//   SITE_URL=https://your-deployed-site.vercel.app
 // Built-in Supabase env vars:
 //   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+import nodemailer from 'npm:nodemailer@6.9.10';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -48,6 +50,60 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function isLocalhostUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.localhost')
+    );
+  } catch {
+    return true;
+  }
+}
+
+function resolveDeployedVerifyUrl(
+  certificateNumber: string,
+  payloadVerifyUrl: string | undefined,
+  requestOrigin: string | null
+): string | null {
+  const path = `/verify-certificate/${encodeURIComponent(certificateNumber)}`;
+
+  const secretBaseCandidates = [
+    Deno.env.get('SITE_URL'),
+    Deno.env.get('APP_BASE_URL'),
+    Deno.env.get('PUBLIC_SITE_URL'),
+    Deno.env.get('DEPLOYED_SITE_URL'),
+  ];
+
+  for (const candidate of secretBaseCandidates) {
+    const trimmed = (candidate || '').trim();
+    if (trimmed && /^https?:\/\//i.test(trimmed) && !isLocalhostUrl(trimmed)) {
+      return `${trimmed.replace(/\/+$/, '')}${path}`;
+    }
+  }
+
+  const trimmedPayloadUrl = (payloadVerifyUrl || '').trim();
+  if (
+    trimmedPayloadUrl &&
+    /^https?:\/\//i.test(trimmedPayloadUrl) &&
+    !isLocalhostUrl(trimmedPayloadUrl)
+  ) {
+    return trimmedPayloadUrl;
+  }
+
+  const trimmedOrigin = (requestOrigin || '').trim();
+  if (trimmedOrigin && /^https?:\/\//i.test(trimmedOrigin) && !isLocalhostUrl(trimmedOrigin)) {
+    return `${trimmedOrigin.replace(/\/+$/, '')}${path}`;
+  }
+
+  return null;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -60,10 +116,8 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
   const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-  const resendApiKey = Deno.env.get('RESEND_API_KEY') ?? '';
-  const fromEmail =
-    Deno.env.get('CERTIFICATE_FROM_EMAIL')?.trim() ||
-    'TNV Workshop Academy <onboarding@resend.dev>';
+  const gmailUser = (Deno.env.get('GMAIL_USER') ?? '').trim();
+  const gmailAppPassword = (Deno.env.get('GMAIL_APP_PASSWORD') ?? '').trim();
 
   if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
     return jsonResponse(
@@ -72,11 +126,12 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  if (!resendApiKey) {
+  if (!gmailUser || !gmailAppPassword) {
     return jsonResponse(
       {
         success: false,
-        error: 'RESEND_API_KEY secret is not configured in Supabase Edge Function secrets',
+        error:
+          'GMAIL_USER and GMAIL_APP_PASSWORD secrets are not configured in Supabase Edge Function secrets',
       },
       500
     );
@@ -138,7 +193,8 @@ Deno.serve(async (req: Request) => {
   const studentName = (payload.studentName || 'Student').trim().slice(0, 160);
   const courseTitle = (payload.courseTitle || 'TNV Workshop Course').trim().slice(0, 200);
   const issueDate = (payload.issueDate || new Date().toISOString().split('T')[0]).trim();
-  const pdfBase64 = (payload.pdfBase64 || '').trim();
+  const rawPdfBase64 = (payload.pdfBase64 || '').trim();
+  const cleanPdfBase64 = rawPdfBase64.replace(/^data:[^;]+;base64,/i, '');
 
   if (callerProfile.role === 'admin' && courseId) {
     const { data: assignedRow } = await serviceClient
@@ -170,7 +226,7 @@ Deno.serve(async (req: Request) => {
         template_id: templateId,
         recipient_email: toEmail || 'invalid',
         status,
-        provider: 'resend',
+        provider: 'gmail',
         provider_message_id: details.providerMessageId || null,
         error_message: details.errorMessage || null,
         sent_by: user.id,
@@ -191,7 +247,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ success: false, error: 'Certificate number is required' }, 400);
   }
 
-  if (!pdfBase64 || pdfBase64.length < 100) {
+  if (!cleanPdfBase64 || cleanPdfBase64.length < 100) {
     const msg = 'Generated PDF attachment is missing or empty';
     await logEmailAttempt('failed', { errorMessage: msg });
     return jsonResponse({ success: false, error: msg }, 400);
@@ -223,18 +279,23 @@ Deno.serve(async (req: Request) => {
 
   // Simulated send failure hook for QA testing
   if (payload.simulateFailure === true) {
-    const simError = 'Simulated email provider failure (test mode)';
+    const simError = 'Simulated Gmail SMTP failure (test mode)';
     await logEmailAttempt('failed', { errorMessage: simError });
     return jsonResponse({ success: false, error: simError }, 502);
   }
 
-  const origin = req.headers.get('origin') || Deno.env.get('APP_BASE_URL') || '';
-  const verifyUrl =
-    payload.verifyUrl && /^https?:\/\//i.test(payload.verifyUrl)
-      ? payload.verifyUrl
-      : origin
-      ? `${origin.replace(/\/$/, '')}/verify-certificate/${encodeURIComponent(certificateNumber)}`
-      : `/verify-certificate/${encodeURIComponent(certificateNumber)}`;
+  const verifyUrl = resolveDeployedVerifyUrl(
+    certificateNumber,
+    payload.verifyUrl,
+    req.headers.get('origin')
+  );
+
+  if (!verifyUrl) {
+    const urlError =
+      'Deployed site URL is not configured for certificate verification links (localhost links are blocked). Set the SITE_URL Supabase secret or send from the deployed site.';
+    await logEmailAttempt('failed', { errorMessage: urlError });
+    return jsonResponse({ success: false, error: urlError }, 400);
+  }
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;">
@@ -274,51 +335,46 @@ Deno.serve(async (req: Request) => {
   ].join('\n');
 
   try {
-    const resendRes = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json',
+    const transporter = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: {
+        user: gmailUser,
+        pass: gmailAppPassword,
       },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [toEmail],
-        subject: `Your Certificate for ${courseTitle} (${certificateNumber})`,
-        html,
-        text: textBody,
-        attachments: [
-          {
-            filename: `TNV-Certificate-${certificateNumber}.pdf`,
-            content: pdfBase64,
-          },
-        ],
-      }),
     });
 
-    const resendJson = (await resendRes.json().catch(() => ({}))) as {
-      id?: string;
-      message?: string;
-      error?: string;
-    };
+    const info = await transporter.sendMail({
+      from: {
+        name: 'TNV Workshop Academy',
+        address: gmailUser,
+      },
+      to: toEmail,
+      subject: `Your Certificate for ${courseTitle} (${certificateNumber})`,
+      html,
+      text: textBody,
+      attachments: [
+        {
+          filename: `TNV-Certificate-${certificateNumber}.pdf`,
+          content: cleanPdfBase64,
+          encoding: 'base64',
+          contentType: 'application/pdf',
+        },
+      ],
+    });
 
-    if (!resendRes.ok) {
-      const errMsg =
-        resendJson.message ||
-        resendJson.error ||
-        `Resend API rejected request (HTTP ${resendRes.status})`;
-      await logEmailAttempt('failed', { errorMessage: errMsg });
-      return jsonResponse({ success: false, error: errMsg }, 502);
-    }
-
-    await logEmailAttempt('sent', { providerMessageId: resendJson.id || null });
+    const messageId = info?.messageId || null;
+    await logEmailAttempt('sent', { providerMessageId: messageId });
     return jsonResponse({
       success: true,
-      messageId: resendJson.id || null,
+      provider: 'gmail',
+      messageId,
       alreadySent: false,
-      message: 'Certificate email sent',
+      message: 'Certificate email sent via Gmail SMTP',
     });
   } catch (err) {
-    const errMsg = err instanceof Error ? err.message : 'Network error calling email provider';
+    const errMsg = err instanceof Error ? err.message : 'Gmail SMTP delivery failed';
     await logEmailAttempt('failed', { errorMessage: errMsg });
     return jsonResponse({ success: false, error: errMsg }, 502);
   }

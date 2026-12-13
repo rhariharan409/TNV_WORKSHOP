@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Certificate, CertificateTemplate } from '../src/types/database';
 import { buildCertificateDataFromRecord } from '../src/lib/certificateGenerator.ts';
 import {
+  resolveCertificateVerifyUrl,
   runBulkCertificateBatch,
   type BulkCandidateInput,
   type SendCertificateEmailParams,
@@ -155,6 +156,24 @@ describe('bulkCertificateService (batch generation, email, and retry-failed-only
     assert.deepEqual(
       emailCalls.slice(2).map((c) => c.studentId),
       ['s2', 's3']
+    );
+  });
+
+  it('rejects localhost and uses the deployed site URL for verification links', () => {
+    assert.equal(
+      resolveCertificateVerifyUrl('TNV-2026-001', {
+        configuredSiteUrl: 'http://localhost:5173',
+        windowOrigin: 'http://127.0.0.1:4173',
+      }),
+      undefined
+    );
+
+    assert.equal(
+      resolveCertificateVerifyUrl('TNV-2026-001', {
+        configuredSiteUrl: 'http://localhost:5173',
+        windowOrigin: 'https://tnv-workshop.vercel.app/',
+      }),
+      'https://tnv-workshop.vercel.app/verify-certificate/TNV-2026-001'
     );
   });
 });

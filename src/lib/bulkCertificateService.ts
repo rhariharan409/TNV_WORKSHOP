@@ -95,7 +95,54 @@ export interface BulkExecutionDeps {
   ) => CertificateData;
   renderPdfBase64: (data: CertificateData) => Promise<string>;
   sendEmail: (params: SendCertificateEmailParams) => Promise<SendCertificateEmailResponse>;
-  buildVerifyUrl?: (certificateNumber: string) => string;
+  buildVerifyUrl?: (certificateNumber: string) => string | undefined;
+}
+
+export function isLocalhostUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.localhost')
+    );
+  } catch {
+    return true;
+  }
+}
+
+export function resolveCertificateVerifyUrl(
+  certificateNumber: string,
+  options?: {
+    configuredSiteUrl?: string | null;
+    windowOrigin?: string | null;
+  }
+): string | undefined {
+  const path = `/verify-certificate/${encodeURIComponent(certificateNumber)}`;
+  const envRecord =
+    typeof import.meta !== 'undefined'
+      ? (import.meta as { env?: Record<string, string | undefined> }).env
+      : undefined;
+
+  const candidates = [
+    options?.configuredSiteUrl,
+    envRecord?.VITE_SITE_URL,
+    envRecord?.VITE_APP_URL,
+    options?.windowOrigin,
+    typeof window !== 'undefined' ? window.location?.origin : undefined,
+  ];
+
+  for (const base of candidates) {
+    const trimmed = (base || '').trim();
+    if (trimmed && /^https?:\/\//i.test(trimmed) && !isLocalhostUrl(trimmed)) {
+      return `${trimmed.replace(/\/+$/, '')}${path}`;
+    }
+  }
+
+  return undefined;
 }
 
 export function createBatchKey(prefix = 'batch'): string {
@@ -136,12 +183,7 @@ export async function runBulkCertificateBatch(params: {
   const pdfRenderer = deps.renderPdfBase64;
   const makeVerifyUrl =
     deps.buildVerifyUrl ??
-    ((certNumber: string) => {
-      if (typeof window !== 'undefined' && window.location?.origin) {
-        return `${window.location.origin}/verify-certificate/${encodeURIComponent(certNumber)}`;
-      }
-      return `/verify-certificate/${encodeURIComponent(certNumber)}`;
-    });
+    ((certNumber: string) => resolveCertificateVerifyUrl(certNumber));
 
   const priorMap = new Map<string, BulkBatchItemResult>();
   priorResults.forEach((item) => priorMap.set(item.key, item));
