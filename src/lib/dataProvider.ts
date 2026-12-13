@@ -1024,18 +1024,6 @@ export const dataProvider = {
         price: Number(course.price) || 0,
       } as Course;
 
-      if (course.is_published || insertResult.data?.is_published) {
-        try {
-          await this.notifyAllStudents(
-            'New course available',
-            `"${createdCourse.title || 'New Course'}" is now available for enrollment! Check it out and start learning.`,
-            '/student/available-courses'
-          );
-        } catch (notifErr) {
-          console.warn('Course publication notification blip:', notifErr);
-        }
-      }
-
       return createdCourse;
     }
     throw new Error('Supabase is not configured');
@@ -1055,24 +1043,13 @@ export const dataProvider = {
         } catch { }
       }
 
-      let wasPublished = false;
-      if (updates.is_published === true) {
-        try {
-          const { data: existingCourse } = await supabase
-            .from('courses')
-            .select('is_published')
-            .eq('id', id)
-            .maybeSingle();
-          wasPublished = Boolean(existingCourse?.is_published);
-        } catch { }
-      }
-
       const payload: any = { ...updates, updated_at: new Date().toISOString() };
       delete payload.modules;
       delete payload.workshop;
       delete payload.enrolled_count;
       delete payload.modules_count;
       delete payload.sessions_count;
+      delete payload.first_published_at;
 
       const optionalCourseCols = ['what_you_will_learn', 'course_code', 'certificate_template_id'];
       let updateResult = await supabase
@@ -1113,18 +1090,6 @@ export const dataProvider = {
       }
 
       const updatedCourse = updateResult.data as Course;
-      if (!wasPublished && updates.is_published === true) {
-        try {
-          await this.notifyAllStudents(
-            'New course available',
-            `"${updatedCourse.title || 'New Course'}" is now available for enrollment! Check it out and start learning.`,
-            '/student/available-courses'
-          );
-        } catch (notifErr) {
-          console.warn('Course publication update notification blip:', notifErr);
-        }
-      }
-
       return updatedCourse;
     }
     throw new Error('Supabase is not configured');
@@ -1132,17 +1097,6 @@ export const dataProvider = {
 
   async publishCourse(id: string, publishedBy?: string): Promise<void> {
     if (isSupabaseConfigured()) {
-      let existingCourse: { is_published?: boolean; title?: string } | null = null;
-      try {
-        const { data } = await supabase
-          .from('courses')
-          .select('is_published, title')
-          .eq('id', id)
-          .maybeSingle();
-        existingCourse = data;
-      } catch { }
-      const wasPublished = Boolean(existingCourse?.is_published);
-
       const { data: { user } } = await supabase.auth.getUser();
       const pBy = publishedBy || user?.id || null;
 
@@ -1167,19 +1121,6 @@ export const dataProvider = {
       if (error) {
         console.error(`Error publishing course ${id}:`, error);
         throw new Error(`Failed to publish course: ${error.message}`);
-      }
-
-      if (!wasPublished) {
-        try {
-          const courseTitle = existingCourse?.title || (await this.getCourseById(id))?.title || 'New Course';
-          await this.notifyAllStudents(
-            'New course available',
-            `"${courseTitle}" is now available for enrollment! Check it out and start learning.`,
-            '/student/available-courses'
-          );
-        } catch (notifErr) {
-          console.warn('Course publish notification blip:', notifErr);
-        }
       }
 
       return;

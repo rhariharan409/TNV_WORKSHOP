@@ -206,6 +206,7 @@ export interface Course {
   price?: number;
   certificate_template_id?: string | null;
   created_by?: string | null;
+  first_published_at?: string | null;
   published_at?: string | null;
   published_by?: string | null;
   created_at: string;
