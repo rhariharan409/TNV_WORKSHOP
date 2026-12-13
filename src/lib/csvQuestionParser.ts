@@ -18,9 +18,22 @@ export interface ParsedQuestionRow {
   correct_raw: string;
   correct_option_index: number;
   marks: number;
+  marks_raw?: string;
   error?: string;
   isValid: boolean;
   skipped?: boolean;
+}
+
+export function isInstructionOrCommentCell(val: unknown): boolean {
+  const s = String(val ?? '').trim();
+  if (!s) return false;
+  const upper = s.toUpperCase();
+  return (
+    s.startsWith('#') ||
+    s.startsWith('//') ||
+    upper.startsWith('FORMAT INSTRUCTIONS') ||
+    upper.startsWith('[NOTE]')
+  );
 }
 
 /**
@@ -172,12 +185,26 @@ interface ColumnMap {
   marksCol: number;
 }
 
+function hasUnbalancedQuotes(line: string): boolean {
+  let count = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"') count++;
+  }
+  return count % 2 !== 0;
+}
+
 function detectQuestionColumns(headerRow: unknown[]): ColumnMap {
   const headerCols = headerRow.map((h) =>
     String(h ?? '')
       .toLowerCase()
       .replace(/[\s_-]+/g, '')
   );
+
+  if (headerCols.length < 3) {
+    throw new Error(
+      'Invalid template headers. Expected columns: question, option_a, option_b, option_c, option_d, correct, marks'
+    );
+  }
 
   let qCol = headerCols.findIndex((h) => h.includes('question') || h.includes('prompt') || h.includes('title'));
   let aCol = headerCols.findIndex((h) => h.includes('optiona') || h.includes('opta') || h === 'a' || h === 'option1');
@@ -190,6 +217,13 @@ function detectQuestionColumns(headerRow: unknown[]): ColumnMap {
   let marksCol = headerCols.findIndex(
     (h) => h.includes('mark') || h.includes('point') || h.includes('score')
   );
+
+  const hasRecognizedHeader = qCol !== -1 || aCol !== -1 || correctCol !== -1;
+  if (!hasRecognizedHeader) {
+    throw new Error(
+      'Unrecognized column headers. Expected: question, option_a, option_b, option_c, option_d, correct, marks'
+    );
+  }
 
   if (qCol === -1) qCol = 0;
   if (aCol === -1) aCol = 1;
@@ -215,17 +249,22 @@ export function validateQuestionRows(rows: ParsedQuestionRow[]): ParsedQuestionR
     const optC = String(row.option_c ?? '').trim();
     const optD = String(row.option_d ?? '').trim();
     const correctRaw = String(row.correct_raw ?? '').trim();
-    const marksNum = Number(row.marks);
-    const marks = !isNaN(marksNum) && marksNum > 0 ? Math.round(marksNum) : 2;
+    const marksRaw = row.marks_raw !== undefined ? String(row.marks_raw).trim() : '';
+    const marksParsed = Number(marksRaw !== '' ? marksRaw : row.marks);
+    const hasMalformedMarks =
+      marksRaw !== '' && (!Number.isFinite(marksParsed) || marksParsed <= 0);
+    const marks = !isNaN(marksParsed) && marksParsed > 0 ? Math.round(marksParsed) : 2;
 
-    let errorMsg: string | undefined = undefined;
-    let isValid = true;
+    let errorMsg: string | undefined = row.error && row.isValid === false ? row.error : undefined;
+    let isValid = errorMsg ? false : true;
     let resolvedIndex = 0;
 
     const availableOpts = [optA, optB, optC, optD].filter((o) => o.length > 0);
     const normalizedQuestion = question.toLowerCase();
 
-    if (!question) {
+    if (errorMsg) {
+      // Preserve pre-flagged CSV syntax/malformed row errors
+    } else if (!question) {
       errorMsg = 'Missing question text.';
       isValid = false;
     } else if (availableOpts.length < 2) {
@@ -245,6 +284,12 @@ export function validateQuestionRows(rows: ParsedQuestionRow[]): ParsedQuestionR
           resolvedIndex = foundIdx;
         }
       }
+    }
+
+    if (hasMalformedMarks) {
+      const marksErr = `Invalid marks '${marksRaw}' (must be a positive whole number).`;
+      errorMsg = errorMsg ? `${errorMsg} ${marksErr}` : marksErr;
+      isValid = false;
     }
 
     if (normalizedQuestion) {
@@ -274,17 +319,18 @@ export function validateQuestionRows(rows: ParsedQuestionRow[]): ParsedQuestionR
   });
 }
 
-function buildRowsFromMatrix(
-  matrix: unknown[][],
-  colMap: ColumnMap,
-  rowOffset: number
+function buildRowsFromNumberedMatrix(
+  entries: Array<{ rowNum: number; cols: unknown[]; preError?: string }>,
+  colMap: ColumnMap
 ): ParsedQuestionRow[] {
   const rawRows: ParsedQuestionRow[] = [];
 
-  for (let i = 0; i < matrix.length; i++) {
-    const cols = matrix[i] || [];
-    const normalizedCols = cols.map((c) => (c === undefined || c === null ? '' : String(c).trim()));
+  for (const entry of entries) {
+    const normalizedCols = (entry.cols || []).map((c) =>
+      c === undefined || c === null ? '' : String(c).trim()
+    );
     if (normalizedCols.length === 0 || normalizedCols.every((c) => c === '')) continue;
+    if (!entry.preError && isInstructionOrCommentCell(normalizedCols[0])) continue;
 
     const question = normalizedCols[colMap.qCol] ?? '';
     const optA = normalizedCols[colMap.aCol] ?? '';
@@ -292,11 +338,12 @@ function buildRowsFromMatrix(
     const optC = normalizedCols[colMap.cCol] ?? '';
     const optD = normalizedCols[colMap.dCol] ?? '';
     const correctRaw = normalizedCols[colMap.correctCol] ?? '';
-    const marksParsed = normalizedCols[colMap.marksCol] ? parseInt(normalizedCols[colMap.marksCol], 10) : 2;
-    const marks = isNaN(marksParsed) || marksParsed <= 0 ? 2 : marksParsed;
+    const marksRaw = normalizedCols[colMap.marksCol] ?? '';
+    const marksParsed = marksRaw ? Number(marksRaw) : 2;
+    const marks = !isNaN(marksParsed) && marksParsed > 0 ? Math.round(marksParsed) : 2;
 
     rawRows.push({
-      rowNum: i + rowOffset,
+      rowNum: entry.rowNum,
       question,
       option_a: optA,
       option_b: optB,
@@ -305,7 +352,9 @@ function buildRowsFromMatrix(
       correct_raw: correctRaw,
       correct_option_index: 0,
       marks,
-      isValid: true,
+      marks_raw: marksRaw,
+      error: entry.preError,
+      isValid: !entry.preError,
     });
   }
 
@@ -314,16 +363,30 @@ function buildRowsFromMatrix(
 
 /**
  * Parses full CSV text into validated exam question rows.
+ * Ignores blank lines and instruction/comment rows starting with # or //.
  */
 export function parseQuestionsCSV(text: string): ParsedQuestionRow[] {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length <= 1) {
+  const rawLines = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((line, index) => ({ rowNum: index + 1, line: line.trimEnd() }))
+    .filter((item) => item.line.trim().length > 0)
+    .filter((item) => !isInstructionOrCommentCell(item.line.trim().replace(/^"|"$/g, '')));
+
+  if (rawLines.length <= 1) {
     return [];
   }
 
-  const colMap = detectQuestionColumns(parseCSVLine(lines[0]));
-  const dataMatrix = lines.slice(1).map((line) => parseCSVLine(line));
-  return buildRowsFromMatrix(dataMatrix, colMap, 2);
+  const colMap = detectQuestionColumns(parseCSVLine(rawLines[0].line));
+  const dataEntries = rawLines.slice(1).map((item) => ({
+    rowNum: item.rowNum,
+    cols: parseCSVLine(item.line),
+    preError: hasUnbalancedQuotes(item.line)
+      ? 'Malformed CSV row (unclosed quotation mark).'
+      : undefined,
+  }));
+
+  return buildRowsFromNumberedMatrix(dataEntries, colMap);
 }
 
 /**
@@ -331,22 +394,32 @@ export function parseQuestionsCSV(text: string): ParsedQuestionRow[] {
  */
 export async function parseQuestionsExcel(file: File): Promise<ParsedQuestionRow[]> {
   const sheetData = await readSheet(file);
-  const nonEmptyRows = sheetData.filter(
-    (row) => Array.isArray(row) && row.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== '')
-  );
-  if (nonEmptyRows.length <= 1) {
+  const nonEmptyEntries = sheetData
+    .map((row, idx) => ({ rowNum: idx + 1, row }))
+    .filter(
+      ({ row }) =>
+        Array.isArray(row) &&
+        row.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== '')
+    )
+    .filter(({ row }) => !isInstructionOrCommentCell(row[0]));
+
+  if (nonEmptyEntries.length <= 1) {
     return [];
   }
 
-  const colMap = detectQuestionColumns(nonEmptyRows[0]);
-  const dataRows = nonEmptyRows.slice(1);
-  if (dataRows.length > MAX_QUESTION_UPLOAD_ROWS) {
+  const colMap = detectQuestionColumns(nonEmptyEntries[0].row);
+  const dataEntries = nonEmptyEntries.slice(1).map(({ rowNum, row }) => ({
+    rowNum,
+    cols: row,
+  }));
+
+  if (dataEntries.length > MAX_QUESTION_UPLOAD_ROWS) {
     throw new Error(
-      `File exceeds the ${MAX_QUESTION_UPLOAD_ROWS.toLocaleString()} row limit (${dataRows.length.toLocaleString()} rows found). Please split into smaller batches.`
+      `File exceeds the ${MAX_QUESTION_UPLOAD_ROWS.toLocaleString()} row limit (${dataEntries.length.toLocaleString()} rows found). Please split into smaller batches.`
     );
   }
 
-  return buildRowsFromMatrix(dataRows, colMap, 2);
+  return buildRowsFromNumberedMatrix(dataEntries, colMap);
 }
 
 /**
@@ -391,6 +464,8 @@ export async function parseQuestionsFile(file: File): Promise<ParsedQuestionRow[
  */
 export function generateQuestionCSVTemplate(): string {
   return (
+    '"# FORMAT INSTRUCTIONS: Keep header row unchanged. Lines starting with # are instructions and will not be imported as questions."\n' +
+    '"# Valid correct answers: option letter (A, B, C, D) or exact option text. Marks must be a positive number (defaults to 2 if blank)."\n' +
     'question,option_a,option_b,option_c,option_d,correct,marks\n' +
     '"What is 22 multiplied by 2?",2,3,44,88,44,2\n' +
     '"Which HTTP status code signifies Not Found?",200,301,404,500,404,2\n' +
@@ -423,6 +498,8 @@ export async function downloadQuestionExcelTemplate(
   filename = 'TNV_Exam_Questions_Template.xlsx'
 ): Promise<void> {
   const sheetData: SheetData = [
+    ['# FORMAT INSTRUCTIONS: Keep the header row below unchanged. Rows starting with # are ignored on upload.'],
+    ["# 'correct' accepts A/B/C/D or exact option text; 'marks' must be a positive number (default 2 if blank)."],
     [
       { value: 'question', fontWeight: 'bold' },
       { value: 'option_a', fontWeight: 'bold' },

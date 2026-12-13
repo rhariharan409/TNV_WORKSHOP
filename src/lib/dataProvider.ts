@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from './supabase';
 import { parseGoogleDriveLink } from './utils';
 import { isPlaceholderQuestion } from './csvQuestionParser';
 import { sanitizePaymentText } from './upiLink';
+import { DEFAULT_ROLE_PERMISSIONS, RolePermissionEntry } from './rbacHierarchy';
 import {
   Workshop,
   WorkshopEnrollment,
@@ -5536,6 +5537,92 @@ export const dataProvider = {
     );
   },
 
+  async sendCertificateEmail(params: {
+    batchKey: string;
+    certificateId: string;
+    certificateNumber: string;
+    studentId: string;
+    courseId: string;
+    templateId?: string | null;
+    toEmail: string;
+    studentName: string;
+    courseTitle: string;
+    issueDate: string;
+    pdfBase64: string;
+    verifyUrl?: string;
+    simulateFailure?: boolean;
+  }): Promise<{
+    success: boolean;
+    alreadySent?: boolean;
+    messageId?: string | null;
+    error?: string;
+    message?: string;
+  }> {
+    if (!isSupabaseConfigured()) {
+      return {
+        success: false,
+        error: 'Supabase is not configured — Edge Function email dispatch requires Supabase',
+      };
+    }
+
+    if (params.simulateFailure) {
+      // Also verify Edge Function path handles simulateFailure cleanly when deployed
+      try {
+        const { data, error } = await supabase.functions.invoke('send-certificate-email', {
+          body: params,
+        });
+        if (!error && data?.success) {
+          return data;
+        }
+        if (error && (error as any).context) {
+          const errJson = await (error as any).context.json().catch(() => null);
+          return {
+            success: false,
+            error: errJson?.error || error.message || 'Simulated send failure',
+          };
+        }
+        if (data && !data.success) {
+          return { success: false, error: data.error || 'Simulated send failure' };
+        }
+      } catch {
+        // Fall through to simulated failure message cleanly
+      }
+      return {
+        success: false,
+        error: 'Simulated email send failure (QA test mode)',
+      };
+    }
+
+    const { data, error } = await supabase.functions.invoke('send-certificate-email', {
+      body: params,
+    });
+
+    if (error) {
+      let message = error.message || 'Failed to invoke send-certificate-email Edge Function';
+      const ctx = (error as any).context;
+      if (ctx && typeof ctx.json === 'function') {
+        try {
+          const parsed = await ctx.json();
+          if (parsed?.error) message = parsed.error;
+        } catch {
+          // ignore JSON parse error
+        }
+      }
+      return { success: false, error: message };
+    }
+
+    if (data && data.success === false) {
+      return { success: false, error: data.error || 'Email delivery rejected by Edge Function' };
+    }
+
+    return {
+      success: true,
+      alreadySent: Boolean(data?.alreadySent),
+      messageId: data?.messageId || null,
+      message: data?.message || 'Certificate email dispatched',
+    };
+  },
+
   getCourseMinThreshold(courseId: string): number {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem(`tnv_course_min_threshold_${courseId}`);
@@ -7176,6 +7263,40 @@ export const dataProvider = {
     if (error) {
       throw new Error(error.message || 'Failed to assign role.');
     }
+  },
+
+  async getRolePermissions(): Promise<{
+    rows: RolePermissionEntry[];
+    source: 'database' | 'fallback';
+  }> {
+    if (!isSupabaseConfigured()) {
+      return {
+        rows: [...DEFAULT_ROLE_PERMISSIONS],
+        source: 'fallback',
+      };
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('role_permissions')
+        .select('id, role, permission, description')
+        .order('role', { ascending: true })
+        .order('permission', { ascending: true });
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return {
+          rows: data as RolePermissionEntry[],
+          source: 'database',
+        };
+      }
+    } catch (e) {
+      console.warn('Supabase getRolePermissions fallback:', e);
+    }
+
+    return {
+      rows: [...DEFAULT_ROLE_PERMISSIONS],
+      source: 'fallback',
+    };
   },
 
   async revokeRole(targetUserId: string): Promise<{ roleRevoked: boolean; remainingCourses: number }> {

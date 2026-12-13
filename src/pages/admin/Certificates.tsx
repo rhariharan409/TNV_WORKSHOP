@@ -8,8 +8,14 @@ import {
   downloadCertificate,
   generateCertificateBase64,
   getCertificatePreviewUrl,
-  isValidEmail,
+  resolveCertificateTemplateForCourse,
 } from '../../lib/certificateGenerator';
+import {
+  createBatchKey,
+  runBulkCertificateBatch,
+  type BulkBatchReport,
+  type BulkCandidateInput,
+} from '../../lib/bulkCertificateService';
 import { CertificateRenderer } from '../../components/certificates/CertificateRenderer';
 import { formatDate } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
@@ -17,7 +23,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
-import { Award, Download, ShieldCheck, XCircle, CheckCircle2, Search, Filter, BookOpen, Sliders, AlertTriangle, Sparkles, Eye, Clock, GraduationCap, Mail } from 'lucide-react';
+import { Award, Download, ShieldCheck, XCircle, CheckCircle2, BookOpen, Sliders, AlertTriangle, Sparkles, Eye, Clock, GraduationCap, Mail, RefreshCw, ScrollText } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const AdminCertificates: React.FC = () => {
@@ -36,14 +42,12 @@ export const AdminCertificates: React.FC = () => {
   const [examinations, setExaminations] = useState<any[]>([]);
   const [examAttempts, setExamAttempts] = useState<any[]>([]);
   const [selectedCertIds, setSelectedCertIds] = useState<string[]>([]);
+  const [selectedEligibleKeys, setSelectedEligibleKeys] = useState<string[]>([]);
+  const [selectedBatchTemplateId, setSelectedBatchTemplateId] = useState<string>('');
+  const [simulateBatchFailure, setSimulateBatchFailure] = useState(false);
   const [isBulkProcessing, setIsBulkProcessing] = useState(false);
-  const [bulkReport, setBulkReport] = useState<{
-    action: 'generate' | 'email';
-    total: number;
-    succeeded: number;
-    failed: number;
-    details: { name: string; email?: string; status: 'success' | 'failed'; message: string }[];
-  } | null>(null);
+  const [bulkReport, setBulkReport] = useState<BulkBatchReport | null>(null);
+  const [lastBatchCandidates, setLastBatchCandidates] = useState<BulkCandidateInput[]>([]);
   const [revokeModalCert, setRevokeModalCert] = useState<Certificate | null>(null);
   const [revokeReason, setRevokeReason] = useState('');
   const [forceIssueModalData, setForceIssueModalData] = useState<{
@@ -103,10 +107,19 @@ export const AdminCertificates: React.FC = () => {
     if (selectedCourseId && selectedCourseId !== 'all' && selectedCourseId !== 'workshops') {
       const saved = dataProvider.getCourseMinThreshold(selectedCourseId);
       setCourseMinThreshold(saved);
+      const selectedCourseObj = courses.find((c) => c.id === selectedCourseId);
+      if (selectedCourseObj?.certificate_template_id) {
+        setSelectedBatchTemplateId(selectedCourseObj.certificate_template_id);
+        return;
+      }
     } else {
       setCourseMinThreshold(50);
     }
-  }, [selectedCourseId]);
+    if (!selectedBatchTemplateId && certificateTemplates.length > 0) {
+      const def = resolveCertificateTemplateForCourse(certificateTemplates, null);
+      if (def) setSelectedBatchTemplateId(def.id);
+    }
+  }, [selectedCourseId, courses, certificateTemplates, selectedBatchTemplateId]);
 
   const handleSaveCourseThreshold = () => {
     if (selectedCourseId && selectedCourseId !== 'all' && selectedCourseId !== 'workshops') {
@@ -178,94 +191,203 @@ export const AdminCertificates: React.FC = () => {
     }
   };
 
+  const getActiveBatchTemplate = (): CertificateTemplate | null => {
+    return (
+      resolveCertificateTemplateForCourse(certificateTemplates, selectedBatchTemplateId) ||
+      certificateTemplates[0] ||
+      null
+    );
+  };
+
+  const makeBatchDeps = () => ({
+    issueCertificate: async (
+      studentId: string,
+      courseId: string,
+      score?: number,
+      isForceIssued: boolean = false
+    ) => {
+      const realScore =
+        score !== undefined
+          ? score
+          : await dataProvider.getStudentCourseRealScore(studentId, courseId);
+      const res = await dataProvider.issueCourseCertificate(
+        studentId,
+        courseId,
+        user?.id,
+        realScore,
+        isForceIssued
+      );
+      if (res && res.success === false) {
+        throw new Error(res.error || 'Certificate issuance rejected');
+      }
+      return res as Certificate;
+    },
+    buildCertificatePayload: buildCertificateDataFromRecord,
+    renderPdfBase64: generateCertificateBase64,
+    sendEmail: (params: Parameters<typeof dataProvider.sendCertificateEmail>[0]) =>
+      dataProvider.sendCertificateEmail(params),
+  });
+
   const handleBulkEmail = async () => {
     const targets = filteredCerts.filter((c) => selectedCertIds.includes(c.id) && c.status === 'issued');
     if (targets.length === 0) return;
 
+    const batchTemplate = getActiveBatchTemplate();
+    const candidates: BulkCandidateInput[] = targets.map((cert) => ({
+      key: `cert:${cert.id}`,
+      studentId: cert.student_id,
+      studentName: cert.student?.full_name || 'Enrolled Student',
+      email: cert.student?.email,
+      student: cert.student,
+      courseId: cert.course_id || '',
+      courseTitle: cert.course?.title || cert.workshop?.title || 'Technical Workshop Program',
+      course: cert.course,
+      score: cert.overall_score ?? undefined,
+      isForceIssued: Boolean(cert.is_force_issued),
+      existingCertificate: cert,
+    }));
+
     setIsBulkProcessing(true);
     setBulkReport(null);
-    const details: { name: string; email?: string; status: 'success' | 'failed'; message: string }[] = [];
-
-    for (const cert of targets) {
-      const studentName = cert.student?.full_name || 'Student';
-      const email = cert.student?.email;
-      if (!isValidEmail(email)) {
-        details.push({ name: studentName, email, status: 'failed', message: 'Invalid or missing email address' });
-        continue;
-      }
-      try {
-        const payload = buildCertificatePayload(cert);
-        const pdfBase64 = await generateCertificateBase64(payload);
-
-        const res = await fetch('/api/send-certificate-email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            to: email,
-            studentName,
-            courseTitle: payload.workshopTitle,
-            certificateNumber: cert.certificate_number,
-            pdfBase64,
-          }),
-        });
-
-        if (!res.ok) {
-          const errBody = await res.json().catch(() => ({}));
-          throw new Error(errBody.error || `HTTP ${res.status}`);
-        }
-        details.push({ name: studentName, email, status: 'success', message: 'Certificate email dispatched' });
-      } catch (err: any) {
-        details.push({ name: studentName, email, status: 'failed', message: err?.message || 'Email dispatch failed' });
-      }
+    setLastBatchCandidates(candidates);
+    try {
+      const report = await runBulkCertificateBatch({
+        candidates,
+        template: batchTemplate,
+        templates: certificateTemplates,
+        adminSettings,
+        sendEmails: true,
+        action: 'email',
+        batchKey: createBatchKey('email'),
+        simulateFailure: simulateBatchFailure,
+        deps: makeBatchDeps(),
+      });
+      setBulkReport(report);
+      setSelectedCertIds([]);
+    } finally {
+      setIsBulkProcessing(false);
     }
-
-    const succeeded = details.filter((d) => d.status === 'success').length;
-    setBulkReport({
-      action: 'email',
-      total: targets.length,
-      succeeded,
-      failed: targets.length - succeeded,
-      details,
-    });
-    setSelectedCertIds([]);
-    setIsBulkProcessing(false);
   };
 
-  const handleBulkGenerateEligible = async () => {
-    const unissued = activeCourseEnrs.filter((enr) => {
-      const alreadyIssued = certificates.some(
-        (c) => c.student_id === enr.student_id && c.course_id === enr.course_id && c.status === 'issued'
-      );
-      return !alreadyIssued;
-    });
-    if (unissued.length === 0) return;
+  const buildEligibleCandidateInputs = (keysToRun: string[]): BulkCandidateInput[] => {
+    const keySet = new Set(keysToRun);
+    return activeCourseEnrs
+      .filter((enr) => keySet.has(`${enr.student_id}:${enr.course_id}`))
+      .map((enr) => {
+        const courseExam = examinations.find((e) => e.course_id === enr.course_id);
+        const studentAttempts = examAttempts.filter(
+          (a) =>
+            a.student_id === enr.student_id &&
+            (a.exam_id === courseExam?.id || a.examination_id === courseExam?.id)
+        );
+        const passedAttempt = studentAttempts.find(
+          (a) =>
+            a.is_passed ||
+            (a.status === 'evaluated' &&
+              (a.percentage || 0) >= (courseExam?.passing_percentage || 50))
+        );
+        const existingCert =
+          certificates.find(
+            (c) =>
+              c.student_id === enr.student_id &&
+              c.course_id === enr.course_id &&
+              c.status === 'issued'
+          ) || null;
+        const score = passedAttempt ? passedAttempt.percentage : Math.round(enr.progress_percentage || 0);
+
+        return {
+          key: `${enr.student_id}:${enr.course_id}`,
+          studentId: enr.student_id,
+          studentName: enr.student?.full_name || 'Enrolled Student',
+          email: enr.student?.email,
+          student: enr.student,
+          courseId: enr.course_id,
+          courseTitle: enr.course?.title || 'Technical Course',
+          course: enr.course,
+          score,
+          isForceIssued: false,
+          existingCertificate: existingCert,
+        };
+      });
+  };
+
+  const handleBulkSelectedAction = async (sendEmails: boolean) => {
+    if (selectedEligibleKeys.length === 0) return;
+    const batchTemplate = getActiveBatchTemplate();
+    const candidates = buildEligibleCandidateInputs(selectedEligibleKeys);
+    if (candidates.length === 0) return;
 
     setIsBulkProcessing(true);
     setBulkReport(null);
-    const details: { name: string; email?: string; status: 'success' | 'failed'; message: string }[] = [];
-
-    for (const enr of unissued) {
-      const studentName = enr.student?.full_name || 'Student';
-      const email = enr.student?.email;
-      try {
-        const progress = Math.round(enr.progress_percentage || 0);
-        await dataProvider.issueCourseCertificate(enr.student_id, enr.course_id, user?.id, progress, false);
-        details.push({ name: studentName, email, status: 'success', message: `Certificate issued (${progress}%)` });
-      } catch (err: any) {
-        details.push({ name: studentName, email, status: 'failed', message: err?.message || 'Issuance failed' });
-      }
+    setLastBatchCandidates(candidates);
+    try {
+      const report = await runBulkCertificateBatch({
+        candidates,
+        template: batchTemplate,
+        templates: certificateTemplates,
+        adminSettings,
+        sendEmails,
+        action: sendEmails ? 'generate_and_email' : 'generate',
+        batchKey: createBatchKey(sendEmails ? 'issue-email' : 'issue'),
+        simulateFailure: sendEmails ? simulateBatchFailure : false,
+        deps: makeBatchDeps(),
+      });
+      setBulkReport(report);
+      await loadData();
+      setSelectedEligibleKeys([]);
+    } finally {
+      setIsBulkProcessing(false);
     }
+  };
 
-    const succeeded = details.filter((d) => d.status === 'success').length;
-    setBulkReport({
-      action: 'generate',
-      total: unissued.length,
-      succeeded,
-      failed: unissued.length - succeeded,
-      details,
+  const handleRetryFailedOnly = async () => {
+    if (!bulkReport || bulkReport.failed === 0) return;
+    const failedKeys = new Set(
+      bulkReport.details.filter((d) => d.status === 'failed').map((d) => d.key)
+    );
+    if (failedKeys.size === 0) return;
+
+    const retryCandidates = lastBatchCandidates.filter((c) => failedKeys.has(c.key)).map((c) => {
+      const prior = bulkReport.details.find((d) => d.key === c.key);
+      const freshCert =
+        prior?.issuedCertificate ||
+        c.existingCertificate ||
+        certificates.find(
+          (cert) =>
+            cert.student_id === c.studentId &&
+            cert.course_id === c.courseId &&
+            cert.status === 'issued'
+        ) ||
+        null;
+      return {
+        ...c,
+        existingCertificate: freshCert,
+      };
     });
-    await loadData();
-    setIsBulkProcessing(false);
+
+    const batchTemplate =
+      resolveCertificateTemplateForCourse(certificateTemplates, bulkReport.templateId) ||
+      getActiveBatchTemplate();
+
+    setIsBulkProcessing(true);
+    try {
+      const retryReport = await runBulkCertificateBatch({
+        candidates: retryCandidates,
+        template: batchTemplate,
+        templates: certificateTemplates,
+        adminSettings,
+        sendEmails: bulkReport.action !== 'generate',
+        action: bulkReport.action,
+        batchKey: bulkReport.batchKey,
+        simulateFailure: bulkReport.action !== 'generate' ? simulateBatchFailure : false,
+        priorResults: bulkReport.details,
+        deps: makeBatchDeps(),
+      });
+      setBulkReport(retryReport);
+      await loadData();
+    } finally {
+      setIsBulkProcessing(false);
+    }
   };
 
   const filteredCerts = certificates.filter((c) => {
@@ -366,30 +488,75 @@ export const AdminCertificates: React.FC = () => {
 
       {/* Bulk Operation Feedback Banner */}
       {bulkReport && (
-        <Card className="p-4 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
-              <span>
-                Bulk {bulkReport.action === 'email' ? 'Email Dispatch' : 'Certificate Generation'} Summary:
-              </span>
-              <Badge variant="success">{bulkReport.succeeded} Succeeded</Badge>
-              {bulkReport.failed > 0 && <Badge variant="destructive">{bulkReport.failed} Failed</Badge>}
-            </div>
-            <button
-              onClick={() => setBulkReport(null)}
-              className="text-xs text-slate-400 hover:text-slate-600 font-semibold"
-            >
-              Dismiss
-            </button>
-          </div>
-          <div className="max-h-36 overflow-y-auto divide-y divide-slate-200/60 dark:divide-slate-800 text-[11px]">
-            {bulkReport.details.map((d, idx) => (
-              <div key={idx} className="py-1.5 flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  {d.name} {d.email ? `(${d.email})` : ''}
+        <Card className="p-5 border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/70 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                <span>
+                  {bulkReport.action === 'generate_and_email'
+                    ? 'Bulk Certificate Generation & Email Summary'
+                    : bulkReport.action === 'email'
+                    ? 'Bulk Certificate Email Summary'
+                    : 'Bulk Certificate Generation Summary'}
+                  :
                 </span>
-                <span className={d.status === 'success' ? 'text-emerald-600 font-semibold' : 'text-red-600 font-semibold'}>
-                  {d.message}
+                <Badge variant="success">{bulkReport.succeeded} Succeeded</Badge>
+                {bulkReport.failed > 0 && <Badge variant="destructive">{bulkReport.failed} Failed</Badge>}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Template used for batch: <strong>{bulkReport.templateName}</strong> • Batch ID:{' '}
+                <code className="font-mono">{bulkReport.batchKey}</code>
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {bulkReport.failed > 0 && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => void handleRetryFailedOnly()}
+                  isLoading={isBulkProcessing}
+                  leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                  className="bg-amber-600 hover:bg-amber-700 text-white font-bold"
+                >
+                  Retry Failed Only ({bulkReport.failed})
+                </Button>
+              )}
+              <button
+                onClick={() => setBulkReport(null)}
+                className="text-xs text-slate-400 hover:text-slate-600 font-semibold px-2 py-1"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+          <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 divide-y divide-slate-100 dark:divide-slate-800 text-[11px]">
+            {bulkReport.details.map((d) => (
+              <div key={d.key} className="p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-800 dark:text-slate-100">
+                    {d.studentName}{' '}
+                    <span className="font-mono font-normal text-slate-500">
+                      {d.email ? `(${d.email})` : '(no email)'}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
+                    <span>{d.courseTitle}</span>
+                    {d.certificateNumber && (
+                      <span className="font-mono text-slate-600 dark:text-slate-300">
+                        Cert: {d.certificateNumber}
+                      </span>
+                    )}
+                    <span>
+                      Cert: <strong>{d.certStatus}</strong> • Email: <strong>{d.emailStatus}</strong>
+                    </span>
+                  </div>
+                </div>
+                <span
+                  className={`font-semibold shrink-0 ${
+                    d.status === 'success' ? 'text-emerald-600' : 'text-rose-600'
+                  }`}
+                >
+                  {d.status === 'success' ? 'Success' : 'Failed'}: {d.reason}
                 </span>
               </div>
             ))}
@@ -587,24 +754,117 @@ export const AdminCertificates: React.FC = () => {
 
       {/* Course Completion & Pending Issuance Section */}
       <Card className="p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
           <div>
             <h3 className="font-bold text-base text-slate-900 dark:text-white">
-              Enrolled Students Course Progress & Certificate Issuance
+              Enrolled Students Course Progress & Bulk Certificate Dispatch
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Evaluate student curriculum completion, assignment submissions, and issue official course credentials or force-issue if minimum thresholds are satisfied.
+              Select eligible students, pick one template for the entire batch, and issue certificates + email PDFs via Edge Function.
             </p>
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleBulkGenerateEligible}
-            isLoading={isBulkProcessing}
-            leftIcon={<Award className="w-3.5 h-3.5" />}
-          >
-            Bulk Issue Unissued
-          </Button>
+
+          {/* Batch Controls */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5">
+              <ScrollText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <select
+                aria-label="Batch certificate template"
+                value={selectedBatchTemplateId}
+                onChange={(e) => setSelectedBatchTemplateId(e.target.value)}
+                className="text-xs font-semibold bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none max-w-[200px]"
+              >
+                {certificateTemplates.length === 0 ? (
+                  <option value="">Default Academy Template</option>
+                ) : (
+                  certificateTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      Template: {t.template_name} ({t.layout || 'classic'})
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            {(() => {
+              const eligibleKeys = activeCourseEnrs
+                .filter((enr) => {
+                  const courseExam = examinations.find((e) => e.course_id === enr.course_id);
+                  const isExamCourse = Boolean(courseExam);
+                  const studentAttempts = examAttempts.filter(
+                    (a) =>
+                      a.student_id === enr.student_id &&
+                      (a.exam_id === courseExam?.id || a.examination_id === courseExam?.id)
+                  );
+                  const passedAttempt = studentAttempts.find(
+                    (a) =>
+                      a.is_passed ||
+                      (a.status === 'evaluated' &&
+                        (a.percentage || 0) >= (courseExam?.passing_percentage || 50))
+                  );
+                  const prog = enr.progress_percentage || 0;
+                  return isExamCourse
+                    ? Boolean(passedAttempt) && (prog >= 100 || enr.is_completed)
+                    : prog >= 100 || enr.is_completed;
+                })
+                .map((enr) => `${enr.student_id}:${enr.course_id}`);
+
+              const allSelected =
+                eligibleKeys.length > 0 && eligibleKeys.every((k) => selectedEligibleKeys.includes(k));
+
+              return (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={eligibleKeys.length === 0}
+                    onClick={() =>
+                      setSelectedEligibleKeys(allSelected ? [] : eligibleKeys)
+                    }
+                  >
+                    {allSelected ? 'Clear Selection' : `Select All Eligible (${eligibleKeys.length})`}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={selectedEligibleKeys.length === 0 || isBulkProcessing}
+                    isLoading={isBulkProcessing}
+                    onClick={() => void handleBulkSelectedAction(false)}
+                    leftIcon={<Award className="w-3.5 h-3.5" />}
+                  >
+                    Generate Only ({selectedEligibleKeys.length})
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={selectedEligibleKeys.length === 0 || isBulkProcessing}
+                    isLoading={isBulkProcessing}
+                    onClick={() => void handleBulkSelectedAction(true)}
+                    leftIcon={<Mail className="w-3.5 h-3.5" />}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  >
+                    Generate & Email ({selectedEligibleKeys.length})
+                  </Button>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+
+        {/* Batch failure-simulation toggle for QA testing */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span>
+            Same selected template applies uniformly to every certificate PDF and email in the batch.
+          </span>
+          <label className="inline-flex items-center gap-1.5 cursor-pointer select-none font-medium text-slate-600 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={simulateBatchFailure}
+              onChange={(e) => setSimulateBatchFailure(e.target.checked)}
+              className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+            />
+            <span>Simulate email send failure (QA test)</span>
+          </label>
         </div>
 
         <div className="space-y-3">
@@ -647,13 +907,39 @@ export const AdminCertificates: React.FC = () => {
                 : progress >= 100 || enr.is_completed;
 
               const certScore = passedAttempt ? passedAttempt.percentage : progress;
+              const enrKey = `${enr.student_id}:${enr.course_id}`;
+              const isSelected = selectedEligibleKeys.includes(enrKey);
 
               return (
                 <div
                   key={enr.id}
-                  className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
+                  className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs transition-colors ${
+                    isSelected
+                      ? 'border-emerald-400 bg-emerald-50/40 dark:border-emerald-700 dark:bg-emerald-950/20'
+                      : 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40'
+                  }`}
                 >
-                  <div className="space-y-1.5 flex-1 min-w-0">
+                  <div className="flex items-start gap-3 flex-1 min-w-0">
+                    <div className="pt-1">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select eligible student ${enr.student?.full_name || 'Student'}`}
+                        disabled={!isEligible}
+                        checked={isSelected}
+                        onChange={(e) => {
+                          setSelectedEligibleKeys((prev) =>
+                            e.target.checked ? [...prev, enrKey] : prev.filter((k) => k !== enrKey)
+                          );
+                        }}
+                        title={
+                          isEligible
+                            ? 'Include in bulk certificate/email batch'
+                            : 'Only eligible students can be added to a bulk batch'
+                        }
+                        className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:opacity-40"
+                      />
+                    </div>
+                    <div className="space-y-1.5 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h4 className="font-bold text-slate-900 dark:text-white text-sm">
                         {enr.student?.full_name || 'Enrolled Student'}
@@ -698,6 +984,7 @@ export const AdminCertificates: React.FC = () => {
                         </span>
                       )}
                     </div>
+                  </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">

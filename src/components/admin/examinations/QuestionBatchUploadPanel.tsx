@@ -195,7 +195,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
               leftIcon={<Download className="w-3.5 h-3.5" />}
               className="font-bold text-xs"
             >
-              Sample CSV
+              Download CSV Template
             </Button>
             <Button
               type="button"
@@ -205,7 +205,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
               leftIcon={<FileSpreadsheet className="w-3.5 h-3.5" />}
               className="font-bold text-xs"
             >
-              Sample Excel (.xlsx)
+              Download Excel Template
             </Button>
           </div>
         </div>

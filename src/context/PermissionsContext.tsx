@@ -11,6 +11,8 @@ export function getRoleDisplayLabel(role?: UserRole | string | null): string {
       return 'Super Admin';
     case 'admin':
       return 'Admin';
+    case 'admin_assistant':
+      return 'Admin Assistant';
     case 'instructor':
       return 'Instructor';
     case 'student':

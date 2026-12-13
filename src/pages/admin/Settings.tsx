@@ -1,16 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { dataProvider } from '../../lib/dataProvider';
-import { AdminSettings, ROLE_LEVELS, UserRole } from '../../types/database';
-import { usePermissions, getRoleDisplayLabel } from '../../context/PermissionsContext';
+import { AdminSettings } from '../../types/database';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Badge } from '../../components/ui/Badge';
-import { Settings, Save, CheckCircle2, MessageCircle, CreditCard, Award, HelpCircle, Shield } from 'lucide-react';
+import { RoleHierarchyPanel } from '../../components/admin/RoleHierarchyPanel';
+import { Settings, Save, CheckCircle2, MessageCircle, CreditCard, Award, HelpCircle } from 'lucide-react';
 import { isValidEmail } from '../../lib/utils';
 
 export const AdminSettingsPage: React.FC = () => {
-  const { role: currentRole, permissions: currentPermissions } = usePermissions();
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [whatsappUrl, setWhatsappUrl] = useState('');
   const [supportEmail, setSupportEmail] = useState('');
@@ -274,130 +273,7 @@ export const AdminSettingsPage: React.FC = () => {
       </form>
 
       {/* RBAC Role Hierarchy Panel */}
-      <Card wavy className="p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-brand-600" />
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Role-Based Access Control (RBAC) Hierarchy
-            </h2>
-          </div>
-          <Badge variant="brand">Your Role: {getRoleDisplayLabel(currentRole)}</Badge>
-        </div>
-
-        <p className="text-xs text-slate-500">
-          Complete permission hierarchy across all platform roles. Route and action access is enforced by role level and assigned permissions.
-        </p>
-
-        <div className="space-y-3">
-          {(
-            [
-              {
-                role: 'master_admin' as UserRole,
-                badge: 'destructive' as const,
-                scope: 'Full System & Governance',
-                perms: [
-                  'manage_admins',
-                  'manage_roles',
-                  'manage_settings',
-                  'manage_courses',
-                  'manage_certificates',
-                  'manage_payments',
-                  'view_reports',
-                ],
-              },
-              {
-                role: 'super_admin' as UserRole,
-                badge: 'brand' as const,
-                scope: 'Platform-Wide Operations',
-                perms: [
-                  'manage_settings',
-                  'manage_courses',
-                  'manage_instructors',
-                  'manage_students',
-                  'manage_certificates',
-                  'manage_payments',
-                  'view_reports',
-                ],
-              },
-              {
-                role: 'admin' as UserRole,
-                badge: 'default' as const,
-                scope: 'Scoped Course & Cohort Administration',
-                perms: [
-                  'manage_assigned_courses',
-                  'manage_enrollments',
-                  'grade_submissions',
-                  'issue_certificates',
-                  'manage_live_sessions',
-                ],
-              },
-              {
-                role: 'instructor' as UserRole,
-                badge: 'warning' as const,
-                scope: 'Assigned Course Delivery',
-                perms: [
-                  'view_assigned_courses',
-                  'manage_lessons',
-                  'grade_assignments',
-                  'conduct_live_sessions',
-                  'mark_attendance',
-                ],
-              },
-              {
-                role: 'student' as UserRole,
-                badge: 'success' as const,
-                scope: 'Learning & Assessment',
-                perms: [
-                  'enroll_courses',
-                  'view_lessons',
-                  'submit_assignments',
-                  'take_exams',
-                  'download_certificates',
-                  'submit_feedback',
-                ],
-              },
-            ] as const
-          ).map((item) => {
-            const isCurrent = currentRole === item.role;
-            return (
-              <div
-                key={item.role}
-                className={`p-4 rounded-xl border transition-colors ${
-                  isCurrent
-                    ? 'border-brand-500 bg-brand-50/40 dark:bg-brand-950/20'
-                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2">
-                    <Badge variant={item.badge}>{getRoleDisplayLabel(item.role)}</Badge>
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                      Level {ROLE_LEVELS[item.role]} • {item.scope}
-                    </span>
-                  </div>
-                  {isCurrent && <Badge variant="success">Active Session</Badge>}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {item.perms.map((perm) => (
-                    <span
-                      key={perm}
-                      className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-                    >
-                      {perm}
-                    </span>
-                  ))}
-                </div>
-                {isCurrent && currentPermissions.length > 0 && (
-                  <p className="text-[10px] text-slate-500 mt-2">
-                    Granted session permissions: {currentPermissions.join(', ')}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </Card>
+      <RoleHierarchyPanel />
     </div>
   );
 };

@@ -198,7 +198,7 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
               </div>
               <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800">
                 <span className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-400 block">
-                  Unmatched Rows
+                  Row Errors &amp; Unmatched
                 </span>
                 <span className="text-lg font-black text-amber-800 dark:text-amber-300">
                   {parseResult.unmatched.length}
@@ -272,12 +272,12 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
               )}
             </div>
 
-            {/* Unmatched Rows Preview */}
+            {/* Unmatched & Invalid Rows Preview (Row-wise Errors) */}
             {parseResult.unmatched.length > 0 && (
               <div className="space-y-1.5">
                 <h4 className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 text-amber-600" />
-                  <span>Unmatched Rows ({parseResult.unmatched.length} — skipped on save)</span>
+                  <span>Row-Wise Errors &amp; Unmatched Rows ({parseResult.unmatched.length} — skipped on save)</span>
                 </h4>
                 <div className="max-h-40 overflow-y-auto rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20">
                   <table className="w-full text-left text-xs">

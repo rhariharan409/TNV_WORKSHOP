@@ -1,8 +1,21 @@
 import { readSheet } from 'read-excel-file/browser';
 import writeXlsxFile, { type SheetData } from 'write-excel-file/browser';
-import { AttendanceStatus, LiveSession, Profile } from '../types/database';
+import type { AttendanceStatus, LiveSession, Profile } from '../types/database';
 
 export const MEET_IMPORT_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function isInstructionOrCommentRow(row: string[]): boolean {
+  const firstNonEmpty = (row.find((cell) => cell.trim() !== '') || '').trim();
+  if (!firstNonEmpty) return false;
+  const upper = firstNonEmpty.toUpperCase();
+  return (
+    firstNonEmpty.startsWith('#') ||
+    firstNonEmpty.startsWith('//') ||
+    upper.startsWith('FORMAT INSTRUCTIONS') ||
+    upper.startsWith('[NOTE]')
+  );
+}
 
 export interface ParsedMeetRow {
   rowNumber: number;
@@ -180,13 +193,25 @@ export async function parseAndMatchMeetAttendanceFile(
     throw new Error('Unsupported file type. Please upload a Google Meet .csv or .xlsx attendance report.');
   }
 
+  return parseMeetAttendanceMatrix(matrix, enrolledStudents, session);
+}
+
+/**
+ * Pure parser for an extracted 2D matrix (shared by CSV/XLSX imports and unit tests).
+ */
+export function parseMeetAttendanceMatrix(
+  matrix: string[][],
+  enrolledStudents: Profile[],
+  session?: LiveSession | null
+): MeetAttendanceParseResult {
   if (matrix.length === 0) {
     throw new Error('The uploaded file is empty.');
   }
 
-  // Google Meet exports often include 1-4 metadata lines before the header row.
+  // Google Meet exports often include 1-4 metadata lines or # instructions before the header row.
   let headerIdx = -1;
-  for (let i = 0; i < Math.min(matrix.length, 15); i++) {
+  for (let i = 0; i < Math.min(matrix.length, 20); i++) {
+    if (isInstructionOrCommentRow(matrix[i])) continue;
     const lowerRow = matrix[i].map((c) => c.toLowerCase());
     if (
       lowerRow.some(
@@ -237,13 +262,13 @@ export async function parseAndMatchMeetAttendanceFile(
     }
   });
 
-  // Deduplicate by lowercase email inside the uploaded report (keep longest duration)
   const parsedByEmail = new Map<string, ParsedMeetRow>();
-  const rowsWithoutEmail: UnmatchedMeetAttendanceRow[] = [];
+  const invalidOrUnmatchedRows: UnmatchedMeetAttendanceRow[] = [];
 
   for (let i = headerIdx + 1; i < matrix.length; i++) {
     const row = matrix[i];
     if (!row || row.every((c) => !c)) continue;
+    if (isInstructionOrCommentRow(row)) continue;
 
     const rawEmail = (emailCol >= 0 ? row[emailCol] : '')?.trim() || '';
     const first = firstNameCol >= 0 ? row[firstNameCol] : '';
@@ -253,15 +278,30 @@ export async function parseAndMatchMeetAttendanceFile(
     const durationMinutes = parseDurationToMinutes(durationLabel);
     const joinedTimeLabel = joinedCol >= 0 ? row[joinedCol] || '' : '';
 
-    if (!rawEmail || !rawEmail.includes('@')) {
-      rowsWithoutEmail.push({
+    if (!rawEmail || !EMAIL_REGEX.test(rawEmail)) {
+      invalidOrUnmatchedRows.push({
         rowNumber: i + 1,
         email: rawEmail || '—',
         participantName: combinedName,
         durationMinutes,
         durationLabel,
         joinedTimeLabel,
-        reason: 'Missing or invalid email address',
+        reason: rawEmail
+          ? `Invalid email format ("${rawEmail}")`
+          : 'Missing email address',
+      });
+      continue;
+    }
+
+    if (durationLabel && durationMinutes === null) {
+      invalidOrUnmatchedRows.push({
+        rowNumber: i + 1,
+        email: rawEmail,
+        participantName: combinedName,
+        durationMinutes: null,
+        durationLabel,
+        joinedTimeLabel,
+        reason: `Malformed duration "${durationLabel}" (expected e.g. '45 min' or '00:45:00')`,
       });
       continue;
     }
@@ -281,7 +321,7 @@ export async function parseAndMatchMeetAttendanceFile(
   }
 
   const matched: MatchedMeetAttendanceRow[] = [];
-  const unmatched: UnmatchedMeetAttendanceRow[] = [...rowsWithoutEmail];
+  const unmatched: UnmatchedMeetAttendanceRow[] = [...invalidOrUnmatchedRows];
 
   parsedByEmail.forEach((parsed, emailKey) => {
     const student = studentByEmail.get(emailKey);
@@ -310,22 +350,37 @@ export async function parseAndMatchMeetAttendanceFile(
   return {
     matched,
     unmatched,
-    totalRows: parsedByEmail.size + rowsWithoutEmail.length,
+    totalRows: parsedByEmail.size + invalidOrUnmatchedRows.length,
   };
+}
+
+export function parseMeetAttendanceCSVText(
+  text: string,
+  enrolledStudents: Profile[],
+  session?: LiveSession | null
+): MeetAttendanceParseResult {
+  const cleanText = text.replace(/^\uFEFF/, '');
+  const matrix = parseCsvMatrix(cleanText);
+  return parseMeetAttendanceMatrix(matrix, enrolledStudents, session);
+}
+
+export function generateMeetAttendanceCSVTemplate(): string {
+  const rows = [
+    ['# FORMAT INSTRUCTIONS: Keep header row unchanged ("Email", "Participant Name", "Duration", "Time Joined"). Lines starting with # are ignored on upload.'],
+    ['# Duration accepts "45 min", "1 hr 10 min", or "00:45:00". Replace sample emails below with enrolled student emails before saving.'],
+    ['Email', 'Participant Name', 'Duration', 'Time Joined'],
+    ['arjun.kumar@example.com', 'Arjun Kumar', '45 min', '10:00 AM'],
+    ['priya.sharma@example.com', 'Priya Sharma', '50 min', '10:02 AM'],
+  ];
+  return rows
+    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+    .join('\r\n');
 }
 
 export function downloadMeetAttendanceCSVTemplate(
   filename = 'TNV_Meet_Attendance_Template.csv'
 ): void {
-  const headers = ['Email', 'Participant Name', 'Duration', 'Time Joined'];
-  const sampleRows = [
-    ['arjun.kumar@example.com', 'Arjun Kumar', '45 min', '10:00 AM'],
-    ['priya.sharma@example.com', 'Priya Sharma', '50 min', '10:02 AM'],
-  ];
-  const csvContent = [headers, ...sampleRows]
-    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\r\n');
-
+  const csvContent = generateMeetAttendanceCSVTemplate();
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -346,8 +401,13 @@ export async function downloadMeetAttendanceExcelTemplate(
     ['priya.sharma@example.com', 'Priya Sharma', '50 min', '10:02 AM'],
   ];
   const sheetData: SheetData = [
+    [{ value: '# FORMAT INSTRUCTIONS: Keep header row below unchanged. Rows starting with # are ignored on upload.' }],
+    [{ value: "# Duration accepts '45 min', '1 hr 10 min', or '00:45:00'. Replace sample emails with enrolled student emails." }],
     headers.map((h) => ({ value: h, fontWeight: 'bold' as const })),
     ...sampleRows.map((row) => row.map((cell) => ({ value: cell }))),
   ];
-  await writeXlsxFile(sheetData, { sheet: 'Attendance' }).toFile(filename);
+  await writeXlsxFile(sheetData, {
+    sheet: 'Attendance',
+    columns: [{ width: 32 }, { width: 24 }, { width: 16 }, { width: 16 }],
+  }).toFile(filename);
 }
