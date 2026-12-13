@@ -3,6 +3,7 @@ import { parseGoogleDriveLink } from './utils';
 import { isPlaceholderQuestion } from './csvQuestionParser';
 import { sanitizePaymentText } from './upiLink';
 import { DEFAULT_ROLE_PERMISSIONS, RolePermissionEntry } from './rbacHierarchy';
+import { StudentQuizAnswerValue, gradeQuizQuestions, normalizeQuestionType } from './quizScoring';
 import {
   Workshop,
   WorkshopEnrollment,
@@ -3181,8 +3182,12 @@ export const dataProvider = {
     passing_percentage?: number;
     questions?: Array<{
       question_text: string;
+      question_type?: 'multiple_choice' | 'checkboxes' | 'short_answer';
       options: string[];
       correct_option_index: number;
+      correct_option_indices?: number[];
+      accepted_answers?: string[];
+      expected_answer?: string;
       marks?: number;
       explanation?: string;
     }>;
@@ -3226,17 +3231,34 @@ export const dataProvider = {
 
       // Insert questions
       if (data.questions && data.questions.length > 0 && createdQuiz?.id) {
-        const qRows = data.questions.map((q, idx) => ({
+        const legacyRows = data.questions.map((q, idx) => ({
           quiz_id: createdQuiz.id,
           question_text: q.question_text || `Question ${idx + 1}`,
-          options: q.options || ['Option 1', 'Option 2'],
+          options: q.options || [],
           correct_option_index: q.correct_option_index ?? 0,
           marks: q.marks || 1,
           order_index: idx + 1,
           explanation: q.explanation || '',
         }));
 
-        await supabase.from('quiz_questions').insert(qRows);
+        const extendedRows = data.questions.map((q, idx) => ({
+          ...legacyRows[idx],
+          question_type: normalizeQuestionType(q.question_type),
+          correct_option_indices:
+            q.question_type === 'checkboxes'
+              ? q.correct_option_indices || [q.correct_option_index ?? 0]
+              : q.question_type === 'short_answer'
+              ? []
+              : [q.correct_option_index ?? 0],
+          accepted_answers: q.accepted_answers || [],
+          expected_answer: q.expected_answer || null,
+        }));
+
+        const { error: qInsertErr } = await supabase.from('quiz_questions').insert(extendedRows);
+        if (qInsertErr) {
+          // Fallback cleanly if migration 000026 columns are not yet applied in Supabase
+          await supabase.from('quiz_questions').insert(legacyRows);
+        }
       }
 
       return createdQuiz as Quiz;
@@ -3259,15 +3281,27 @@ export const dataProvider = {
       const { data: { user } } = await supabase.auth.getUser();
       const quizIds = quizzes.map((qz) => qz.id);
 
-      // Select quiz questions (including correct_option_index for validation)
-      const { data: questions, error: qError } = await supabase
+      // Select quiz questions (including extended type & answer-key columns with legacy fallback)
+      let questions: any[] | null = null;
+      const { data: extQuestions, error: extQError } = await supabase
         .from('quiz_questions')
-        .select('id, quiz_id, question_text, options, correct_option_index, marks, order_index, explanation')
+        .select('id, quiz_id, question_text, question_type, options, correct_option_index, correct_option_indices, accepted_answers, expected_answer, marks, order_index, explanation')
         .in('quiz_id', quizIds)
         .order('order_index', { ascending: true });
 
-      if (qError) {
-        console.error('Error fetching quiz questions:', qError);
+      if (!extQError) {
+        questions = extQuestions;
+      } else {
+        const { data: legacyQuestions, error: qError } = await supabase
+          .from('quiz_questions')
+          .select('id, quiz_id, question_text, options, correct_option_index, marks, order_index, explanation')
+          .in('quiz_id', quizIds)
+          .order('order_index', { ascending: true });
+
+        if (qError) {
+          console.error('Error fetching quiz questions:', qError);
+        }
+        questions = legacyQuestions;
       }
 
       // Fetch attempts for authenticated student
@@ -3298,7 +3332,12 @@ export const dataProvider = {
   async submitQuiz(
     quizId: string,
     studentId: string,
-    answers: { question_id: string; selected_option_index: number }[]
+    answers: {
+      question_id: string;
+      selected_option_index?: number | null;
+      selected_option_indices?: number[] | null;
+      answer_text?: string | null;
+    }[]
   ): Promise<QuizAttempt> {
     if (isSupabaseConfigured()) {
       let rpcSuccess = false;
@@ -3329,28 +3368,27 @@ export const dataProvider = {
         }
       }
 
-      // Direct Evaluation Fallback
+      // Direct Evaluation Fallback (handles multiple_choice, checkboxes, short_answer)
       const { data: questions } = await supabase
         .from('quiz_questions')
         .select('*')
         .eq('quiz_id', quizId);
 
-      const qMap = new Map((questions || []).map((q) => [q.id, q]));
-      let totalMarks = 0;
-      let earnedScore = 0;
-
-      (questions || []).forEach((q) => {
-        totalMarks += Number(q.marks) || 1;
-      });
-
+      const answersMap: Record<string, StudentQuizAnswerValue | undefined> = {};
       answers.forEach((ans) => {
-        const question = qMap.get(ans.question_id);
-        if (question && Number(question.correct_option_index) === Number(ans.selected_option_index)) {
-          earnedScore += Number(question.marks) || 1;
+        if (ans.answer_text !== undefined && ans.answer_text !== null) {
+          answersMap[ans.question_id] = ans.answer_text;
+        } else if (Array.isArray(ans.selected_option_indices)) {
+          answersMap[ans.question_id] = ans.selected_option_indices;
+        } else if (ans.selected_option_index !== undefined && ans.selected_option_index !== null) {
+          answersMap[ans.question_id] = ans.selected_option_index;
         }
       });
 
-      const percentage = totalMarks > 0 ? Math.round((earnedScore / totalMarks) * 100) : 100;
+      const graded = gradeQuizQuestions(questions || [], answersMap);
+      const totalMarks = graded.totalMarks;
+      const earnedScore = graded.score;
+      const percentage = graded.percentage;
       const isPassed = percentage >= 70; // 70% passing threshold benchmark
 
       const attemptPayload = {

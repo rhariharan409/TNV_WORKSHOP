@@ -370,12 +370,18 @@ export interface Quiz {
   latest_attempt?: QuizAttempt | null;
 }
 
+export type QuizQuestionType = 'multiple_choice' | 'checkboxes' | 'short_answer';
+
 export interface QuizQuestion {
   id: string;
   quiz_id: string;
   question_text: string;
+  question_type?: QuizQuestionType;
   options: string[];
   correct_option_index?: number; // Only for admin
+  correct_option_indices?: number[] | null; // Checkboxes (admin only)
+  accepted_answers?: string[] | null; // Short answer accepted values (admin only)
+  expected_answer?: string | null; // Short answer display/fallback value (admin only)
   explanation?: string | null;
   marks: number;
   order_index: number;

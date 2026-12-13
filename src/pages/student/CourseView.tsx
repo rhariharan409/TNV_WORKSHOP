@@ -7,6 +7,12 @@ import { StudentMyGradeCard } from '../../components/student/StudentMyGradeCard'
 import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 import { RecordedSessionVideoPlayer } from '../../components/student/RecordedSessionVideoPlayer';
 import { parseGoogleDriveLink } from '../../lib/utils';
+import {
+  StudentQuizAnswerValue,
+  gradeQuizQuestions,
+  normalizeQuizQuestion,
+  serializeQuizAnswers,
+} from '../../lib/quizScoring';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -18,6 +24,7 @@ import {
   FileText,
   FileDown,
   FileCheck2,
+  Check,
   CheckCircle2,
   Circle,
   PlayCircle,
@@ -102,7 +109,7 @@ export const CourseView: React.FC = () => {
   const [passedQuizzes, setPassedQuizzes] = useState<Set<string>>(new Set());
 
   // Interactive Quiz Taking state
-  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, StudentQuizAnswerValue>>({});
   const [isSubmittingQuiz, setIsSubmittingQuiz] = useState(false);
   const [quizModalResult, setQuizModalResult] = useState<{
     isOpen: boolean;
@@ -523,7 +530,7 @@ export const CourseView: React.FC = () => {
           quiz_description: parsed.quiz_description || `Complete this milestone assessment. Minimum ${passBenchmark}% required to unlock the next module.`,
           passing_percentage: passBenchmark,
           time_limit_minutes: parsed.time_limit_minutes || 15,
-          questions: parsed.questions || [],
+          questions: (parsed.questions || []).map((q: any, idx: number) => normalizeQuizQuestion(q, idx)),
         };
       } catch {}
     }
@@ -536,7 +543,7 @@ export const CourseView: React.FC = () => {
         quiz_description: sess.content_data.quiz_description || `Complete this milestone assessment. Minimum ${passBenchmark}% required to unlock the next module.`,
         passing_percentage: passBenchmark,
         time_limit_minutes: sess.content_data.time_limit_minutes || 15,
-        questions: sess.content_data.questions || [],
+        questions: (sess.content_data.questions || []).map((q: any, idx: number) => normalizeQuizQuestion(q, idx)),
       };
     }
 
@@ -549,7 +556,7 @@ export const CourseView: React.FC = () => {
         quiz_description: matched.description || `Complete this milestone assessment. Minimum ${passBenchmark}% required to unlock the next module.`,
         passing_percentage: passBenchmark,
         time_limit_minutes: matched.time_limit_minutes || 15,
-        questions: matched.questions,
+        questions: matched.questions.map((q: any, idx: number) => normalizeQuizQuestion(q, idx)),
       };
     }
 
@@ -600,24 +607,27 @@ export const CourseView: React.FC = () => {
     };
   };
 
+  const toggleQuizCheckbox = (questionId: string, optIdx: number) => {
+    setQuizAnswers((prev) => {
+      const existing = Array.isArray(prev[questionId]) ? (prev[questionId] as number[]) : [];
+      const next = existing.includes(optIdx)
+        ? existing.filter((i) => i !== optIdx)
+        : [...existing, optIdx].sort((a, b) => a - b);
+      return { ...prev, [questionId]: next };
+    });
+  };
+
   // Submit quiz and grade
   const handleQuizSubmit = async (sess: Session, quizData: any) => {
     setIsSubmittingQuiz(true);
-    let earnedScore = 0;
-    let totalMarks = 0;
-    const questions = quizData.questions || [];
-
-    questions.forEach((q: any) => {
-      const qMarks = Number(q.marks) || 1;
-      totalMarks += qMarks;
-      const selected = quizAnswers[q.id];
-      if (selected !== undefined && Number(selected) === Number(q.correct_option_index)) {
-        earnedScore += qMarks;
-      }
-    });
-
+    const questions = (quizData.questions || []).map((q: any, idx: number) =>
+      normalizeQuizQuestion(q, idx)
+    );
+    const graded = gradeQuizQuestions(questions, quizAnswers);
+    const earnedScore = graded.score;
+    const totalMarks = graded.totalMarks;
     const passBenchmark = Number(quizData.passing_percentage) || 50;
-    const percentage = totalMarks > 0 ? Math.round((earnedScore / totalMarks) * 100) : 100;
+    const percentage = graded.percentage;
     const isPassed = percentage >= passBenchmark;
 
     if (user?.id) {
@@ -643,10 +653,7 @@ export const CourseView: React.FC = () => {
         await dataProvider.submitQuiz(
           sess.id,
           user.id,
-          Object.entries(quizAnswers).map(([qid, ans]) => ({
-            question_id: qid,
-            selected_option_index: ans,
-          }))
+          serializeQuizAnswers(questions, quizAnswers)
         );
       } catch (e) {
         console.warn('submitQuiz server sync fallback:', e);
@@ -1820,38 +1827,90 @@ export const CourseView: React.FC = () => {
                                       </div>
                                     </div>
 
-                                    {/* Radio Options */}
-                                    <div className="space-y-2.5 pl-9">
-                                      {(q.options || []).map((opt: string, optIdx: number) => {
-                                        const isChecked = quizAnswers[q.id] === optIdx;
-                                        return (
-                                          <label
-                                            key={optIdx}
-                                            onClick={() =>
-                                              setQuizAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
+                                      {/* Answer Input by Question Type */}
+                                      {q.question_type === 'short_answer' ? (
+                                        <div className="space-y-1.5 pl-9">
+                                          <input
+                                            type="text"
+                                            value={typeof quizAnswers[q.id] === 'string' ? (quizAnswers[q.id] as string) : ''}
+                                            onChange={(e) =>
+                                              setQuizAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
                                             }
-                                            className={`flex items-center gap-3 p-3 rounded-xl border text-xs cursor-pointer transition-all ${
-                                              isChecked
-                                                ? 'border-purple-600 bg-purple-50/60 dark:bg-purple-950/30 text-purple-900 dark:text-purple-200 font-bold shadow-sm'
-                                                : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
-                                            }`}
-                                          >
-                                            <div
-                                              className={`flex h-4 w-4 rounded-full border-2 items-center justify-center transition-colors ${
-                                                isChecked
-                                                  ? 'border-purple-600 bg-purple-600'
-                                                  : 'border-slate-300 dark:border-slate-600'
-                                              }`}
-                                            >
-                                              {isChecked && (
-                                                <div className="h-1.5 w-1.5 rounded-full bg-white"></div>
-                                              )}
-                                            </div>
-                                            <span>{opt}</span>
-                                          </label>
-                                        );
-                                      })}
-                                    </div>
+                                            placeholder="Type your answer here..."
+                                            className="w-full text-xs sm:text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-purple-600 focus:ring-2 focus:ring-purple-500/20 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white"
+                                          />
+                                          <p className="text-[11px] text-slate-400">
+                                            Short answer — capital letters and extra spaces are ignored.
+                                          </p>
+                                        </div>
+                                      ) : q.question_type === 'checkboxes' ? (
+                                        <div className="space-y-2.5 pl-9">
+                                          <p className="text-[11px] font-semibold text-purple-600 dark:text-purple-400">
+                                            Select all options that apply
+                                          </p>
+                                          {(q.options || []).map((opt: string, optIdx: number) => {
+                                            const selectedList = Array.isArray(quizAnswers[q.id])
+                                              ? (quizAnswers[q.id] as number[])
+                                              : [];
+                                            const isChecked = selectedList.includes(optIdx);
+                                            return (
+                                              <label
+                                                key={optIdx}
+                                                onClick={() => toggleQuizCheckbox(q.id, optIdx)}
+                                                className={`flex items-center gap-3 p-3 rounded-xl border text-xs cursor-pointer transition-all ${
+                                                  isChecked
+                                                    ? 'border-purple-600 bg-purple-50/60 dark:bg-purple-950/30 text-purple-900 dark:text-purple-200 font-bold shadow-sm'
+                                                    : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
+                                                }`}
+                                              >
+                                                <div
+                                                  className={`flex h-4 w-4 rounded-md border-2 items-center justify-center transition-colors shrink-0 ${
+                                                    isChecked
+                                                      ? 'border-purple-600 bg-purple-600 text-white'
+                                                      : 'border-slate-300 dark:border-slate-600'
+                                                  }`}
+                                                >
+                                                  {isChecked && <Check className="w-3 h-3" />}
+                                                </div>
+                                                <span>{opt}</span>
+                                              </label>
+                                            );
+                                          })}
+                                        </div>
+                                      ) : (
+                                        /* Radio Options (Multiple Choice) */
+                                        <div className="space-y-2.5 pl-9">
+                                          {(q.options || []).map((opt: string, optIdx: number) => {
+                                            const isChecked = quizAnswers[q.id] === optIdx;
+                                            return (
+                                              <label
+                                                key={optIdx}
+                                                onClick={() =>
+                                                  setQuizAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
+                                                }
+                                                className={`flex items-center gap-3 p-3 rounded-xl border text-xs cursor-pointer transition-all ${
+                                                  isChecked
+                                                    ? 'border-purple-600 bg-purple-50/60 dark:bg-purple-950/30 text-purple-900 dark:text-purple-200 font-bold shadow-sm'
+                                                    : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
+                                                }`}
+                                              >
+                                                <div
+                                                  className={`flex h-4 w-4 rounded-full border-2 items-center justify-center transition-colors ${
+                                                    isChecked
+                                                      ? 'border-purple-600 bg-purple-600'
+                                                      : 'border-slate-300 dark:border-slate-600'
+                                                  }`}
+                                                >
+                                                  {isChecked && (
+                                                    <div className="h-1.5 w-1.5 rounded-full bg-white"></div>
+                                                  )}
+                                                </div>
+                                                <span>{opt}</span>
+                                              </label>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
                                   </Card>
                                 ))}
                               </div>

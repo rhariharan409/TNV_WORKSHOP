@@ -8,6 +8,12 @@ import {
   isPlaceholderQuestion,
   ParsedQuestionRow,
 } from '../../lib/csvQuestionParser';
+import {
+  QuizBuilderQuestion,
+  QuizQuestionType,
+  normalizeQuizQuestion,
+  switchQuestionType,
+} from '../../lib/quizScoring';
 import { QuestionBatchUploadPanel } from '../../components/admin/examinations/QuestionBatchUploadPanel';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -158,27 +164,16 @@ export const AdminCourseCreate: React.FC = () => {
   ]);
 
   // Quiz Builder State (Google Forms style from Image 4)
-  const [quizTitle, setQuizTitle] = useState('Module Assessment Quiz');
-  const [quizDescription, setQuizDescription] = useState('Answer all questions to test your understanding.');
-  const [quizPassingPercentage, setQuizPassingPercentage] = useState(50);
-  const [quizTimeLimit, setQuizTimeLimit] = useState(15);
-  const [quizQuestions, setQuizQuestions] = useState<
-    Array<{
-      id: string;
-      question_text: string;
-      question_type: 'multiple_choice' | 'checkboxes' | 'short_answer';
-      options: string[];
-      correct_option_index: number;
-      marks: number;
-      required: boolean;
-    }>
-  >([
+  const createDefaultQuizQuestions = (): QuizBuilderQuestion[] => [
     {
       id: 'q1',
       question_text: 'What is the primary role of this module concept?',
       question_type: 'multiple_choice',
       options: ['Fundamental Core Architecture', 'Secondary Utility Function', 'Temporary Cache Storage', 'Optional Extension'],
       correct_option_index: 0,
+      correct_option_indices: [0],
+      accepted_answers: [],
+      expected_answer: '',
       marks: 1,
       required: true,
     },
@@ -188,10 +183,19 @@ export const AdminCourseCreate: React.FC = () => {
       question_type: 'multiple_choice',
       options: ['Industry Best Practice', 'Deprecated Standard', 'Experimental Feature', 'External Dependency'],
       correct_option_index: 0,
+      correct_option_indices: [0],
+      accepted_answers: [],
+      expected_answer: '',
       marks: 1,
       required: true,
     },
-  ]);
+  ];
+
+  const [quizTitle, setQuizTitle] = useState('Module Assessment Quiz');
+  const [quizDescription, setQuizDescription] = useState('Answer all questions to test your understanding.');
+  const [quizPassingPercentage, setQuizPassingPercentage] = useState(50);
+  const [quizTimeLimit, setQuizTimeLimit] = useState(15);
+  const [quizQuestions, setQuizQuestions] = useState<QuizBuilderQuestion[]>(createDefaultQuizQuestions);
 
   // Assignment Builder State
   const [assignmentInstructions, setAssignmentInstructions] = useState('');
@@ -881,6 +885,9 @@ export const AdminCourseCreate: React.FC = () => {
         question_type: 'multiple_choice',
         options: ['Option 1', 'Option 2', 'Option 3', 'Option 4'],
         correct_option_index: 0,
+        correct_option_indices: [0],
+        accepted_answers: [],
+        expected_answer: '',
         marks: 1,
         required: true,
       },
@@ -890,7 +897,14 @@ export const AdminCourseCreate: React.FC = () => {
   const handleDuplicateQuestion = (idx: number) => {
     setQuizQuestions((prev) => {
       const q = prev[idx];
-      const copy = { ...q, id: `q_${Date.now()}`, question_text: `${q.question_text} (Copy)` };
+      const copy: QuizBuilderQuestion = {
+        ...q,
+        id: `q_${Date.now()}`,
+        question_text: `${q.question_text} (Copy)`,
+        options: [...(q.options || [])],
+        correct_option_indices: [...(q.correct_option_indices || [])],
+        accepted_answers: [...(q.accepted_answers || [])],
+      };
       const updated = [...prev];
       updated.splice(idx + 1, 0, copy);
       return updated;
@@ -907,7 +921,85 @@ export const AdminCourseCreate: React.FC = () => {
 
   const handleUpdateQuestion = (idx: number, field: string, value: any) => {
     setQuizQuestions((prev) =>
-      prev.map((q, i) => (i === idx ? { ...q, [field]: value } : q))
+      prev.map((q, i) => {
+        if (i !== idx) return q;
+        if (field === 'question_type') {
+          return switchQuestionType(q, value as QuizQuestionType);
+        }
+        if (field === 'correct_option_index') {
+          const singleIdx = Number(value) || 0;
+          return {
+            ...q,
+            correct_option_index: singleIdx,
+            correct_option_indices: [singleIdx],
+          };
+        }
+        return { ...q, [field]: value };
+      })
+    );
+  };
+
+  const handleToggleCorrectCheckbox = (qIdx: number, optIdx: number) => {
+    setQuizQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx) return q;
+        const current = Array.isArray(q.correct_option_indices) ? q.correct_option_indices : [];
+        const exists = current.includes(optIdx);
+        const next = exists
+          ? current.filter((v) => v !== optIdx)
+          : [...current, optIdx].sort((a, b) => a - b);
+        return {
+          ...q,
+          correct_option_indices: next,
+          correct_option_index: next[0] ?? 0,
+        };
+      })
+    );
+  };
+
+  const handleAddAcceptedAnswer = (qIdx: number) => {
+    setQuizQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx) return q;
+        const nextAnswers = [...(q.accepted_answers || []), ''];
+        return {
+          ...q,
+          accepted_answers: nextAnswers,
+        };
+      })
+    );
+  };
+
+  const handleUpdateAcceptedAnswer = (qIdx: number, ansIdx: number, val: string) => {
+    setQuizQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx) return q;
+        const nextAnswers = [...(q.accepted_answers || [''])];
+        nextAnswers[ansIdx] = val;
+        return {
+          ...q,
+          accepted_answers: nextAnswers,
+          expected_answer: nextAnswers.map((a) => a.trim()).filter(Boolean).join(', '),
+        };
+      })
+    );
+  };
+
+  const handleRemoveAcceptedAnswer = (qIdx: number, ansIdx: number) => {
+    setQuizQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIdx) return q;
+        const current = q.accepted_answers || [''];
+        if (current.length <= 1) {
+          return { ...q, accepted_answers: [''], expected_answer: '' };
+        }
+        const nextAnswers = current.filter((_, ai) => ai !== ansIdx);
+        return {
+          ...q,
+          accepted_answers: nextAnswers,
+          expected_answer: nextAnswers.map((a) => a.trim()).filter(Boolean).join(', '),
+        };
+      })
     );
   };
 
@@ -928,8 +1020,23 @@ export const AdminCourseCreate: React.FC = () => {
           return q;
         }
         const newOpts = q.options.filter((_, oi) => oi !== optIdx);
-        const newCorrect = q.correct_option_index >= newOpts.length ? 0 : q.correct_option_index;
-        return { ...q, options: newOpts, correct_option_index: newCorrect };
+        const remappedMulti = (q.correct_option_indices || [])
+          .filter((ci) => ci !== optIdx)
+          .map((ci) => (ci > optIdx ? ci - 1 : ci));
+        const remappedSingle =
+          q.correct_option_index === optIdx
+            ? 0
+            : q.correct_option_index > optIdx
+            ? q.correct_option_index - 1
+            : q.correct_option_index;
+        const newCorrect = remappedSingle >= newOpts.length ? 0 : remappedSingle;
+        return {
+          ...q,
+          options: newOpts,
+          correct_option_index: q.question_type === 'checkboxes' ? (remappedMulti[0] ?? 0) : newCorrect,
+          correct_option_indices:
+            q.question_type === 'checkboxes' ? remappedMulti : [newCorrect],
+        };
       })
     );
   };
@@ -1048,7 +1155,9 @@ export const AdminCourseCreate: React.FC = () => {
         setQuizPassingPercentage(qData.passing_percentage ?? 50);
         setQuizTimeLimit(qData.time_limit_minutes || 15);
         if (qData.questions && qData.questions.length > 0) {
-          setQuizQuestions(qData.questions);
+          setQuizQuestions(qData.questions.map((q: any, idx: number) => normalizeQuizQuestion(q, idx)));
+        } else {
+          setQuizQuestions(createDefaultQuizQuestions());
         }
       }
     }
@@ -1114,14 +1223,37 @@ export const AdminCourseCreate: React.FC = () => {
       // Package Quiz Metadata for 100% resilient storage
       let sessionDescription = sessionNotes;
       let quizData: any = null;
+      let preparedQuizQuestions: QuizBuilderQuestion[] = [];
       if (activeContentType === 'quiz') {
+        for (let idx = 0; idx < quizQuestions.length; idx += 1) {
+          const rawQ = quizQuestions[idx];
+          const normalized = normalizeQuizQuestion(rawQ, idx);
+          if (normalized.question_type === 'checkboxes') {
+            if (!normalized.correct_option_indices || normalized.correct_option_indices.length === 0) {
+              alert(`Question ${idx + 1} (Checkboxes) must have at least one option marked as correct.`);
+              return;
+            }
+          }
+          if (normalized.question_type === 'short_answer') {
+            const validAnswers = (normalized.accepted_answers || []).map((a) => a.trim()).filter(Boolean);
+            if (validAnswers.length === 0) {
+              alert(`Question ${idx + 1} (Short answer) must have at least one accepted answer.`);
+              return;
+            }
+            normalized.accepted_answers = validAnswers;
+            normalized.expected_answer = validAnswers.join(', ');
+            normalized.options = [];
+          }
+          preparedQuizQuestions.push(normalized);
+        }
+
         quizData = {
           is_quiz: true,
           quiz_title: quizTitle || sessionTitleToUse,
           quiz_description: quizDescription,
           passing_percentage: quizPassingPercentage || 50,
           time_limit_minutes: Number(quizTimeLimit) || 15,
-          questions: quizQuestions,
+          questions: preparedQuizQuestions,
         };
         sessionDescription = JSON.stringify(quizData);
       }
@@ -1227,7 +1359,7 @@ export const AdminCourseCreate: React.FC = () => {
             description: quizDescription,
             time_limit_minutes: Number(quizTimeLimit) || 15,
             passing_percentage: quizPassingPercentage || 50,
-            questions: quizQuestions,
+            questions: preparedQuizQuestions,
           });
         } catch (quizErr) {
           console.warn('Quiz created with session fallback:', quizErr);
@@ -1787,6 +1919,7 @@ export const AdminCourseCreate: React.FC = () => {
                                 key={item.type}
                                 type="button"
                                 onClick={() => {
+                                  setEditingSessionId(null);
                                   setActiveModuleForSession(mod.id);
                                   setActiveContentType(item.type as any);
                                   setOpenMenuModuleId(null);
@@ -1795,6 +1928,10 @@ export const AdminCourseCreate: React.FC = () => {
                                   setSessionNotes('');
                                   if (item.type === 'quiz') {
                                     setQuizTitle(`${mod.title} Assessment`);
+                                    setQuizDescription('Answer all questions to test your understanding.');
+                                    setQuizPassingPercentage(50);
+                                    setQuizTimeLimit(15);
+                                    setQuizQuestions(createDefaultQuizQuestions());
                                   }
                                 }}
                                 className="w-full text-left px-3.5 py-2.5 hover:bg-brand-50/70 dark:hover:bg-slate-800 flex items-center gap-3 transition-colors group"
@@ -1986,67 +2123,193 @@ export const AdminCourseCreate: React.FC = () => {
                                   </div>
                                 </div>
 
-                                {/* Options List */}
-                                <div className="space-y-2.5 pl-2 sm:pl-8">
-                                  <div className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-                                    Options & Answer Key (Select radio button for correct answer)
-                                  </div>
-
-                                  {q.options.map((opt, optIdx) => (
-                                    <div key={optIdx} className="flex items-center gap-3">
-                                      {/* Correct Answer Selector */}
-                                      <button
-                                        type="button"
-                                        onClick={() => handleUpdateQuestion(qIdx, 'correct_option_index', optIdx)}
-                                        className={`flex h-5 w-5 rounded-full border-2 items-center justify-center transition-all ${
-                                          q.correct_option_index === optIdx
-                                            ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
-                                            : 'border-slate-300 dark:border-slate-600 hover:border-emerald-500'
-                                        }`}
-                                        title={q.correct_option_index === optIdx ? 'Correct Answer' : 'Click to set as correct answer'}
-                                      >
-                                        {q.correct_option_index === optIdx && (
-                                          <div className="h-2 w-2 rounded-full bg-white"></div>
-                                        )}
-                                      </button>
-
-                                      <input
-                                        type="text"
-                                        value={opt}
-                                        onChange={(e) => handleUpdateOption(qIdx, optIdx, e.target.value)}
-                                        placeholder={`Option ${optIdx + 1}`}
-                                        className={`flex-1 text-xs bg-white dark:bg-slate-900 border rounded-xl px-3 py-1.5 text-slate-800 dark:text-slate-200 ${
-                                          q.correct_option_index === optIdx
-                                            ? 'border-emerald-500 ring-1 ring-emerald-500 font-semibold'
-                                            : 'border-slate-300 dark:border-slate-700'
-                                        }`}
-                                      />
-
-                                      {q.correct_option_index === optIdx && (
-                                        <Badge variant="success" className="text-[10px] shrink-0">
-                                          ✓ Correct Key
-                                        </Badge>
-                                      )}
-
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRemoveOption(qIdx, optIdx)}
-                                        className="p-1 text-slate-400 hover:text-rose-500 transition-colors"
-                                        title="Remove option"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
+                                {/* Question Type Body: Multiple Choice / Checkboxes / Short Answer */}
+                                {q.question_type === 'short_answer' ? (
+                                  <div className="space-y-2.5 pl-2 sm:pl-8">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                                        Accepted Short Answers (Case &amp; extra spaces ignored)
+                                      </div>
+                                      <Badge variant="outline" className="text-[10px]">
+                                        Student sees text input
+                                      </Badge>
                                     </div>
-                                  ))}
 
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAddOption(qIdx)}
-                                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline pt-1"
-                                  >
-                                    <Plus className="w-3 h-3" /> Add Option
-                                  </button>
-                                </div>
+                                    {(q.accepted_answers && q.accepted_answers.length > 0 ? q.accepted_answers : ['']).map(
+                                      (ans, ansIdx) => (
+                                        <div key={ansIdx} className="flex items-center gap-2.5">
+                                          <span className="text-[11px] font-bold text-slate-400 w-5 text-right shrink-0">
+                                            #{ansIdx + 1}
+                                          </span>
+                                          <input
+                                            type="text"
+                                            value={ans}
+                                            onChange={(e) => handleUpdateAcceptedAnswer(qIdx, ansIdx, e.target.value)}
+                                            placeholder={`Accepted answer ${ansIdx + 1} (e.g. HTTPS)`}
+                                            className="flex-1 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-purple-500 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-200"
+                                          />
+                                          {(q.accepted_answers?.length || 1) > 1 && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleRemoveAcceptedAnswer(qIdx, ansIdx)}
+                                              className="p-1 text-slate-400 hover:text-rose-500 transition-colors"
+                                              title="Remove accepted answer"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                        </div>
+                                      )
+                                    )}
+
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAddAcceptedAnswer(qIdx)}
+                                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline"
+                                      >
+                                        <Plus className="w-3 h-3" /> Add Accepted Answer
+                                      </button>
+                                      <span className="text-[11px] text-slate-400">
+                                        Matches any accepted answer for full marks.
+                                      </span>
+                                    </div>
+                                  </div>
+                                ) : q.question_type === 'checkboxes' ? (
+                                  <div className="space-y-2.5 pl-2 sm:pl-8">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                                        Options &amp; Answer Key (Check all correct answers)
+                                      </div>
+                                      <span
+                                        className={`text-[11px] font-semibold ${
+                                          (q.correct_option_indices?.length || 0) === 0
+                                            ? 'text-amber-600 dark:text-amber-400'
+                                            : 'text-emerald-600 dark:text-emerald-400'
+                                        }`}
+                                      >
+                                        {q.correct_option_indices?.length || 0} correct selected (exact match required)
+                                      </span>
+                                    </div>
+
+                                    {q.options.map((opt, optIdx) => {
+                                      const isChecked = (q.correct_option_indices || []).includes(optIdx);
+                                      return (
+                                        <div key={optIdx} className="flex items-center gap-3">
+                                          <button
+                                            type="button"
+                                            onClick={() => handleToggleCorrectCheckbox(qIdx, optIdx)}
+                                            className={`flex h-5 w-5 rounded-md border-2 items-center justify-center transition-all ${
+                                              isChecked
+                                                ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                                                : 'border-slate-300 dark:border-slate-600 hover:border-emerald-500'
+                                            }`}
+                                            title={isChecked ? 'Marked as correct' : 'Click to mark as correct'}
+                                            aria-pressed={isChecked}
+                                          >
+                                            {isChecked && <Check className="w-3 h-3" />}
+                                          </button>
+
+                                          <input
+                                            type="text"
+                                            value={opt}
+                                            onChange={(e) => handleUpdateOption(qIdx, optIdx, e.target.value)}
+                                            placeholder={`Option ${optIdx + 1}`}
+                                            className={`flex-1 text-xs bg-white dark:bg-slate-900 border rounded-xl px-3 py-1.5 text-slate-800 dark:text-slate-200 ${
+                                              isChecked
+                                                ? 'border-emerald-500 ring-1 ring-emerald-500 font-semibold'
+                                                : 'border-slate-300 dark:border-slate-700'
+                                            }`}
+                                          />
+
+                                          {isChecked && (
+                                            <Badge variant="success" className="text-[10px] shrink-0">
+                                              ✓ Correct Key
+                                            </Badge>
+                                          )}
+
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRemoveOption(qIdx, optIdx)}
+                                            className="p-1 text-slate-400 hover:text-rose-500 transition-colors"
+                                            title="Remove option"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
+                                      );
+                                    })}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAddOption(qIdx)}
+                                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline pt-1"
+                                    >
+                                      <Plus className="w-3 h-3" /> Add Option
+                                    </button>
+                                  </div>
+                                ) : (
+                                  /* Multiple Choice (default single-answer radio) */
+                                  <div className="space-y-2.5 pl-2 sm:pl-8">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                                      Options &amp; Answer Key (Select the single correct answer)
+                                    </div>
+
+                                    {q.options.map((opt, optIdx) => (
+                                      <div key={optIdx} className="flex items-center gap-3">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleUpdateQuestion(qIdx, 'correct_option_index', optIdx)}
+                                          className={`flex h-5 w-5 rounded-full border-2 items-center justify-center transition-all ${
+                                            q.correct_option_index === optIdx
+                                              ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                                              : 'border-slate-300 dark:border-slate-600 hover:border-emerald-500'
+                                          }`}
+                                          title={q.correct_option_index === optIdx ? 'Correct Answer' : 'Click to set as correct answer'}
+                                        >
+                                          {q.correct_option_index === optIdx && (
+                                            <div className="h-2 w-2 rounded-full bg-white"></div>
+                                          )}
+                                        </button>
+
+                                        <input
+                                          type="text"
+                                          value={opt}
+                                          onChange={(e) => handleUpdateOption(qIdx, optIdx, e.target.value)}
+                                          placeholder={`Option ${optIdx + 1}`}
+                                          className={`flex-1 text-xs bg-white dark:bg-slate-900 border rounded-xl px-3 py-1.5 text-slate-800 dark:text-slate-200 ${
+                                            q.correct_option_index === optIdx
+                                              ? 'border-emerald-500 ring-1 ring-emerald-500 font-semibold'
+                                              : 'border-slate-300 dark:border-slate-700'
+                                          }`}
+                                        />
+
+                                        {q.correct_option_index === optIdx && (
+                                          <Badge variant="success" className="text-[10px] shrink-0">
+                                            ✓ Correct Key
+                                          </Badge>
+                                        )}
+
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveOption(qIdx, optIdx)}
+                                          className="p-1 text-slate-400 hover:text-rose-500 transition-colors"
+                                          title="Remove option"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    ))}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAddOption(qIdx)}
+                                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline pt-1"
+                                    >
+                                      <Plus className="w-3 h-3" /> Add Option
+                                    </button>
+                                  </div>
+                                )}
 
                                 {/* Question Card Footer */}
                                 <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-700/60 text-xs text-slate-500">
