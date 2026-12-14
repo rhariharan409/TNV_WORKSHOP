@@ -5603,6 +5603,54 @@ export const dataProvider = {
       };
     }
 
+    const extractEdgeFunctionErrorMessage = async (
+      error: any,
+      fallback: string
+    ): Promise<string> => {
+      const ctx = error?.context;
+      const status = typeof ctx?.status === 'number' ? ctx.status : null;
+      const statusPrefix = status ? `HTTP ${status}: ` : '';
+
+      if (ctx && typeof ctx.text === 'function') {
+        try {
+          const rawText = (await ctx.text())?.trim() || '';
+          if (rawText) {
+            try {
+              const parsed = JSON.parse(rawText);
+              const jsonMsg =
+                parsed?.error ||
+                parsed?.message ||
+                parsed?.msg ||
+                parsed?.error_description;
+              if (typeof jsonMsg === 'string' && jsonMsg.trim()) {
+                return `${statusPrefix}${jsonMsg.trim()}`;
+              }
+            } catch {
+              // Non-JSON response body (e.g. plain text or HTML 404/502)
+            }
+            const stripped = rawText
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 260);
+            if (stripped) {
+              return `${statusPrefix}${stripped}`;
+            }
+          }
+        } catch {
+          // Ignore body stream read errors and fall through to SDK message
+        }
+      }
+
+      const sdkMsg = typeof error?.message === 'string' ? error.message.trim() : '';
+      if (sdkMsg) {
+        return status && !sdkMsg.includes(String(status))
+          ? `${statusPrefix}${sdkMsg}`
+          : sdkMsg;
+      }
+      return status ? `HTTP ${status}: ${fallback}` : fallback;
+    };
+
     if (params.simulateFailure) {
       // Also verify Edge Function path handles simulateFailure cleanly when deployed
       try {
@@ -5612,12 +5660,12 @@ export const dataProvider = {
         if (!error && data?.success) {
           return data;
         }
-        if (error && (error as any).context) {
-          const errJson = await (error as any).context.json().catch(() => null);
-          return {
-            success: false,
-            error: errJson?.error || error.message || 'Simulated send failure',
-          };
+        if (error) {
+          const errMessage = await extractEdgeFunctionErrorMessage(
+            error,
+            'Simulated send failure'
+          );
+          return { success: false, error: errMessage };
         }
         if (data && !data.success) {
           return { success: false, error: data.error || 'Simulated send failure' };
@@ -5636,16 +5684,10 @@ export const dataProvider = {
     });
 
     if (error) {
-      let message = error.message || 'Failed to invoke send-certificate-email Edge Function';
-      const ctx = (error as any).context;
-      if (ctx && typeof ctx.json === 'function') {
-        try {
-          const parsed = await ctx.json();
-          if (parsed?.error) message = parsed.error;
-        } catch {
-          // ignore JSON parse error
-        }
-      }
+      const message = await extractEdgeFunctionErrorMessage(
+        error,
+        'Failed to invoke send-certificate-email Edge Function'
+      );
       return { success: false, error: message };
     }
 

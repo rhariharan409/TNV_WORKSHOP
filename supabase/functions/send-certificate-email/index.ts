@@ -50,6 +50,16 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function sanitizeErrorMessage(rawMessage: string, secrets: string[]): string {
+  let clean = rawMessage || 'Email delivery failed';
+  for (const secret of secrets) {
+    if (secret && secret.length >= 4) {
+      clean = clean.split(secret).join('[REDACTED]');
+    }
+  }
+  return clean.slice(0, 400);
+}
+
 function isLocalhostUrl(rawUrl: string): boolean {
   try {
     const host = new URL(rawUrl).hostname.toLowerCase();
@@ -106,7 +116,7 @@ function resolveDeployedVerifyUrl(
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { status: 200, headers: corsHeaders });
   }
 
   if (req.method !== 'POST') {
@@ -374,7 +384,8 @@ Deno.serve(async (req: Request) => {
       message: 'Certificate email sent via Gmail SMTP',
     });
   } catch (err) {
-    const errMsg = err instanceof Error ? err.message : 'Gmail SMTP delivery failed';
+    const rawMsg = err instanceof Error ? err.message : 'Gmail SMTP delivery failed';
+    const errMsg = sanitizeErrorMessage(rawMsg, [gmailAppPassword]);
     await logEmailAttempt('failed', { errorMessage: errMsg });
     return jsonResponse({ success: false, error: errMsg }, 502);
   }
