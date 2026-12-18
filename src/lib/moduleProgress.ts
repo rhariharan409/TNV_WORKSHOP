@@ -1,4 +1,27 @@
 import type { Certificate, Session, SessionProgress } from '../types/database';
+import {
+  evaluateCertificateEligibility,
+  findActiveCourseExam,
+  getPassedExamAttempt,
+  didStudentPassCourseExam,
+  isPublishedExamWithQuestions,
+  type CertificateEligibilityEvaluation,
+  type CertificateEligibilityInput,
+  type CertificateEligibilityStatusLabel,
+} from './certificateEligibilityRule.js';
+
+export {
+  evaluateCertificateEligibility,
+  findActiveCourseExam,
+  getPassedExamAttempt,
+  didStudentPassCourseExam,
+  isPublishedExamWithQuestions,
+};
+export type {
+  CertificateEligibilityEvaluation,
+  CertificateEligibilityInput,
+  CertificateEligibilityStatusLabel,
+};
 
 /**
  * When true, enrolled students can access and complete course modules in any order.
@@ -210,57 +233,55 @@ export function checkBulkCertificateCandidateEligibility(candidate: {
   allModulesCompleted?: boolean;
   progressPercentage?: number;
   isCompleted?: boolean;
+  completedSessions?: number;
+  totalSessions?: number;
   hasCourseExam?: boolean;
   isExamPassed?: boolean;
   templateMinProgressPercentage?: number | null; // Ignored intentionally: 100% of required modules is always mandatory
-}): { eligible: boolean; reason?: string } {
-  if (candidate.existingCertificate && candidate.existingCertificate.status === 'issued') {
-    return { eligible: true };
-  }
-  if (candidate.isForceIssued) {
-    return { eligible: true };
-  }
+}): { eligible: boolean; reason?: string; statusLabel: CertificateEligibilityStatusLabel } {
+  const result = evaluateCertificateEligibility({
+    existingCertificateStatus: candidate.existingCertificate?.status ?? null,
+    isForceIssued: candidate.isForceIssued,
+    allModulesCompleted: candidate.allModulesCompleted,
+    progressPercentage: candidate.progressPercentage,
+    isCompleted: candidate.isCompleted,
+    completedSessions: candidate.completedSessions,
+    totalSessions: candidate.totalSessions,
+    hasCourseExam: candidate.hasCourseExam,
+    isExamPassed: candidate.isExamPassed,
+  });
 
-  const hasPartialProgress =
-    candidate.progressPercentage !== undefined && Number(candidate.progressPercentage) < 100;
-
-  const modulesDone =
-    candidate.allModulesCompleted !== undefined
-      ? candidate.allModulesCompleted && !hasPartialProgress
-      : !hasPartialProgress &&
-        (candidate.progressPercentage !== undefined
-          ? Number(candidate.progressPercentage) >= 100
-          : candidate.isCompleted !== false);
-
-  if (!modulesDone) {
-    return {
-      eligible: false,
-      reason: 'All required modules must be completed (100%) before issuing a certificate.',
-    };
-  }
-
-  if (candidate.hasCourseExam && !candidate.isExamPassed) {
-    return {
-      eligible: false,
-      reason: 'Course final examination must be passed before issuing a certificate.',
-    };
-  }
-
-  return { eligible: true };
+  return {
+    eligible: result.eligible,
+    reason: result.reason ?? undefined,
+    statusLabel: result.statusLabel,
+  };
 }
 
 /**
  * Normalizes backend/fallback certificate eligibility responses so that
  * 100% completion of all required modules is always mandatory regardless of
- * certificate_templates.min_course_progress_percentage.
+ * certificate_templates.min_course_progress_percentage, and exam requirement
+ * is only enforced when a published exam with >= 1 question exists.
  */
 export function enforceStrict100PercentCourseEligibility<T extends Record<string, any>>(
-  rawResult: T | null | undefined
-): T & { is_eligible: boolean; all_modules_completed: boolean; reason?: string | null } {
+  rawResult: T | null | undefined,
+  options?: { overrideHasPublishedExam?: boolean | null; overrideIsExamPassed?: boolean }
+): T & {
+  is_eligible: boolean;
+  all_modules_completed: boolean;
+  exams_satisfied: boolean;
+  has_exam: boolean;
+  status_label: CertificateEligibilityStatusLabel;
+  reason?: string | null;
+} {
   if (!rawResult || typeof rawResult !== 'object') {
     return {
       is_eligible: false,
       all_modules_completed: false,
+      exams_satisfied: true,
+      has_exam: false,
+      status_label: 'Pending: complete all modules',
       reason: 'All required modules must be completed (100%) before issuing a certificate.',
     } as any;
   }
@@ -273,28 +294,67 @@ export function enforceStrict100PercentCourseEligibility<T extends Record<string
     rawResult.progress_percentage !== undefined && rawResult.progress_percentage !== null;
   const progressPct = hasProgressField ? Number(rawResult.progress_percentage) : 0;
 
+  const hasPublishedExam =
+    typeof options?.overrideHasPublishedExam === 'boolean'
+      ? options.overrideHasPublishedExam
+      : typeof rawResult.has_exam === 'boolean'
+      ? rawResult.has_exam
+      : Number(rawResult.total_exams ?? 0) > 0 || rawResult.exams_satisfied === false;
+
+  const examsOk =
+    !hasPublishedExam ||
+    Boolean(options?.overrideIsExamPassed) ||
+    rawResult.exams_satisfied !== false;
+
   const modulesOk =
     rawResult.all_modules_completed !== false &&
     (totalModules === 0 || completedModules >= totalModules) &&
     (totalSessions === 0 || completedSessions >= totalSessions) &&
     (!hasProgressField || progressPct >= 100);
 
-  const examsOk = rawResult.exams_satisfied !== false;
   const assignmentsOk = rawResult.assignments_satisfied !== false;
   const projectsOk = rawResult.projects_satisfied !== false;
 
-  const strictEligible = Boolean(rawResult.is_eligible) && modulesOk && examsOk && assignmentsOk && projectsOk;
+  const evaluated = evaluateCertificateEligibility({
+    allModulesCompleted: modulesOk,
+    progressPercentage: hasProgressField ? progressPct : undefined,
+    completedSessions: totalSessions > 0 ? completedSessions : undefined,
+    totalSessions: totalSessions > 0 ? totalSessions : undefined,
+    hasCourseExam: hasPublishedExam,
+    isExamPassed: examsOk,
+  });
+
+  // Allow fixing false-negative legacy RPC blocks caused by a 0-question published exam
+  const baseEligible =
+    typeof options?.overrideHasPublishedExam === 'boolean' && options.overrideHasPublishedExam === false
+      ? modulesOk && assignmentsOk && projectsOk
+      : Boolean(rawResult.is_eligible) || (modulesOk && examsOk && assignmentsOk && projectsOk);
+
+  const strictEligible = baseEligible && evaluated.eligible && assignmentsOk && projectsOk;
+
+  const status_label: CertificateEligibilityStatusLabel = strictEligible
+    ? 'Eligible'
+    : !modulesOk
+    ? 'Pending: complete all modules'
+    : !examsOk
+    ? 'Pending: pass the examination'
+    : 'Pending: complete all modules';
+
   const reason = !strictEligible
-    ? rawResult.reason ||
-      (!modulesOk
+    ? (!modulesOk
         ? 'All required modules must be completed (100%) before a certificate can be issued.'
-        : 'Certificate eligibility requirements have not been met.')
-    : rawResult.reason ?? null;
+        : !examsOk
+        ? 'Course final examination must be passed before issuing a certificate.'
+        : rawResult.reason || 'Certificate eligibility requirements have not been met.')
+    : null;
 
   return {
     ...rawResult,
     is_eligible: strictEligible,
     all_modules_completed: modulesOk,
+    exams_satisfied: examsOk,
+    has_exam: hasPublishedExam,
+    status_label,
     reason,
   };
 }

@@ -4,6 +4,10 @@ import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { AdminSettings, Certificate, CertificateTemplate, CourseEnrollment, WorkshopEnrollment } from '../../types/database';
 import { buildCertificateDataFromRecord, downloadCertificate } from '../../lib/certificateGenerator';
+import {
+  evaluateCertificateEligibility,
+  type CertificateEligibilityStatusLabel,
+} from '../../lib/moduleProgress';
 import { CertificateRenderer } from '../../components/certificates/CertificateRenderer';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -33,6 +37,8 @@ interface CourseEligibilityState {
   total_sessions: number;
   assignments_satisfied: boolean;
   exams_satisfied: boolean;
+  has_exam?: boolean;
+  status_label?: CertificateEligibilityStatusLabel;
   already_issued: boolean;
   existing_certificate?: Certificate | null;
 }
@@ -80,19 +86,30 @@ export const Certificates: React.FC = () => {
         } catch {
           const hasCert = certs.some((c) => c.course_id === enr.course_id && c.status === 'issued');
           const progress = Number(enr.progress_percentage) || 0;
-          const allModulesDone =
-            (enr.total_sessions || 0) > 0
-              ? (enr.completed_sessions || 0) >= (enr.total_sessions || 0) && progress >= 100
-              : progress >= 100 && Boolean(enr.is_completed);
+          const activeCourseExam = await dataProvider.getCourseFinalExam(enr.course_id).catch(() => null);
+          const examStatus = activeCourseExam
+            ? await dataProvider.getStudentCourseExamStatus(user.id, enr.course_id).catch(() => null)
+            : null;
+          const evaluated = evaluateCertificateEligibility({
+            courseId: enr.course_id,
+            progressPercentage: progress,
+            isCompleted: Boolean(enr.is_completed),
+            completedSessions: enr.completed_sessions,
+            totalSessions: enr.total_sessions,
+            hasCourseExam: Boolean(activeCourseExam),
+            isExamPassed: Boolean(examStatus?.isPassed),
+          });
           return {
             courseId: enr.course_id,
             courseTitle: enr.course?.title || 'Course',
-            is_eligible: allModulesDone,
-            sessions_completed: allModulesDone,
+            is_eligible: evaluated.eligible,
+            sessions_completed: evaluated.modulesCompleted,
             completed_sessions: enr.completed_sessions || 0,
             total_sessions: enr.total_sessions || 0,
             assignments_satisfied: true,
-            exams_satisfied: true,
+            exams_satisfied: evaluated.examPassed,
+            has_exam: evaluated.hasPublishedExam,
+            status_label: evaluated.statusLabel,
             already_issued: hasCert,
           };
         }
@@ -293,10 +310,15 @@ export const Certificates: React.FC = () => {
                         <Badge variant="success">Certificate Active & Issued</Badge>
                       ) : elig.is_eligible ? (
                         <Badge variant="brand" className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                          100% Completed — Pending Admin Approval
+                          {elig.status_label || 'Eligible'} — Pending Admin Issuance
                         </Badge>
                       ) : (
-                        <Badge variant="outline">In Progress ({sessionPct}%)</Badge>
+                        <Badge variant="outline">
+                          {elig.status_label ||
+                            (elig.sessions_completed && !elig.exams_satisfied
+                              ? 'Pending: pass the examination'
+                              : 'Pending: complete all modules')}
+                        </Badge>
                       )}
                     </div>
                   </div>

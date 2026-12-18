@@ -23,6 +23,11 @@ import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboar
 import { formatCurrency, formatDate, cn, getCardAccent } from '../../lib/utils';
 import { formatCourseDurationDisplay } from '../../lib/courseUtils';
 import { buildCertificateDataFromRecord, downloadCertificate } from '../../lib/certificateGenerator';
+import {
+  evaluateCertificateEligibility,
+  findActiveCourseExam,
+  type CertificateEligibilityStatusLabel,
+} from '../../lib/moduleProgress';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Card } from '../../components/ui/Card';
@@ -83,6 +88,9 @@ export const StudentDashboard: React.FC = () => {
     unreadNotifications: 0,
   });
   const [certEligibility, setCertEligibility] = useState<any>(null);
+  const [courseEligibilityMap, setCourseEligibilityMap] = useState<
+    Record<string, { eligible: boolean; alreadyIssued: boolean; statusLabel: CertificateEligibilityStatusLabel }>
+  >({});
   const [topLearners, setTopLearners] = useState<OverallLeaderboardEntry[]>([]);
   const [isOverallLbOpen, setIsOverallLbOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -126,6 +134,51 @@ export const StudentDashboard: React.FC = () => {
       setMetrics(dashMetrics);
       setTopLearners(overallLbData || []);
       setCertTemplates(tplList || []);
+
+      // Evaluate per-course certificate eligibility using single shared helper
+      const eligEntries = await Promise.all(
+        courseEnrs.map(async (enr) => {
+          try {
+            const res = await dataProvider.checkCourseCertificateEligibility(user.id, enr.course_id);
+            const fallbackEval = evaluateCertificateEligibility({
+              courseId: enr.course_id,
+              allModulesCompleted: res.all_modules_completed,
+              progressPercentage: Number(res.progress_percentage ?? enr.progress_percentage ?? 0),
+              hasCourseExam: Boolean(res.has_exam),
+              isExamPassed: Boolean(res.exams_satisfied),
+            });
+            return [
+              enr.course_id,
+              {
+                eligible: Boolean(res.is_eligible),
+                alreadyIssued: Boolean(res.already_issued),
+                statusLabel: res.status_label || fallbackEval.statusLabel,
+              },
+            ] as const;
+          } catch {
+            const activeExam = findActiveCourseExam(examList, enr.course_id);
+            const examCard = (examCardsData || []).find((card) => card.exam?.course_id === enr.course_id);
+            const evalRes = evaluateCertificateEligibility({
+              courseId: enr.course_id,
+              progressPercentage: Number(enr.progress_percentage || 0),
+              isCompleted: Boolean(enr.is_completed),
+              completedSessions: enr.completed_sessions,
+              totalSessions: enr.total_sessions,
+              hasCourseExam: Boolean(activeExam),
+              isExamPassed: examCard?.status === 'passed' || Boolean(examCard?.latestAttempt?.is_passed),
+            });
+            return [
+              enr.course_id,
+              {
+                eligible: evalRes.eligible,
+                alreadyIssued: false,
+                statusLabel: evalRes.statusLabel,
+              },
+            ] as const;
+          }
+        })
+      );
+      setCourseEligibilityMap(Object.fromEntries(eligEntries));
     } catch (err) {
       console.error('Failed to load student dashboard data:', err);
     } finally {
@@ -239,8 +292,15 @@ export const StudentDashboard: React.FC = () => {
             },
             {
               name: 'Technical Exam',
-              status: metrics.upcomingExams === 0 && metrics.totalEnrolledCourses > 0 ? 'Passed' : `${metrics.upcomingExams} Remaining`,
-              done: metrics.upcomingExams === 0 && metrics.totalEnrolledCourses > 0,
+              status:
+                studentExamCards.length === 0 && metrics.upcomingExams === 0
+                  ? 'Not Required'
+                  : metrics.upcomingExams === 0 && metrics.totalEnrolledCourses > 0
+                  ? 'Passed'
+                  : `${metrics.upcomingExams} Remaining`,
+              done:
+                (studentExamCards.length === 0 || metrics.upcomingExams === 0) &&
+                metrics.totalEnrolledCourses > 0,
             },
             {
               name: 'Verified Certificate',
@@ -414,6 +474,23 @@ export const StudentDashboard: React.FC = () => {
                         </span>
                       </div>
                       <ProgressBar value={progress} size="sm" />
+                      {courseEligibilityMap[courseId] && (
+                        <div className="flex items-center justify-between pt-1 text-[11px]">
+                          <span className="text-slate-500 font-medium">Certificate Status</span>
+                          <Badge
+                            variant={
+                              courseEligibilityMap[courseId].alreadyIssued ||
+                              courseEligibilityMap[courseId].eligible
+                                ? 'success'
+                                : 'warning'
+                            }
+                          >
+                            {courseEligibilityMap[courseId].alreadyIssued
+                              ? 'Certificate Issued'
+                              : courseEligibilityMap[courseId].statusLabel}
+                          </Badge>
+                        </div>
+                      )}
                     </div>
                   </Card>
                 );

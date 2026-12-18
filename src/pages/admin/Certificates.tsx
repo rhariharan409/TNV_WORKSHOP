@@ -18,6 +18,12 @@ import {
   type BulkBatchReport,
   type BulkCandidateInput,
 } from '../../lib/bulkCertificateService';
+import {
+  evaluateCertificateEligibility,
+  findActiveCourseExam,
+  getPassedExamAttempt,
+  type CertificateEligibilityStatusLabel,
+} from '../../lib/moduleProgress';
 import { CertificateRenderer } from '../../components/certificates/CertificateRenderer';
 import { formatDate } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
@@ -68,6 +74,7 @@ export const AdminCertificates: React.FC = () => {
     latestAttempt: any | null;
     progress: number;
     isEligible: boolean;
+    statusLabel: CertificateEligibilityStatusLabel;
   } | null>(null);
   const [courseMinThreshold, setCourseMinThreshold] = useState<number>(50);
   const [thresholdSavedNotice, setThresholdSavedNotice] = useState(false);
@@ -287,23 +294,45 @@ export const AdminCertificates: React.FC = () => {
     }
   };
 
+  const evaluateEnrollmentStatus = (enr: CourseEnrollment) => {
+    const courseExam = findActiveCourseExam(examinations, enr.course_id);
+    const studentAttempts = examAttempts.filter(
+      (a) =>
+        a.student_id === enr.student_id &&
+        (a.exam_id === courseExam?.id || a.examination_id === courseExam?.id)
+    );
+    const passedAttempt = getPassedExamAttempt(studentAttempts, courseExam);
+    const latestAttempt = studentAttempts[0] || null;
+    const progress = Number(enr.progress_percentage) || 0;
+    const eligibility = evaluateCertificateEligibility({
+      courseId: enr.course_id,
+      progressPercentage: progress,
+      isCompleted: Boolean(enr.is_completed),
+      completedSessions: enr.completed_sessions,
+      totalSessions: enr.total_sessions,
+      hasCourseExam: Boolean(courseExam),
+      isExamPassed: Boolean(passedAttempt),
+    });
+
+    return {
+      courseExam,
+      isExamCourse: Boolean(courseExam),
+      passedAttempt,
+      latestAttempt,
+      progress,
+      eligibility,
+      isEligible: eligibility.eligible,
+      statusLabel: eligibility.statusLabel,
+      score: passedAttempt ? passedAttempt.percentage : progress,
+    };
+  };
+
   const buildEligibleCandidateInputs = (keysToRun: string[]): BulkCandidateInput[] => {
     const keySet = new Set(keysToRun);
     return activeCourseEnrs
       .filter((enr) => keySet.has(`${enr.student_id}:${enr.course_id}`))
       .map((enr) => {
-        const courseExam = examinations.find((e) => e.course_id === enr.course_id);
-        const studentAttempts = examAttempts.filter(
-          (a) =>
-            a.student_id === enr.student_id &&
-            (a.exam_id === courseExam?.id || a.examination_id === courseExam?.id)
-        );
-        const passedAttempt = studentAttempts.find(
-          (a) =>
-            a.is_passed ||
-            (a.status === 'evaluated' &&
-              (a.percentage || 0) >= (courseExam?.passing_percentage || 50))
-        );
+        const evalData = evaluateEnrollmentStatus(enr);
         const existingCert =
           certificates.find(
             (c) =>
@@ -311,14 +340,6 @@ export const AdminCertificates: React.FC = () => {
               c.course_id === enr.course_id &&
               c.status === 'issued'
           ) || null;
-        const progress = Number(enr.progress_percentage) || 0;
-        const allModulesCompleted =
-          (enr.total_sessions || 0) > 0
-            ? (enr.completed_sessions || 0) >= (enr.total_sessions || 0) && progress >= 100
-            : progress >= 100 && Boolean(enr.is_completed);
-        const isExamCourse = Boolean(courseExam);
-        const isExamPassed = Boolean(passedAttempt);
-        const score = passedAttempt ? passedAttempt.percentage : progress;
 
         return {
           key: `${enr.student_id}:${enr.course_id}`,
@@ -329,12 +350,14 @@ export const AdminCertificates: React.FC = () => {
           courseId: enr.course_id,
           courseTitle: enr.course?.title || 'Technical Course',
           course: enr.course,
-          score,
-          allModulesCompleted,
-          progressPercentage: progress,
+          score: evalData.score,
+          allModulesCompleted: evalData.eligibility.modulesCompleted,
+          progressPercentage: evalData.progress,
+          completedSessions: enr.completed_sessions,
+          totalSessions: enr.total_sessions,
           isCompleted: Boolean(enr.is_completed),
-          hasCourseExam: isExamCourse,
-          isExamPassed,
+          hasCourseExam: evalData.isExamCourse,
+          isExamPassed: evalData.eligibility.examPassed,
           isForceIssued: false,
           existingCertificate: existingCert,
         };
@@ -848,29 +871,7 @@ export const AdminCertificates: React.FC = () => {
 
             {(() => {
               const eligibleKeys = activeCourseEnrs
-                .filter((enr) => {
-                  const courseExam = examinations.find((e) => e.course_id === enr.course_id);
-                  const isExamCourse = Boolean(courseExam);
-                  const studentAttempts = examAttempts.filter(
-                    (a) =>
-                      a.student_id === enr.student_id &&
-                      (a.exam_id === courseExam?.id || a.examination_id === courseExam?.id)
-                  );
-                  const passedAttempt = studentAttempts.find(
-                    (a) =>
-                      a.is_passed ||
-                      (a.status === 'evaluated' &&
-                        (a.percentage || 0) >= (courseExam?.passing_percentage || 50))
-                  );
-                  const prog = Number(enr.progress_percentage) || 0;
-                  const modulesComplete =
-                    (enr.total_sessions || 0) > 0
-                      ? (enr.completed_sessions || 0) >= (enr.total_sessions || 0) && prog >= 100
-                      : prog >= 100 && Boolean(enr.is_completed);
-                  return isExamCourse
-                    ? Boolean(passedAttempt) && modulesComplete
-                    : modulesComplete;
-                })
+                .filter((enr) => evaluateEnrollmentStatus(enr).isEligible)
                 .map((enr) => `${enr.student_id}:${enr.course_id}`);
 
               const allSelected =
@@ -941,40 +942,18 @@ export const AdminCertificates: React.FC = () => {
               const alreadyHas = certificates.some(
                 (c) => c.student_id === enr.student_id && c.course_id === enr.course_id && c.status === 'issued'
               );
-              const progress = enr.progress_percentage || 0;
+              const {
+                courseExam,
+                isExamCourse,
+                passedAttempt,
+                latestAttempt,
+                progress,
+                isEligible,
+                statusLabel,
+                score: certScore,
+              } = evaluateEnrollmentStatus(enr);
               const threshold = dataProvider.getCourseMinThreshold(enr.course_id);
               const canForceIssue = isAdminUser && progress >= threshold;
-
-              const courseExam = examinations.find(
-                (e) => e.course_id === enr.course_id
-              );
-              const isExamCourse = Boolean(courseExam);
-
-              const studentAttempts = examAttempts.filter(
-                (a) =>
-                  a.student_id === enr.student_id &&
-                  (a.exam_id === courseExam?.id || a.examination_id === courseExam?.id)
-              );
-              const passedAttempt = studentAttempts.find(
-                (a) =>
-                  a.is_passed ||
-                  (a.status === 'evaluated' &&
-                    (a.percentage || 0) >= (courseExam?.passing_percentage || 50))
-              );
-              const latestAttempt = studentAttempts[0] || null;
-
-              // Rule:
-              // - All required modules & sessions must be 100% completed regardless of template Min Progress
-              // - If course has exam: must also pass final exam
-              const modulesComplete =
-                (enr.total_sessions || 0) > 0
-                  ? (enr.completed_sessions || 0) >= (enr.total_sessions || 0) && progress >= 100
-                  : progress >= 100 && Boolean(enr.is_completed);
-              const isEligible = isExamCourse
-                ? Boolean(passedAttempt) && modulesComplete
-                : modulesComplete;
-
-              const certScore = passedAttempt ? passedAttempt.percentage : progress;
               const enrKey = `${enr.student_id}:${enr.course_id}`;
               const isSelected = selectedEligibleKeys.includes(enrKey);
 
@@ -1015,11 +994,15 @@ export const AdminCertificates: React.FC = () => {
                       <span className="text-[10px] text-slate-400 font-mono">
                         {enr.student?.email}
                       </span>
-                      {isEligible && !alreadyHas && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white flex items-center gap-1 shadow-xs animate-pulse">
-                          <Sparkles className="w-3 h-3" /> Recommended for Certification
+                      {isEligible && !alreadyHas ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white flex items-center gap-1 shadow-xs">
+                          <Sparkles className="w-3 h-3" /> {statusLabel}
                         </span>
-                      )}
+                      ) : !alreadyHas ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                          {statusLabel}
+                        </span>
+                      ) : null}
                     </div>
 
                     <p className="text-slate-500">
@@ -1067,6 +1050,7 @@ export const AdminCertificates: React.FC = () => {
                           latestAttempt,
                           progress,
                           isEligible,
+                          statusLabel,
                         })
                       }
                       leftIcon={<Eye className="w-3.5 h-3.5" />}
@@ -1152,7 +1136,7 @@ export const AdminCertificates: React.FC = () => {
                 </p>
               </div>
               <Badge variant={reviewModalData.isEligible ? 'success' : 'warning'}>
-                {reviewModalData.isEligible ? 'Recommended for Certification' : 'Requirements Pending'}
+                {reviewModalData.statusLabel}
               </Badge>
             </div>
 
@@ -1257,12 +1241,12 @@ export const AdminCertificates: React.FC = () => {
                 {reviewModalData.isEligible ? (
                   <>
                     <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
-                    Recommended for Official Certification
+                    {reviewModalData.statusLabel} — Official Certification Ready
                   </>
                 ) : (
                   <>
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                    Certification Requirements Pending
+                    {reviewModalData.statusLabel}
                   </>
                 )}
               </h5>

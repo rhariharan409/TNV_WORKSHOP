@@ -263,6 +263,45 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ success: false, error: msg }, 400);
   }
 
+  // Server-side verification: ensure certificate exists as issued and meets eligibility unless force-issued
+  if (certificateId) {
+    try {
+      const { data: certRow } = await serviceClient
+        .from('certificates')
+        .select('id, status, student_id, course_id, is_force_issued')
+        .eq('id', certificateId)
+        .maybeSingle();
+
+      if (certRow) {
+        if (certRow.status !== 'issued') {
+          const msg = `Cannot email certificate with status "${certRow.status}"`;
+          await logEmailAttempt('failed', { errorMessage: msg });
+          return jsonResponse({ success: false, error: msg }, 400);
+        }
+
+        if (certRow.course_id && certRow.student_id && !certRow.is_force_issued) {
+          const { data: eligData, error: eligErr } = await serviceClient.rpc(
+            'check_course_certificate_eligibility',
+            {
+              p_student_id: certRow.student_id,
+              p_course_id: certRow.course_id,
+            }
+          );
+          if (!eligErr && eligData && eligData.is_eligible === false) {
+            const msg =
+              eligData.reason ||
+              eligData.status_label ||
+              'Student is not eligible to receive this certificate';
+            await logEmailAttempt('failed', { errorMessage: msg });
+            return jsonResponse({ success: false, error: msg }, 403);
+          }
+        }
+      }
+    } catch {
+      // Non-fatal if RPC unavailable in older schema
+    }
+  }
+
   // Idempotency check: prevent duplicate email for same (certificate_id, batch_key)
   if (certificateId && batchKey) {
     try {

@@ -1,5 +1,9 @@
 import type { AdminSettings, Certificate, CertificateTemplate, Course, Profile } from '../types/database';
 import type { CertificateData } from './certificateGenerator';
+import {
+  evaluateCertificateEligibility,
+  type CertificateEligibilityStatusLabel,
+} from './certificateEligibilityRule.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -22,6 +26,8 @@ export interface BulkCandidateInput {
   allModulesCompleted?: boolean;
   progressPercentage?: number;
   isCompleted?: boolean;
+  completedSessions?: number;
+  totalSessions?: number;
   hasCourseExam?: boolean;
   isExamPassed?: boolean;
   existingCertificate?: Certificate | null;
@@ -30,30 +36,25 @@ export interface BulkCandidateInput {
 export function isCandidateEligibleForNewCertificate(candidate: BulkCandidateInput): {
   eligible: boolean;
   reason?: string;
+  statusLabel: CertificateEligibilityStatusLabel;
 } {
-  if (candidate.isForceIssued) return { eligible: true };
-  // Enforce 100% completion of all required modules regardless of template min_course_progress_percentage
-  const hasPartialProgress =
-    candidate.progressPercentage !== undefined && Number(candidate.progressPercentage) < 100;
-  if (
-    candidate.allModulesCompleted === false ||
-    hasPartialProgress ||
-    (candidate.allModulesCompleted === undefined &&
-      candidate.progressPercentage === undefined &&
-      candidate.isCompleted === false)
-  ) {
-    return {
-      eligible: false,
-      reason: 'All required modules must be completed (100%) before issuing a certificate.',
-    };
-  }
-  if (candidate.hasCourseExam && !candidate.isExamPassed) {
-    return {
-      eligible: false,
-      reason: 'Course final examination must be passed before issuing a certificate.',
-    };
-  }
-  return { eligible: true };
+  const result = evaluateCertificateEligibility({
+    isForceIssued: candidate.isForceIssued,
+    existingCertificateStatus: candidate.existingCertificate?.status ?? null,
+    allModulesCompleted: candidate.allModulesCompleted,
+    progressPercentage: candidate.progressPercentage,
+    isCompleted: candidate.isCompleted,
+    completedSessions: candidate.completedSessions,
+    totalSessions: candidate.totalSessions,
+    hasCourseExam: candidate.hasCourseExam,
+    isExamPassed: candidate.isExamPassed,
+  });
+
+  return {
+    eligible: result.eligible,
+    reason: result.reason ?? undefined,
+    statusLabel: result.statusLabel,
+  };
 }
 
 export interface BulkBatchItemResult {

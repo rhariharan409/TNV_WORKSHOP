@@ -21,7 +21,12 @@ import type {
 } from './bulkStudentParser';
 import { DEFAULT_ROLE_PERMISSIONS, RolePermissionEntry } from './rbacHierarchy';
 import { StudentQuizAnswerValue, gradeQuizQuestions, normalizeQuestionType } from './quizScoring';
-import { enforceStrict100PercentCourseEligibility } from './moduleProgress';
+import {
+  didStudentPassCourseExam,
+  enforceStrict100PercentCourseEligibility,
+  evaluateCertificateEligibility,
+  isPublishedExamWithQuestions,
+} from './moduleProgress';
 import {
   Workshop,
   WorkshopEnrollment,
@@ -1987,7 +1992,10 @@ export const dataProvider = {
           .order('created_at', { ascending: false });
 
         if (!error && exams && exams.length > 0) {
-          const e = exams[0];
+          // Only treat a published examination with at least 1 question as an active exam
+          const validExam = exams.find((item: any) => isPublishedExamWithQuestions(item));
+          if (!validExam) return null;
+          const e = validExam;
           const { cleanInstructions, settings } = this._unpackExamInstructions(e.instructions);
           const questionsList = e.questions || [];
           const computedTotalMarks = questionsList.reduce((acc: number, curr: any) => acc + (curr.marks || 2), 0) || e.total_marks || 50;
@@ -2005,11 +2013,21 @@ export const dataProvider = {
             passing_marks: passingMarks,
           } as Examination;
         }
+        if (!error) return null;
       }
 
-      // Local storage fallback
+      // Local storage fallback: also require published AND >= 1 question
       const localExams = getLocalStore<Examination[]>('examinations', []);
-      const match = localExams.find((e) => e.course_id === courseId && e.is_published);
+      const localQuestions = getLocalStore<any[]>('exam_questions', []);
+      const match = localExams
+        .map((e) => ({
+          ...e,
+          questions:
+            Array.isArray(e.questions) && e.questions.length > 0
+              ? e.questions
+              : localQuestions.filter((q) => q.exam_id === e.id),
+        }))
+        .find((e) => e.course_id === courseId && isPublishedExamWithQuestions(e));
       return match || null;
     } catch (e) {
       console.warn('getCourseFinalExam error:', e);
@@ -2158,10 +2176,97 @@ export const dataProvider = {
         console.error('Error checking course certificate eligibility:', error);
         throw new Error(`Failed to check course eligibility: ${error.message}`);
       }
+
+      // Guard against older backend RPCs that counted 0-question published exams as active exams
+      let overrideHasPublishedExam: boolean | null = null;
+      if (typeof data?.has_exam !== 'boolean' && (Number(data?.total_exams ?? 0) > 0 || data?.exams_satisfied === false)) {
+        const activeExam = await this.getCourseFinalExam(courseId).catch(() => null);
+        if (!activeExam) {
+          overrideHasPublishedExam = false;
+        }
+      }
+
       // Enforce 100% completion of all required modules regardless of template min_course_progress_percentage
-      return enforceStrict100PercentCourseEligibility(data);
+      return enforceStrict100PercentCourseEligibility(data, { overrideHasPublishedExam });
     }
-    return enforceStrict100PercentCourseEligibility({ is_eligible: false });
+
+    // Local / offline fallback using the exact same shared eligibility helper
+    const localEnrs = getLocalStore<CourseEnrollment[]>('course_enrollments', []);
+    const enr = localEnrs.find((e) => e.student_id === studentId && e.course_id === courseId);
+    const localModules = getLocalStore<Module[]>('modules', []).filter((m) => m.course_id === courseId);
+    const localSessions = getLocalStore<Session[]>('sessions', []).filter((s) =>
+      localModules.some((m) => m.id === s.module_id)
+    );
+    const localProgress = getLocalStore<SessionProgress[]>('session_progress', []).filter(
+      (p) => p.student_id === studentId && p.is_completed
+    );
+    const completedSet = new Set(localProgress.map((p) => p.session_id));
+    const completedCount = localSessions.filter((s) => completedSet.has(s.id)).length;
+    const totalSessionsCount = localSessions.length;
+
+    const allModulesCompleted =
+      totalSessionsCount > 0
+        ? localModules.every((m) => {
+            const mSess = localSessions.filter((s) => s.module_id === m.id);
+            return mSess.length === 0 || mSess.every((s) => completedSet.has(s.id));
+          }) && completedCount >= totalSessionsCount
+        : Boolean(enr?.is_completed) && Number(enr?.progress_percentage ?? 0) >= 100;
+
+    const activeExam = await this.getCourseFinalExam(courseId);
+    const localAttempts = getLocalStore<ExamAttempt[]>('exam_attempts', []).filter(
+      (a) => a.student_id === studentId
+    );
+    const isExamPassed = activeExam ? didStudentPassCourseExam(localAttempts, activeExam) : true;
+    const localCerts = getLocalStore<Certificate[]>('certificates', []);
+    const existingCert = localCerts.find(
+      (c) => c.student_id === studentId && c.course_id === courseId && c.status === 'issued'
+    );
+
+    const evaluated = evaluateCertificateEligibility({
+      courseId,
+      allModulesCompleted,
+      progressPercentage:
+        totalSessionsCount > 0
+          ? Math.round((completedCount / totalSessionsCount) * 100)
+          : Number(enr?.progress_percentage ?? 0),
+      completedSessions: totalSessionsCount > 0 ? completedCount : undefined,
+      totalSessions: totalSessionsCount > 0 ? totalSessionsCount : undefined,
+      hasCourseExam: Boolean(activeExam),
+      isExamPassed,
+    });
+
+    return enforceStrict100PercentCourseEligibility({
+      is_eligible: evaluated.eligible,
+      already_issued: Boolean(existingCert),
+      certificate_number: existingCert?.certificate_number ?? null,
+      issue_date: existingCert?.issue_date ?? null,
+      all_modules_completed: evaluated.modulesCompleted,
+      completed_modules: localModules.filter((m) => {
+        const mSess = localSessions.filter((s) => s.module_id === m.id);
+        return mSess.length > 0 && mSess.every((s) => completedSet.has(s.id));
+      }).length,
+      total_modules: localModules.filter((m) =>
+        localSessions.some((s) => s.module_id === m.id)
+      ).length,
+      progress_percentage:
+        totalSessionsCount > 0
+          ? Math.round((completedCount / totalSessionsCount) * 100)
+          : Number(enr?.progress_percentage ?? 0),
+      total_sessions: totalSessionsCount,
+      completed_sessions: completedCount,
+      sessions_completed: evaluated.modulesCompleted,
+      assignments_satisfied: true,
+      exams_satisfied: evaluated.examPassed,
+      has_exam: evaluated.hasPublishedExam,
+      status_label: evaluated.statusLabel,
+      reason: evaluated.reason,
+    });
+  },
+
+  async isCertificateEligible(courseId: string, studentId: string): Promise<boolean> {
+    if (!courseId || !studentId) return false;
+    const res = await this.checkCourseCertificateEligibility(studentId, courseId);
+    return Boolean(res?.is_eligible);
   },
 
   async getStudentCourseRealScore(studentId: string, courseId: string): Promise<number> {
@@ -2601,24 +2706,17 @@ export const dataProvider = {
       const localEnr = localEnrsCheck.find(
         (e) => e.student_id === studentId && e.course_id === courseId
       );
-      if (localEnr && Number(localEnr.progress_percentage ?? 0) < 100) {
-        throw new Error('All required modules must be completed (100%) before issuing a certificate.');
-      }
       const localModules = getLocalStore<Module[]>('modules', []).filter(
         (m) => m.course_id === courseId
       );
-      const localSessions = getLocalStore<Session[]>('sessions', []);
-      const localProgress = getLocalStore<SessionProgress[]>('session_progress', []).filter(
-        (p) => p.student_id === studentId && p.is_completed
-      );
-      const requiredSessions = localModules.flatMap((m) =>
-        localSessions.filter((s) => s.module_id === m.id)
-      );
-      if (requiredSessions.length > 0) {
-        const completedSet = new Set(localProgress.map((p) => p.session_id));
-        const allDone = requiredSessions.every((s) => completedSet.has(s.id));
-        if (!allDone) {
-          throw new Error('All required modules must be completed (100%) before issuing a certificate.');
+      const activeExam = await this.getCourseFinalExam(courseId);
+      if (localEnr || localModules.length > 0 || activeExam) {
+        const elig = await this.checkCourseCertificateEligibility(studentId, courseId);
+        if (!elig.is_eligible) {
+          throw new Error(
+            elig.reason ||
+              'All required modules must be completed (100%) before issuing a certificate.'
+          );
         }
       }
     }
@@ -4377,19 +4475,23 @@ export const dataProvider = {
     if (!studentId) return [];
 
     try {
-      // 1. Fetch all examinations (exact same source as Dashboard)
+      // 1. Fetch only published examinations with >= 1 question
       let examRows: Examination[] = [];
       if (isSupabaseConfigured()) {
         examRows = await this.getExaminations(undefined, undefined, false);
-        if (!examRows || examRows.length === 0) {
-          examRows = await this.getExaminations();
-        }
       }
       if (!examRows || examRows.length === 0) {
         const localExams = getLocalStore<Examination[]>('examinations', []);
-        examRows = localExams.filter((e) => e.is_published);
-        if (examRows.length === 0) examRows = localExams;
+        const localQuestions = getLocalStore<any[]>('exam_questions', []);
+        examRows = localExams.map((e) => ({
+          ...e,
+          questions:
+            Array.isArray(e.questions) && e.questions.length > 0
+              ? e.questions
+              : localQuestions.filter((q) => q.exam_id === e.id),
+        }));
       }
+      examRows = examRows.filter((e) => isPublishedExamWithQuestions(e));
       if (!examRows || examRows.length === 0) return [];
 
       // 2. Get enrollments for student
@@ -7562,7 +7664,11 @@ export const dataProvider = {
     const pendingAssignments = assignments.filter((a) => !submittedAsnIds.has(a.id)).length;
 
     const attemptedExamIds = new Set(attempts.map((a) => a.exam_id));
-    const upcomingExams = exams.filter((e) => !attemptedExamIds.has(e.id)).length;
+    const enrolledCourseIds = new Set(courseEnrs.map((e) => e.course_id).filter(Boolean));
+    const activePublishedExams = exams.filter(
+      (e) => e.course_id && enrolledCourseIds.has(e.course_id) && isPublishedExamWithQuestions(e)
+    );
+    const upcomingExams = activePublishedExams.filter((e) => !attemptedExamIds.has(e.id)).length;
 
     const studentCerts = certs.filter((c) => c.student_id === studentId && c.status === 'issued');
 
@@ -8726,3 +8832,10 @@ export const dataProvider = {
     };
   },
 };
+
+export async function isCertificateEligible(
+  courseId: string,
+  studentId: string
+): Promise<boolean> {
+  return dataProvider.isCertificateEligible(courseId, studentId);
+}

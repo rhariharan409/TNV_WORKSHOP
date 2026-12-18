@@ -325,13 +325,6 @@ export const AdminCourses: React.FC = () => {
                         {formatDate(course.created_at)}
                       </span>
                     </div>
-
-                    {!existingExamCourseIds.has(course.id) && (
-                      <div className="mt-2.5 p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
-                        <span>No exam: students cannot earn a certificate.</span>
-                      </div>
-                    )}
                   </div>
 
                   {/* Actions */}

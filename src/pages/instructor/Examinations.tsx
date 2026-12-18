@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Examination, Course, ExamAttempt } from '../../types/database';
 import { formatDate, formatDateTime } from '../../lib/utils';
+import { isPublishedExamWithQuestions } from '../../lib/moduleProgress';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -147,7 +148,7 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
   // Group exams by course
   const coursesWithExams = courses.map((course) => {
     const courseExams = exams.filter((e) => e.course_id === course.id);
-    const hasPublished = courseExams.some((e) => e.is_published);
+    const hasPublished = courseExams.some((e) => isPublishedExamWithQuestions(e));
     return {
       course,
       exams: courseExams,
@@ -181,23 +182,6 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
           Create Examination
         </Button>
       </div>
-
-      {/* Courses Warning Banner: Courses with no published exam */}
-      {courses.some((c) => !exams.some((e) => e.course_id === c.id && e.is_published)) && (
-        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
-            <div>
-              <span className="font-bold block">
-                Rule Notice: A course certificate is issued only when all sessions are complete AND the exam is passed.
-              </span>
-              <span className="text-[11px] text-amber-800 dark:text-amber-300">
-                Courses without a published exam show: &quot;No exam: students cannot earn a certificate.&quot;
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Exam Cards Grouped by Course */}
       {isLoading ? (
@@ -241,9 +225,9 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
 
                 <div>
                   {!hasPublished ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                      No exam: students cannot earn a certificate.
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      <BookOpen className="w-3.5 h-3.5 text-slate-500" />
+                      No Published Exam
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">

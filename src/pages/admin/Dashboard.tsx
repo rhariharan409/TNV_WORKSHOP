@@ -5,6 +5,11 @@ import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment } from '../../types/database';
 import { formatCurrency, formatDate } from '../../lib/utils';
+import {
+  evaluateCertificateEligibility,
+  findActiveCourseExam,
+  getPassedExamAttempt,
+} from '../../lib/moduleProgress';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -335,22 +340,28 @@ export const AdminDashboard: React.FC = () => {
                         const studentSubs = (courseActivityData?.submissions || []).filter(
                           (s) => s.student_id === enr.student_id
                         );
-                        const courseExam = (courseActivityData?.exams || []).find(
-                          (e) => (e.course_id === selectedCourseId || e.course?.id === selectedCourseId) && e.is_published
+                        const courseExam = findActiveCourseExam(
+                          courseActivityData?.exams,
+                          selectedCourseId
                         );
                         const isExamCourse = Boolean(courseExam);
 
                         const studentAttempts = (courseActivityData?.attempts || []).filter(
                           (a) => a.student_id === enr.student_id && (!courseExam || a.exam_id === courseExam.id || a.examination_id === courseExam.id)
                         );
-                        const passedAttempt = studentAttempts.find(
-                          (a) => a.is_passed || (a.status === 'evaluated' && (a.percentage || 0) >= (courseExam?.passing_percentage || 50))
-                        );
+                        const passedAttempt = getPassedExamAttempt(studentAttempts, courseExam);
                         const latestAttempt = studentAttempts[0] || null;
 
-                        const isEligible = isExamCourse
-                          ? Boolean(passedAttempt) && ((enr.progress_percentage || 0) >= 100 || enr.is_completed)
-                          : (enr.progress_percentage || 0) >= 100 || enr.is_completed;
+                        const eligibility = evaluateCertificateEligibility({
+                          courseId: selectedCourseId,
+                          progressPercentage: enr.progress_percentage || 0,
+                          isCompleted: Boolean(enr.is_completed),
+                          completedSessions: enr.completed_sessions,
+                          totalSessions: enr.total_sessions,
+                          hasCourseExam: isExamCourse,
+                          isExamPassed: Boolean(passedAttempt),
+                        });
+                        const isEligible = eligibility.eligible;
 
                         return (
                           <tr key={enr.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20">
@@ -410,11 +421,7 @@ export const AdminDashboard: React.FC = () => {
                             <td className="p-3 whitespace-nowrap">
                               <div className="space-y-1">
                                 <Badge variant={isEligible ? 'success' : 'warning'}>
-                                  {isEligible
-                                    ? 'Recommended for Certification'
-                                    : isExamCourse && !passedAttempt && (enr.progress_percentage || 0) >= 80
-                                    ? 'Final Exam Pending'
-                                    : 'Requirements Pending'}
+                                  {eligibility.statusLabel}
                                 </Badge>
                                 {isEligible && (
                                   <Link

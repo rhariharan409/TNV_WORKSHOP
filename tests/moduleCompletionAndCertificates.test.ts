@@ -5,8 +5,12 @@ import {
   ALLOW_ANY_MODULE_ORDER,
   checkBulkCertificateCandidateEligibility,
   computeCourseCompletionStatus,
+  didStudentPassCourseExam,
   enforceStrict100PercentCourseEligibility,
+  evaluateCertificateEligibility,
+  findActiveCourseExam,
   isModuleUnlocked,
+  isPublishedExamWithQuestions,
 } from '../src/lib/moduleProgress.ts';
 import { buildCertificateDataFromRecord } from '../src/lib/certificateGenerator.ts';
 import { runBulkCertificateBatch, type BulkCandidateInput } from '../src/lib/bulkCertificateService.ts';
@@ -301,5 +305,163 @@ describe('moduleProgress & certificate completion gates', () => {
     });
     assert.equal(normalizedFull.is_eligible, true);
     assert.equal(normalizedFull.all_modules_completed, true);
+  });
+
+  it('certificate eligibility rule: handles no exam, unpublished exam, 0-question exam, and active exam cases cleanly', async () => {
+    const courseId = 'c-rule-test';
+    const unpublishedExam = {
+      id: 'ex-draft',
+      course_id: courseId,
+      is_published: false,
+      passing_percentage: 50,
+      questions: [{ id: 'q1', marks: 10 }],
+    };
+    const zeroQuestionExam = {
+      id: 'ex-empty',
+      course_id: courseId,
+      is_published: true,
+      passing_percentage: 50,
+      questions: [],
+    };
+    const activePublishedExam = {
+      id: 'ex-active',
+      course_id: courseId,
+      is_published: true,
+      passing_percentage: 50,
+      questions: [{ id: 'q1', marks: 10 }],
+    };
+
+    assert.equal(isPublishedExamWithQuestions(unpublishedExam), false);
+    assert.equal(isPublishedExamWithQuestions(zeroQuestionExam), false);
+    assert.equal(isPublishedExamWithQuestions(activePublishedExam), true);
+    assert.equal(findActiveCourseExam([unpublishedExam, zeroQuestionExam], courseId), null);
+    assert.equal(findActiveCourseExam([unpublishedExam, zeroQuestionExam, activePublishedExam], courseId)?.id, 'ex-active');
+
+    // Case 1: No exam (or only unpublished / 0-question exam) + all modules done -> Eligible
+    const case1NoExam = evaluateCertificateEligibility({
+      courseId,
+      exams: [],
+      completedSessions: 5,
+      totalSessions: 5,
+      progressPercentage: 100,
+      isExamPassed: false,
+    });
+    assert.equal(case1NoExam.eligible, true);
+    assert.equal(case1NoExam.hasPublishedExam, false);
+    assert.equal(case1NoExam.statusLabel, 'Eligible');
+
+    const case1EmptyExam = evaluateCertificateEligibility({
+      courseId,
+      exams: [unpublishedExam, zeroQuestionExam],
+      completedSessions: 5,
+      totalSessions: 5,
+      progressPercentage: 100,
+      isExamPassed: false,
+    });
+    assert.equal(case1EmptyExam.eligible, true);
+    assert.equal(case1EmptyExam.hasPublishedExam, false);
+    assert.equal(case1EmptyExam.statusLabel, 'Eligible');
+
+    // Case 2: No exam + modules incomplete -> Not Eligible
+    const case2Incomplete = evaluateCertificateEligibility({
+      courseId,
+      exams: [],
+      completedSessions: 4,
+      totalSessions: 5,
+      progressPercentage: 80,
+      isExamPassed: false,
+    });
+    assert.equal(case2Incomplete.eligible, false);
+    assert.equal(case2Incomplete.statusLabel, 'Pending: complete all modules');
+
+    // Case 3: Active published exam (>= 1 question) + modules done + exam NOT passed -> Not Eligible
+    const notPassedYet = didStudentPassCourseExam(
+      [{ exam_id: 'ex-active', is_passed: false, status: 'evaluated', percentage: 30 }],
+      activePublishedExam
+    );
+    const case3ExamPending = evaluateCertificateEligibility({
+      courseId,
+      exams: [activePublishedExam],
+      completedSessions: 5,
+      totalSessions: 5,
+      progressPercentage: 100,
+      isExamPassed: notPassedYet,
+    });
+    assert.equal(case3ExamPending.eligible, false);
+    assert.equal(case3ExamPending.hasPublishedExam, true);
+    assert.equal(case3ExamPending.statusLabel, 'Pending: pass the examination');
+
+    // Case 4: Active published exam (>= 1 question) + modules done + exam passed -> Eligible
+    const passedExam = didStudentPassCourseExam(
+      [{ exam_id: 'ex-active', is_passed: true, status: 'evaluated', percentage: 85 }],
+      activePublishedExam
+    );
+    const case4Eligible = evaluateCertificateEligibility({
+      courseId,
+      exams: [activePublishedExam],
+      completedSessions: 5,
+      totalSessions: 5,
+      progressPercentage: 100,
+      isExamPassed: passedExam,
+    });
+    assert.equal(case4Eligible.eligible, true);
+    assert.equal(case4Eligible.hasPublishedExam, true);
+    assert.equal(case4Eligible.statusLabel, 'Eligible');
+
+    // Bulk issuance respects the exact same rule: no-exam + 100% modules issues cleanly without blocking
+    const bulkIssued: string[] = [];
+    const batchReport = await runBulkCertificateBatch({
+      candidates: [
+        {
+          key: 's-noexam-done:c1',
+          studentId: 's-noexam-done',
+          studentName: 'No Exam Graduate',
+          email: 'grad@example.edu',
+          courseId,
+          courseTitle: 'Workshop Track',
+          allModulesCompleted: true,
+          progressPercentage: 100,
+          hasCourseExam: false,
+          isExamPassed: false,
+        },
+        {
+          key: 's-noexam-partial:c1',
+          studentId: 's-noexam-partial',
+          studentName: 'Partial Student',
+          email: 'partial@example.edu',
+          courseId,
+          courseTitle: 'Workshop Track',
+          allModulesCompleted: false,
+          progressPercentage: 80,
+          hasCourseExam: false,
+          isExamPassed: false,
+        },
+      ],
+      template: null as unknown as CertificateTemplate,
+      sendEmails: false,
+      action: 'generate',
+      deps: {
+        issueCertificate: async (studentId, cId) => {
+          bulkIssued.push(studentId);
+          return {
+            id: `cert-${studentId}`,
+            certificate_number: `TNV-2026-${studentId}`,
+            student_id: studentId,
+            course_id: cId,
+            issue_date: '2026-12-18',
+            status: 'issued',
+            overall_score: 100,
+            grade: 'A+',
+            created_at: '2026-12-18T00:00:00Z',
+          };
+        },
+        buildCertificatePayload: (cert, opts) => buildCertificateDataFromRecord(cert, opts),
+        renderPdfBase64: async () => 'JVBERi0xLjQK' + 'A'.repeat(120),
+        sendEmail: async () => ({ success: true }),
+      },
+    });
+    assert.deepEqual(bulkIssued, ['s-noexam-done']);
+    assert.equal(batchReport.succeeded, 1);
+    assert.equal(batchReport.failed, 1);
   });
 });

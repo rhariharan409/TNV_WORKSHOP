@@ -5,6 +5,11 @@ import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, AssignmentSubmission, ExamAttempt, Examination, Assignment } from '../../types/database';
 import { formatDate } from '../../lib/utils';
 import { formatCourseDurationDisplay } from '../../lib/courseUtils';
+import {
+  evaluateCertificateEligibility,
+  findActiveCourseExam,
+  getPassedExamAttempt,
+} from '../../lib/moduleProgress';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -461,22 +466,28 @@ export const InstructorDashboard: React.FC = () => {
                         const studentSubs = (courseActivityData?.submissions || []).filter(
                           (s) => s.student_id === enr.student_id
                         );
-                        const courseExam = (courseActivityData?.exams || []).find(
-                          (e) => (e.course_id === selectedCourseId || e.course?.id === selectedCourseId) && e.is_published
+                        const courseExam = findActiveCourseExam(
+                          courseActivityData?.exams,
+                          selectedCourseId
                         );
                         const isExamCourse = Boolean(courseExam);
 
                         const studentAttempts = (courseActivityData?.attempts || []).filter(
-                          (a) => a.student_id === enr.student_id && (!courseExam || a.exam_id === courseExam.id)
+                          (a) => a.student_id === enr.student_id && (!courseExam || a.exam_id === courseExam.id || (a as any).examination_id === courseExam.id)
                         );
-                        const passedAttempt = studentAttempts.find(
-                          (a) => a.is_passed || (a.status === 'evaluated' && (a.percentage || 0) >= (courseExam?.passing_percentage || 50))
-                        );
+                        const passedAttempt = getPassedExamAttempt(studentAttempts, courseExam);
                         const latestAttempt = studentAttempts[0] || null;
 
-                        const isEligible = isExamCourse
-                          ? Boolean(passedAttempt) && ((enr.progress_percentage || 0) >= 100 || enr.is_completed)
-                          : (enr.progress_percentage || 0) >= 100 || enr.is_completed;
+                        const eligibility = evaluateCertificateEligibility({
+                          courseId: selectedCourseId,
+                          progressPercentage: enr.progress_percentage || 0,
+                          isCompleted: Boolean(enr.is_completed),
+                          completedSessions: enr.completed_sessions,
+                          totalSessions: enr.total_sessions,
+                          hasCourseExam: isExamCourse,
+                          isExamPassed: Boolean(passedAttempt),
+                        });
+                        const isEligible = eligibility.eligible;
 
                         return (
                           <tr key={enr.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20">
@@ -543,15 +554,15 @@ export const InstructorDashboard: React.FC = () => {
                               {isEligible ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
                                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                  Recommended for Certification
+                                  {eligibility.statusLabel}
                                 </span>
-                              ) : isExamCourse && !passedAttempt && (enr.progress_percentage || 0) >= 100 ? (
+                              ) : eligibility.modulesCompleted ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
-                                  Final Exam Pending
+                                  {eligibility.statusLabel}
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                                  Requirements Pending
+                                  {eligibility.statusLabel}
                                 </span>
                               )}
                             </td>
