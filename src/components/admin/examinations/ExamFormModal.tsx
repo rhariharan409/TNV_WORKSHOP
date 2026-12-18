@@ -165,7 +165,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={exam ? 'Edit Examination Settings' : 'Create New Examination (Draft)'}
-      description="Configure duration, passing thresholds, window dates, and proctoring settings"
+      description="Configure duration, passing score, schedule dates, and attempt settings"
       maxWidth="2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -186,7 +186,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
 
           <Input
             label="Examination Title *"
-            placeholder="e.g. Masterclass Final Technical Qualification"
+            placeholder="e.g. Final Course Exam"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
@@ -263,7 +263,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
 
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
           <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-            Proctoring & Review Configuration
+            Exam Rules & Review Settings
           </span>
 
           <label className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 font-semibold cursor-pointer">

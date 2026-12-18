@@ -21,7 +21,7 @@ export const Doubts: React.FC = () => {
           Workshop Doubts & Community
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Connect directly with your batchmates, teaching assistants, and Thamilaran on WhatsApp for quick doubt resolution.
+          Connect with classmates, mentors, and instructors on WhatsApp for help with coursework.
         </p>
       </div>
 
@@ -76,7 +76,7 @@ export const Doubts: React.FC = () => {
             For code reviews, assignment clarification, or evaluation feedback inquiries.
           </p>
           <p className="text-xs font-semibold text-brand-600 dark:text-brand-400">
-            {settings?.support_email || 'support@tnvworkshop.edu.in'}
+            {settings?.support_email || 'contact@tamilnaduvolunteers.org'}
           </p>
         </Card>
 
@@ -89,7 +89,7 @@ export const Doubts: React.FC = () => {
             Available Monday to Saturday from 9:00 AM to 7:00 PM for enrollment and portal issues.
           </p>
           <p className="text-xs font-semibold text-brand-600 dark:text-brand-400">
-            {settings?.support_phone || '+91 98765 43210'}
+            {settings?.support_phone || '+91 90872 93339'}
           </p>
         </Card>
       </div>

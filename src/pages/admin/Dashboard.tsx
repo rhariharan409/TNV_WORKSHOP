@@ -128,10 +128,10 @@ export const AdminDashboard: React.FC = () => {
               வணக்கம், Master Administrator!
             </p>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              Welcome, {user?.full_name?.replace(/materadmin/gi, 'Master Administrator') || 'Master Administrator'}!
+              Welcome, {user?.full_name?.replace(/materadmin/gi, 'Master Administrator') || 'Administrator'}!
             </h1>
             <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
-              {user?.email || 'masteradmin@tnv.org'} • Lead Academy Administrator
+              {user?.email || 'admin@tamilnaduvolunteers.org'} • Academy Administrator
             </p>
 
             <div className="flex flex-wrap items-center gap-2 pt-1.5">
@@ -140,7 +140,7 @@ export const AdminDashboard: React.FC = () => {
                 Active Administrator
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
-                Full Academy Governance
+                Admin Overview
               </span>
             </div>
           </div>
@@ -243,13 +243,13 @@ export const AdminDashboard: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <Badge variant="brand">Course-Specific Telemetry</Badge>
+              <Badge variant="brand">Course Overview</Badge>
             </div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-              Course Progress & Cohort Activity View
+              Course Progress & Student Activity
             </h2>
             <p className="text-xs text-slate-500">
-              Select any of your courses to inspect enrolled students, their completion velocity, assignments, and exam records.
+              Select any course to inspect enrolled students, progress, assignments, and exam scores.
             </p>
           </div>
 
@@ -270,7 +270,7 @@ export const AdminDashboard: React.FC = () => {
         {courses.length === 0 ? (
           <div className="text-center py-10 text-xs text-slate-500 space-y-3">
             <BookOpen className="w-10 h-10 text-slate-300 mx-auto" />
-            <p>You have not created any courses yet. Create a course to view activity telemetry.</p>
+            <p>You have not created any courses yet. Create a course to view student activity.</p>
             <Link to="/admin/courses/create">
               <Button variant="primary" size="sm">Create Course</Button>
             </Link>

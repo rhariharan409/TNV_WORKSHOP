@@ -117,7 +117,7 @@ export const AdminCourseCreate: React.FC = () => {
   const [level, setLevel] = useState('intermediate');
   const [durationHours, setDurationHours] = useState('');
   const [legacyDurationText, setLegacyDurationText] = useState<string | null>(null);
-  const [instructorName, setInstructorName] = useState(user?.full_name || 'Thamilaran');
+  const [instructorName, setInstructorName] = useState(user?.full_name || '');
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false);
   const [thumbnailError, setThumbnailError] = useState<string | null>(null);
@@ -321,7 +321,7 @@ export const AdminCourseCreate: React.FC = () => {
             setLegacyDurationText(c.duration || null);
           }
 
-          setInstructorName(c.instructor_name || user?.full_name || 'Thamilaran');
+          setInstructorName(c.instructor_name || user?.full_name || '');
           setThumbnailUrl(c.thumbnail_url && c.thumbnail_url !== '/tnv-logo.png' ? c.thumbnail_url : '');
           setWorkshopId(c.workshop_id || '');
           setIsPaid(Boolean(c.is_paid));
@@ -365,7 +365,7 @@ export const AdminCourseCreate: React.FC = () => {
         }
       })
       .catch((err: any) => {
-        setSaveErrorMsg(err?.message || 'Failed to load course details from Supabase.');
+        setSaveErrorMsg(err?.message || 'Could not load course details. Please try again.');
       })
       .finally(() => {
         setIsLoadingCourse(false);
@@ -896,7 +896,7 @@ export const AdminCourseCreate: React.FC = () => {
       level: level || 'intermediate',
       duration_hours: validHours,
       duration: formattedDuration,
-      instructor_name: instructorName.trim() || user?.full_name || 'Thamilaran',
+      instructor_name: instructorName.trim() || user?.full_name || 'Course Instructor',
       thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
       ...(workshopId ? { workshop_id: workshopId } : {}),
       ...(courseIdRef.current ? {} : { created_by: user?.id }),
@@ -968,7 +968,7 @@ export const AdminCourseCreate: React.FC = () => {
 
       setIsCoursePublished(true);
       setCourseStatus('published');
-      showSuccessBanner('Course published successfully! Placed into Published Courses.');
+      showSuccessBanner('Course published.');
       setTimeout(() => {
         navigate('/admin/courses?tab=published');
       }, 1200);
@@ -1011,8 +1011,8 @@ export const AdminCourseCreate: React.FC = () => {
         setCourseStatus('draft');
         showSuccessBanner(
           hadExistingId
-            ? 'Draft updated cleanly in Supabase without duplicates.'
-            : 'Draft saved in Supabase! You can finish remaining fields anytime before publishing.'
+            ? 'Draft updated.'
+            : 'Draft saved. You can finish the remaining details anytime before publishing.'
         );
       } else {
         showSuccessBanner(hadExistingId ? 'Course details updated.' : 'Draft created. Add modules and sessions next.');
@@ -1041,7 +1041,7 @@ export const AdminCourseCreate: React.FC = () => {
       await handleSaveExamForCourse(activeId);
       setIsCoursePublished(false);
       setCourseStatus('draft');
-      showSuccessBanner('Draft saved in Supabase cleanly without duplicates.');
+      showSuccessBanner('Draft saved.');
     } catch (err: any) {
       setSaveErrorMsg(`Error saving draft: ${err?.message || 'Unknown database error.'}`);
     } finally {
@@ -1842,7 +1842,7 @@ export const AdminCourseCreate: React.FC = () => {
             <Textarea
               label="Course Description *"
               rows={4}
-              placeholder="Comprehensive technical description of curriculum, target concepts, and hands-on outcomes..."
+              placeholder="Describe what this course covers and what students will learn..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               error={publishValidation.fieldErrors.description}
@@ -1974,7 +1974,7 @@ export const AdminCourseCreate: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
                 label="Instructor Name *"
-                placeholder="Instructor / Lead Architect"
+                placeholder="Instructor name"
                 value={instructorName}
                 onChange={(e) => setInstructorName(e.target.value)}
                 error={publishValidation.fieldErrors.instructorName}
@@ -3183,7 +3183,7 @@ export const AdminCourseCreate: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
                 label="Examination Title *"
-                placeholder="e.g. Masterclass Final Qualification Exam"
+                placeholder="e.g. Final Course Exam"
                 value={examTitle}
                 onChange={(e) => setExamTitle(e.target.value)}
                 required
@@ -3257,9 +3257,9 @@ export const AdminCourseCreate: React.FC = () => {
                       onClick={handleClearPlaceholders}
                       leftIcon={<Trash2 className="w-3.5 h-3.5" />}
                       className="font-bold text-xs"
-                      title="Purge all placeholder questions with empty or sample prompts"
+                      title="Remove incomplete questions"
                     >
-                      Remove Placeholders ({examQuestions.filter(isPlaceholderQuestion).length})
+                      Remove Incomplete ({examQuestions.filter(isPlaceholderQuestion).length})
                     </Button>
                   )}
 
@@ -3291,7 +3291,7 @@ export const AdminCourseCreate: React.FC = () => {
                     variant="outline"
                     size="sm"
                     onClick={handleAddSampleExamQuestion}
-                    leftIcon={<Sparkles className="w-3.5 h-3.5 text-amber-500" />}
+                    leftIcon={<Plus className="w-3.5 h-3.5" />}
                   >
                     Add Sample Question
                   </Button>
@@ -3438,7 +3438,7 @@ export const AdminCourseCreate: React.FC = () => {
                       variant="outline"
                       size="sm"
                       onClick={handleAddSampleExamQuestion}
-                      leftIcon={<Sparkles className="w-3.5 h-3.5 text-amber-500" />}
+                      leftIcon={<Plus className="w-3.5 h-3.5" />}
                     >
                       Add Sample Question
                     </Button>
@@ -3625,7 +3625,7 @@ export const AdminCourseCreate: React.FC = () => {
                   variant="outline"
                   size="sm"
                   onClick={() => certTemplateInputRef.current?.click()}
-                  leftIcon={isUploadingCertTemplate ? <Upload className="w-4 h-4 animate-bounce" /> : <Upload className="w-4 h-4 text-emerald-600" />}
+                  leftIcon={isUploadingCertTemplate ? <Clock className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4 text-emerald-600" />}
                   className="font-bold border-emerald-600/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                   disabled={isUploadingCertTemplate}
                 >
@@ -3948,7 +3948,7 @@ export const AdminCourseCreate: React.FC = () => {
                     try {
                       const activeId = await upsertCourseRecord(buildCoursePayload('draft'));
                       await handleSaveExamForCourse(activeId);
-                      showSuccessBanner('Draft saved in Supabase.');
+                      showSuccessBanner('Draft saved.');
                       navigate('/admin/courses');
                     } catch (err: any) {
                       setSaveErrorMsg(`Error saving draft: ${err?.message || 'Unknown error.'}`);

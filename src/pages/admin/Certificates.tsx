@@ -151,8 +151,8 @@ export const AdminCertificates: React.FC = () => {
       await loadData();
       showToast(
         isForceIssued
-          ? `Force Issued Certificate successfully authorized for student with real score of ${realScore}%!`
-          : `Course Certificate successfully approved and issued with verified score of ${realScore}%!`,
+          ? `Certificate issued (admin override, score: ${realScore}%).`
+          : `Course certificate issued (score: ${realScore}%).`,
         'success',
         4500
       );
@@ -495,7 +495,7 @@ export const AdminCertificates: React.FC = () => {
             Certificate Issuance & Distribution
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Authorize verifiable certificates of completion, manage force-issuance policies, dispatch PDF credentials, and review records.
+            Review student completion, issue course certificates, and send certificate emails.
           </p>
         </div>
 
@@ -843,7 +843,7 @@ export const AdminCertificates: React.FC = () => {
               Enrolled Students Course Progress & Bulk Certificate Dispatch
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Select eligible students, pick one template for the entire batch, and issue certificates + email PDFs via Edge Function.
+              Select eligible students, pick one template for the batch, and issue or email PDF certificates.
             </p>
           </div>
 
@@ -916,20 +916,22 @@ export const AdminCertificates: React.FC = () => {
           </div>
         </div>
 
-        {/* Batch failure-simulation toggle for QA testing */}
+        {/* Batch template notice */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>
             Same selected template applies uniformly to every certificate PDF and email in the batch.
           </span>
-          <label className="inline-flex items-center gap-1.5 cursor-pointer select-none font-medium text-slate-600 dark:text-slate-300">
-            <input
-              type="checkbox"
-              checked={simulateBatchFailure}
-              onChange={(e) => setSimulateBatchFailure(e.target.checked)}
-              className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-            />
-            <span>Simulate email send failure (QA test)</span>
-          </label>
+          {import.meta.env.DEV && (
+            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none font-medium text-slate-600 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={simulateBatchFailure}
+                onChange={(e) => setSimulateBatchFailure(e.target.checked)}
+                className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+              />
+              <span>Simulate email failure (Dev only)</span>
+            </label>
+          )}
         </div>
 
         <div className="space-y-3">
@@ -996,7 +998,7 @@ export const AdminCertificates: React.FC = () => {
                       </span>
                       {isEligible && !alreadyHas ? (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white flex items-center gap-1 shadow-xs">
-                          <Sparkles className="w-3 h-3" /> {statusLabel}
+                          <CheckCircle2 className="w-3 h-3" /> {statusLabel}
                         </span>
                       ) : !alreadyHas ? (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
@@ -1119,8 +1121,8 @@ export const AdminCertificates: React.FC = () => {
       <Modal
         isOpen={Boolean(reviewModalData)}
         onClose={() => setReviewModalData(null)}
-        title="Student Academic Record & Certification Review"
-        description="Comprehensive review of course curriculum completion and proctored examination telemetry"
+        title="Student Completion & Certificate Review"
+        description="Review course completion and examination results before issuing a certificate"
         maxWidth="lg"
       >
         {reviewModalData && (
@@ -1177,7 +1179,7 @@ export const AdminCertificates: React.FC = () => {
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <GraduationCap className="w-4 h-4 text-purple-600" />
-                  Proctored Technical Examination Performance
+                  Final Exam Performance
                 </span>
                 {reviewModalData.courseExam ? (
                   <Badge variant={reviewModalData.passedAttempt ? 'success' : 'destructive'}>
@@ -1240,8 +1242,8 @@ export const AdminCertificates: React.FC = () => {
               <h5 className="font-bold text-xs flex items-center gap-1.5 mb-1">
                 {reviewModalData.isEligible ? (
                   <>
-                    <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
-                    {reviewModalData.statusLabel} — Official Certification Ready
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    {reviewModalData.statusLabel} — Ready to Issue
                   </>
                 ) : (
                   <>
@@ -1252,10 +1254,10 @@ export const AdminCertificates: React.FC = () => {
               </h5>
               <p className="text-[11px]">
                 {reviewModalData.isEligible
-                  ? `Student has satisfied 100% of academic criteria${reviewModalData.courseExam ? ` and achieved a passing score of ${reviewModalData.passedAttempt?.percentage}% on the proctored examination` : ''}. You may approve and issue the verifiable certificate.`
+                  ? `Student has completed 100% of required modules${reviewModalData.courseExam ? ` and passed the final exam (${reviewModalData.passedAttempt?.percentage}%)` : ''}. You can approve and issue the certificate.`
                   : reviewModalData.courseExam
-                    ? 'Student must complete all curriculum lectures and score above the passing benchmark on the final examination to earn 100% completion.'
-                    : 'Student must complete all curriculum lectures to reach 100% completion.'}
+                    ? 'Student must complete all required modules and pass the final examination.'
+                    : 'Student must complete all required modules to become eligible.'}
               </p>
             </div>
 
@@ -1289,8 +1291,8 @@ export const AdminCertificates: React.FC = () => {
       <Modal
         isOpen={Boolean(forceIssueModalData)}
         onClose={() => setForceIssueModalData(null)}
-        title="Authorize Force-Issued Certificate"
-        description="Administrative override to issue a verifiable course credential"
+        title="Issue Certificate (Admin Override)"
+        description="Manually issue a course certificate to this student"
         maxWidth="md"
       >
         {forceIssueModalData && (
@@ -1298,16 +1300,16 @@ export const AdminCertificates: React.FC = () => {
             <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 space-y-1.5">
               <h4 className="font-bold flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                Administrative Force Issue Notice
+                Manual Issuance Notice
               </h4>
               <p>
-                You are about to issue an official credential to <strong>{forceIssueModalData.studentName}</strong> for <strong>{forceIssueModalData.courseTitle}</strong>.
+                You are about to manually issue a certificate to <strong>{forceIssueModalData.studentName}</strong> for <strong>{forceIssueModalData.courseTitle}</strong>.
               </p>
               <ul className="list-disc list-inside space-y-0.5 text-[11px] pt-1">
-                <li>Real Completion Score to record: <strong>{forceIssueModalData.realScore}%</strong></li>
-                <li>Course Minimum Policy Threshold: <strong>{forceIssueModalData.threshold}%</strong></li>
-                <li>The certificate will be flagged with <code>is_force_issued = true</code>.</li>
-                <li>Force-issued certificates can be individually revoked if needed.</li>
+                <li>Recorded Completion Score: <strong>{forceIssueModalData.realScore}%</strong></li>
+                <li>Minimum Policy Threshold: <strong>{forceIssueModalData.threshold}%</strong></li>
+                <li>This action will be recorded in the admin audit log as manually issued.</li>
+                <li>Issued certificates can be revoked later if needed.</li>
               </ul>
             </div>
 

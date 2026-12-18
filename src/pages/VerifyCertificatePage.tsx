@@ -77,11 +77,11 @@ export const VerifyCertificatePage: React.FC = () => {
       <div className="text-center space-y-3 max-w-xl mx-auto">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 text-xs font-semibold">
           <Award className="w-4 h-4 text-amber-600" />
-          <span>Official Public Verification Registry</span>
+          <span>Certificate Verification</span>
         </div>
         <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white">Verify TNV Workshop Certificate</h1>
         <p className="text-xs text-slate-500">
-          Authenticate credentials issued by the TNV Workshop Academy. Enter the certificate number printed at the bottom of the document.
+          Enter the certificate ID printed on the document to check its validity.
         </p>
       </div>
 
@@ -91,7 +91,7 @@ export const VerifyCertificatePage: React.FC = () => {
           type="text"
           value={searchId}
           onChange={(e) => setSearchId(e.target.value)}
-          placeholder="e.g. TNV-2024-89312"
+          placeholder="Enter certificate ID (e.g. TNV-2026-C123456)"
           className="flex-1 h-11 px-4 rounded-xl border border-slate-300 bg-white text-sm uppercase font-mono tracking-wider focus:outline-none focus:ring-2 focus:ring-brand-500 dark:border-slate-800 dark:bg-slate-900 dark:text-white"
           required
         />
@@ -144,31 +144,20 @@ export const VerifyCertificatePage: React.FC = () => {
                       {verifiedCert.course_title || verifiedCert.workshop_title || 'TNV Workshop Curriculum'}
                     </span>
                   </div>
-                  {(verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null) ||
-                  verifiedCert.grade ||
-                  verifiedCert.is_force_issued ? (
+                  {((verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null) ||
+                  verifiedCert.grade) ? (
                     <div>
-                      {(verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null) ||
-                      verifiedCert.grade ? (
-                        <>
-                          <span className="text-slate-500 block">Overall Score & Grade:</span>
-                          <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                            {verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null
-                              ? `${verifiedCert.overall_score}%`
-                              : ''}
-                            {verifiedCert.grade
-                              ? verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null
-                                ? ` (${verifiedCert.grade})`
-                                : verifiedCert.grade
-                              : ''}
-                          </span>
-                        </>
-                      ) : null}
-                      {verifiedCert.is_force_issued && (
-                        <span className="ml-2 inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                          Force Issued
-                        </span>
-                      )}
+                      <span className="text-slate-500 block">Overall Score & Grade:</span>
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                        {verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null
+                          ? `${verifiedCert.overall_score}%`
+                          : ''}
+                        {verifiedCert.grade
+                          ? verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null
+                            ? ` (${verifiedCert.grade})`
+                            : verifiedCert.grade
+                          : ''}
+                      </span>
                     </div>
                   ) : null}
                   <div>
@@ -201,7 +190,7 @@ export const VerifyCertificatePage: React.FC = () => {
               <XCircle className="w-12 h-12 text-rose-500 mx-auto" />
               <h3 className="font-bold text-base text-rose-900 dark:text-rose-300">Invalid or Unrecognized Certificate</h3>
               <p className="text-xs text-rose-700 dark:text-rose-400 max-w-sm mx-auto">
-                No active certificate matching "{searchId}" was found in our registry. Please verify the code or contact support@tnvworkshop.edu.in.
+                No active certificate matching "{searchId}" was found in our records. Please check the certificate ID or contact contact@tamilnaduvolunteers.org.
               </p>
             </Card>
           )}

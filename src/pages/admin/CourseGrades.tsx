@@ -46,7 +46,7 @@ export const AdminCourseGrades: React.FC = () => {
           Course Not Assigned
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          You can only view grades for courses assigned to you in <code className="font-mono">course_admins</code>.
+          You can only view grades for courses assigned to you.
         </p>
         <Link to="/admin/courses">
           <Button variant="outline" size="sm">

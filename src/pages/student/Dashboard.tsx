@@ -232,7 +232,7 @@ export const StudentDashboard: React.FC = () => {
                 Enrolled Student
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
-                Academic Year 2026-2027
+                {new Date().getFullYear()}–{new Date().getFullYear() + 1} Batch
               </span>
             </div>
           </div>
@@ -354,7 +354,7 @@ export const StudentDashboard: React.FC = () => {
               Overall Progress
             </span>
             <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
-              <Sparkles className="w-4 h-4" />
+              <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white">
@@ -529,7 +529,7 @@ export const StudentDashboard: React.FC = () => {
                           </span>
                           <h4 className="font-bold text-sm text-slate-900 dark:text-white line-clamp-1">{c.title}</h4>
                           <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
-                            {c.description || 'Hands-on practical course curriculum.'}
+                            {c.description || 'Structured video lessons and assignments.'}
                           </p>
                         </div>
                         <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
@@ -555,7 +555,7 @@ export const StudentDashboard: React.FC = () => {
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Video className="w-5 h-5 text-brand-600" />
-                <span>Upcoming Live Masterclasses</span>
+                <span>Upcoming Live Sessions</span>
               </h2>
               <Link to="/student/live-sessions" className="text-xs font-semibold text-brand-600 hover:underline">
                 View Schedule
@@ -565,7 +565,7 @@ export const StudentDashboard: React.FC = () => {
             <div className="space-y-3">
               {liveSessions.length === 0 ? (
                 <Card className="p-5 text-center text-xs text-slate-400">
-                  No upcoming live masterclasses scheduled.
+                  No upcoming live sessions scheduled.
                 </Card>
               ) : (
                 liveSessions.slice(0, 2).map((ls) => {
@@ -585,8 +585,8 @@ export const StudentDashboard: React.FC = () => {
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
                           {isLive ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black text-rose-600 animate-pulse">
-                              <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping" />
+                            <span className="inline-flex items-center gap-1 text-[10px] font-black text-rose-600">
+                              <span className="w-2 h-2 rounded-full bg-rose-600" />
                               LIVE NOW
                             </span>
                           ) : isEnded ? (
@@ -595,7 +595,7 @@ export const StudentDashboard: React.FC = () => {
                             <span className="text-[10px] font-bold text-brand-600">Upcoming</span>
                           )}
                           <span className="text-[10px] font-semibold text-slate-400">
-                            {ls.course?.title || 'Course Masterclass'}
+                            {ls.course?.title || 'Live Session'}
                           </span>
                         </div>
                         <h4 className="font-bold text-sm text-slate-900 dark:text-white">{ls.title}</h4>
@@ -762,7 +762,7 @@ export const StudentDashboard: React.FC = () => {
                     /* Not yet completed - Available -> Clickable Start button */
                     <Link to="/student/examinations" className="block pt-1">
                       <Button variant="primary" size="sm" className="w-full font-bold">
-                        Start Proctored Exam
+                        Start Exam
                       </Button>
                     </Link>
                   )}

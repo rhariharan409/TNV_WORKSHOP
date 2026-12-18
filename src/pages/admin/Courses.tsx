@@ -137,7 +137,7 @@ export const AdminCourses: React.FC = () => {
             Course Management
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Displaying courses managed by {user?.full_name || 'Admin'}. Draft courses remain in Main section; published courses move to Published Courses.
+            Courses managed by {user?.full_name || 'Admin'}. Draft courses stay here until you publish them.
           </p>
         </div>
 

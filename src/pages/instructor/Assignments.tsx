@@ -596,7 +596,7 @@ export const InstructorAssignments: React.FC<InstructorAssignmentsProps> = ({ co
 
           <Input
             label="Assignment Title *"
-            placeholder="e.g. Multi-Tenant RLS Policy Implementation"
+            placeholder="e.g. Build a Responsive Portfolio Page"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required

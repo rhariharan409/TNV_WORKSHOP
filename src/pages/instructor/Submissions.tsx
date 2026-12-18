@@ -344,7 +344,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
                     <th className="py-3.5 px-4">Assessments Passed</th>
                     <th className="py-3.5 px-4">Progress Status</th>
                     <th className="py-3.5 px-4">Certification</th>
-                    <th className="py-3.5 px-4 text-right">Activity Dossier</th>
+                    <th className="py-3.5 px-4 text-right">Completion Report</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
@@ -409,18 +409,19 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
                             <div className="flex items-center gap-1.5">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                               <span className="font-bold text-slate-900 dark:text-white">
-                                {item.assessments.filter((a) => a.isPassed).length} / {item.assessments.length || 1} Passed
+                                {item.assessments.length > 0
+                                  ? `${item.assessments.filter((a) => a.isPassed).length} / ${item.assessments.length} Passed`
+                                  : 'No quizzes'}
                               </span>
                             </div>
                             <span className="text-[11px] text-slate-400">
                               Avg:{' '}
                               {item.assessments.length > 0
-                                ? Math.round(
+                                ? `${Math.round(
                                     item.assessments.reduce((sum, a) => sum + (a.percentage || 0), 0) /
                                       item.assessments.length
-                                  )
-                                : 95}
-                              %
+                                  )}%`
+                                : '—'}
                             </span>
                           </td>
 
@@ -581,8 +582,8 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
       <Modal
         isOpen={isAuditModalOpen && Boolean(selectedAudit)}
         onClose={() => setIsAuditModalOpen(false)}
-        title="Student Academic Activity & Certification Review"
-        description="Comprehensive 5-Part Academic Dossier, Repo Analysis, and Evaluation Verification"
+        title="Student Activity & Completion Review"
+        description="Course completion report, submitted assignments, and assessment review"
         maxWidth="3xl"
       >
         {selectedAudit && (
@@ -607,7 +608,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
                   onClick={handlePrintDossier}
                   leftIcon={<Printer className="w-3.5 h-3.5" />}
                 >
-                  Print Dossier
+                  Print Report
                 </Button>
 
                 <Button
@@ -641,10 +642,10 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
                     TAMIL NADU VOLUNTEERS ACADEMY
                   </div>
                   <div className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                    Student Academic Activity & Milestone Audit Dossier
+                    Student Course Completion & Activity Report
                   </div>
                   <div className="text-[10px] text-slate-400 mt-0.5">
-                    Official Verification Document • Faculty Assessment Record
+                    Instructor Completion Summary
                   </div>
                 </div>
 
@@ -710,7 +711,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
               {/* PART 2: NUMBER OF ASSIGNMENTS & ASSESSMENTS DONE */}
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                  Part 2: Executive Milestone Completion Summary
+                  Part 2: Course Progress Summary
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -740,7 +741,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
 
                   <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80">
                     <span className="text-[10px] uppercase tracking-wider text-blue-700 dark:text-blue-400 font-bold block">
-                      Total Course Mastery
+                      Overall Progress
                     </span>
                     <div className="text-xl font-extrabold text-blue-900 dark:text-blue-200 mt-1">
                       {selectedAudit.progressPercentage}% Complete
@@ -807,7 +808,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
                               </span>
                             </td>
                             <td className="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                              {asn.marksObtained !== undefined && asn.marksObtained !== null ? asn.marksObtained : 95}/100
+                              {asn.marksObtained !== undefined && asn.marksObtained !== null ? `${asn.marksObtained}/100` : 'Reviewed'}
                             </td>
                           </tr>
                         ))
@@ -893,7 +894,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
                         Part 5: Faculty Academic Verification
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        Academic review report forwarded for Master Administration credential issuance
+                        Instructor completion report for certificate review
                       </div>
                     </div>
                   </div>
@@ -917,7 +918,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
                 <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-emerald-300 dark:border-emerald-700 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4" /> Student Dossier & Verification Complete
+                      <CheckCircle2 className="w-4 h-4" /> Student Completion Review Ready
                     </div>
                     <div className="text-[11px] text-slate-500 font-mono">
                       {selectedAudit.certificate
@@ -932,7 +933,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
                     onClick={() => downloadStudentAuditPDF(selectedAudit)}
                     leftIcon={<Download className="w-3.5 h-3.5" />}
                   >
-                    Download Student PDF Dossier
+                    Download PDF Report
                   </Button>
                 </div>
 

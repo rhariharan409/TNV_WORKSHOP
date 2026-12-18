@@ -31,7 +31,7 @@ import {
   Pencil,
   StopCircle,
   BookOpen,
-  Sparkles,
+  CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
 
@@ -187,13 +187,13 @@ export const AdminLiveSessions: React.FC = () => {
         });
         setModalOpen(false);
         setEditingSession(null);
-        const msg = `Live Masterclass "${title.trim()}" updated successfully.`;
+        const msg = `Live session "${title.trim()}" updated successfully.`;
         setSuccessMessage(msg);
         showToast(msg, 'success', 4500);
       } else {
         await dataProvider.createLiveSession({
           title: title.trim(),
-          description: description.trim() || `Live technical masterclass for ${selectedCourse?.title || 'the course'}`,
+          description: description.trim() || `Live session for ${selectedCourse?.title || 'the course'}`,
           course_id: courseId,
           scheduled_date: scheduledDate,
           start_time: startTime,
@@ -208,7 +208,7 @@ export const AdminLiveSessions: React.FC = () => {
         setModalOpen(false);
         setMeetingLink('');
         setMeetingLinkError(null);
-        const msg = `Live Masterclass "${title.trim()}" scheduled successfully for ${selectedCourse?.title || 'the course'}.`;
+        const msg = `Live session "${title.trim()}" scheduled successfully for ${selectedCourse?.title || 'the course'}.`;
         setSuccessMessage(msg);
         showToast(msg, 'success', 4500);
       }
@@ -295,7 +295,7 @@ export const AdminLiveSessions: React.FC = () => {
       {successMessage && (
         <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-3 text-xs font-semibold">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
             <span>{successMessage}</span>
           </div>
           <button
@@ -322,7 +322,7 @@ export const AdminLiveSessions: React.FC = () => {
           <Card className="p-12 text-center text-xs text-slate-500 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
             <Video className="w-10 h-10 mx-auto text-slate-400 mb-3" />
             <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200">
-              No live masterclasses scheduled yet
+              No live sessions scheduled yet
             </h3>
             <p className="text-slate-400 mt-1 max-w-sm mx-auto">
               Click &quot;Schedule Live Session&quot; to pick an active course, set your Google Meet link, and notify students.
@@ -353,8 +353,8 @@ export const AdminLiveSessions: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-2">
                       {/* Live status badge */}
                       {timing.isLive ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 animate-pulse">
-                          <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping" />
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                          <span className="w-2 h-2 rounded-full bg-rose-600" />
                           LIVE NOW
                         </span>
                       ) : (
@@ -379,7 +379,7 @@ export const AdminLiveSessions: React.FC = () => {
                       <Badge variant="brand">{s.platform || 'Google Meet'}</Badge>
 
                       <span className="text-[11px] text-slate-400">
-                        Instructor: {s.instructor_name || 'Thamilaran'}
+                        Instructor: {s.instructor_name || 'Course Instructor'}
                       </span>
                     </div>
 
@@ -498,7 +498,7 @@ export const AdminLiveSessions: React.FC = () => {
           setMeetingLinkError(null);
           setFormError(null);
         }}
-        title={editingSession ? 'Edit Live Masterclass' : 'Schedule Live Masterclass'}
+        title={editingSession ? 'Edit Live Session' : 'Schedule Live Session'}
         description="Set course, date, time and video conference link"
         maxWidth="md"
       >

@@ -34,14 +34,14 @@ export const RegisterPage: React.FC = () => {
     const res = await signInWithGoogle();
     setIsLoading(false);
     if (!res.success) {
-      setError(res.error || 'Failed to authenticate in demo mode.');
+      setError(res.error || 'Could not sign in with Google. Please try again.');
     }
   };
 
   return (
     <AuthCardLayout
       welcomeTitle="Join TNV Workshop!"
-      welcomeSubtitle="Register with your verified Google account to access technical learning modules, hands-on assignments, and official certifications."
+      welcomeSubtitle="Sign up with your Google account to access courses, assignments, and certificates."
     >
       <div className="space-y-5">
         <div className="text-center space-y-1">

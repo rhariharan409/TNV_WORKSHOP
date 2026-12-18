@@ -268,7 +268,7 @@ export const PaidCoursePayPage: React.FC = () => {
       <div className="max-w-3xl mx-auto py-16 text-center space-y-4">
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#1b6b3a] border-t-transparent mx-auto" />
         <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Creating secure server payment intent...
+          Preparing payment details...
         </p>
       </div>
     );

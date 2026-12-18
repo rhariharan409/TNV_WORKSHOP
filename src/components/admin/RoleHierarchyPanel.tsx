@@ -78,17 +78,13 @@ export const RoleHierarchyPanel: React.FC = () => {
             </h2>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Live permission hierarchy loaded from{' '}
-            <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[11px]">
-              public.role_permissions
-            </code>
-            : Master Admin &gt; Super Admin &gt; Admin &gt; Admin Assistant &gt; Instructor &gt; Student
+            Role Hierarchy: Master Admin &gt; Super Admin &gt; Admin &gt; Admin Assistant &gt; Instructor &gt; Student
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={dataSource === 'database' ? 'success' : 'warning'}>
-            {loading ? 'Loading RBAC...' : dataSource === 'database' ? 'Live DB Synced' : 'Seed Fallback'}
+            {loading ? 'Loading...' : dataSource === 'database' ? 'Synced' : 'Default'}
           </Badge>
           <Badge variant="brand">Your Role: {getRoleDisplayLabel(currentRole)}</Badge>
           <button
@@ -96,7 +92,7 @@ export const RoleHierarchyPanel: React.FC = () => {
             onClick={() => void loadRolePermissions()}
             disabled={loading}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-            title="Refresh permissions from Supabase"
+            title="Refresh permissions"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -125,22 +121,6 @@ export const RoleHierarchyPanel: React.FC = () => {
             )}
           </React.Fragment>
         ))}
-      </div>
-
-      {/* Audit Notice (non-destructive inspection mode) */}
-      <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200">
-        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <p className="font-bold">
-            RBAC Audit Notice (Master Admin Restriction Pending Confirmation)
-          </p>
-          <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 leading-relaxed">
-            Currently, Master Admin (Level 6) still retains full platform access including Courses, Certificates,
-            Templates, and Content across sidebar navigation, routes, and SQL RLS helpers (
-            <code>has_permission</code> / <code>is_assigned_admin</code> / <code>is_super_admin</code>). Admin Assistant
-            (Level 3) is defined in PostgreSQL <code>role_permissions</code>, pending route and assignment UI wiring.
-          </p>
-        </div>
       </div>
 
       {/* Role Cards */}
@@ -252,11 +232,11 @@ export const RoleHierarchyPanel: React.FC = () => {
         })}
       </div>
 
-      {/* Current Session Live RPC Permissions */}
+      {/* Current Session Permissions */}
       {currentSessionPermissions.length > 0 && (
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
-            Active Session RPC Permissions ({currentSessionPermissions.length}):
+            Your Permissions ({currentSessionPermissions.length}):
           </p>
           <div className="flex flex-wrap gap-1.5">
             {currentSessionPermissions.map((perm) => (

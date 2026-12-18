@@ -44,7 +44,7 @@ export const PublicNavbar: React.FC = () => {
               translate="no"
               className="notranslate block font-display text-[10px] sm:text-xs font-semibold text-brand-green dark:text-emerald-400 mt-0.5 truncate"
             >
-              தமிழ்நாடு தன்னார்வலர்கள் • Workshop Platform
+              தமிழ்நாடு தன்னார்வலர்கள் • TNV Workshop
             </span>
           </div>
         </Link>

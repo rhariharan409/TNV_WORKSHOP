@@ -92,7 +92,7 @@ export const NotificationsPage: React.FC = () => {
             )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Stay informed on enrollment approvals, assignment evaluations, exams, and live masterclass alerts.
+            Stay updated on enrollment approvals, assignment reviews, exams, and live session alerts.
           </p>
         </div>
 

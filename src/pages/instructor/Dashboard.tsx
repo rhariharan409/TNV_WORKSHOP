@@ -92,7 +92,7 @@ export const InstructorDashboard: React.FC = () => {
           allSubmissions = instData.submissions || [];
           allAssignments = instData.assignments || [];
         }
-      } catch {}
+      } catch { }
 
       if (allEnrollments.length === 0 && allSubmissions.length === 0) {
         try {
@@ -104,7 +104,7 @@ export const InstructorDashboard: React.FC = () => {
           allEnrollments = enrs;
           allSubmissions = subs;
           allAssignments = asns;
-        } catch {}
+        } catch { }
       }
 
       const statsMap: Record<string, CourseCardStats> = {};
@@ -136,7 +136,7 @@ export const InstructorDashboard: React.FC = () => {
         try {
           const myPending = await dataProvider.getCourseAssignmentRequests('pending', user.id);
           setPendingRequestsCount(myPending.length);
-        } catch {}
+        } catch { }
       }
     } catch (err) {
       console.error('Error loading instructor dashboard:', err);
@@ -255,7 +255,7 @@ export const InstructorDashboard: React.FC = () => {
                 Instructor Console
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
-                Tier 2: Assigned Scope
+                Assigned Courses
               </span>
             </div>
           </div>
@@ -356,24 +356,24 @@ export const InstructorDashboard: React.FC = () => {
               {metrics?.totalExams ?? 0}
             </div>
             <p className="text-xs text-slate-500">
-              {metrics?.totalExamAttempts ?? 0} Proctored Submissions Completed
+              {metrics?.totalExamAttempts ?? 0} Exam Attempts Completed
             </p>
           </Card>
         </div>
       )}
 
-      {/* Course Cohort Activity View (Matching Master Admin Page from Image 4) */}
+      {/* Course Cohort Activity View */}
       <Card className="p-6 sm:p-8 space-y-6 border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <Badge variant="brand">Course-Specific Telemetry</Badge>
+              <Badge variant="brand">Course Overview</Badge>
             </div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-              Course Progress & Cohort Activity View
+              Course Progress & Student Activity
             </h2>
             <p className="text-xs text-slate-500">
-              Inspect students enrolled in your assigned curricula, their progression velocity, assignments, and exam attempts.
+              Inspect students enrolled in your assigned courses, their progress, assignments, and exam scores.
             </p>
           </div>
 
@@ -518,9 +518,8 @@ export const InstructorDashboard: React.FC = () => {
 
                             <td className="p-3">
                               <span
-                                className={`font-semibold text-xs ${
-                                  studentSubs.length > 0 ? 'text-[#1b6b3a]' : 'text-slate-500'
-                                }`}
+                                className={`font-semibold text-xs ${studentSubs.length > 0 ? 'text-[#1b6b3a]' : 'text-slate-500'
+                                  }`}
                               >
                                 {studentSubs.length} Submitted
                               </span>
@@ -530,13 +529,12 @@ export const InstructorDashboard: React.FC = () => {
                               {studentAttempts.length > 0 ? (
                                 <div>
                                   <span
-                                    className={`font-bold block ${
-                                      passedAttempt
+                                    className={`font-bold block ${passedAttempt
                                         ? 'text-emerald-600'
                                         : (latestAttempt?.percentage || 0) > 0
-                                        ? 'text-amber-600'
-                                        : 'text-rose-600'
-                                    }`}
+                                          ? 'text-amber-600'
+                                          : 'text-rose-600'
+                                      }`}
                                   >
                                     {latestAttempt?.score ?? 0} / {latestAttempt?.total_marks ?? 20} (
                                     {Math.round(latestAttempt?.percentage || 0)}%)
@@ -659,11 +657,10 @@ export const InstructorDashboard: React.FC = () => {
                           {course.category || 'Course'}
                         </span>
                         <span
-                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                            course.is_published
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${course.is_published
                               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                               : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                          }`}
+                            }`}
                         >
                           {course.is_published ? 'Published' : 'Draft'}
                         </span>
@@ -698,11 +695,10 @@ export const InstructorDashboard: React.FC = () => {
                             <span className="font-medium">Pending Submissions</span>
                           </div>
                           <span
-                            className={`text-2xl font-black ${
-                              stats.pendingSubmissions > 0
+                            className={`text-2xl font-black ${stats.pendingSubmissions > 0
                                 ? 'text-amber-600 dark:text-amber-400'
                                 : 'text-slate-900 dark:text-white'
-                            }`}
+                              }`}
                           >
                             {stats.pendingSubmissions}
                           </span>
@@ -745,8 +741,8 @@ export const InstructorDashboard: React.FC = () => {
                 <GraduationCap className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="font-bold text-sm text-slate-900 dark:text-white">Examinations (10-Question)</h4>
-                <p className="text-[11px] text-slate-400 mt-0.5">Author proctored technical exams</p>
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white">Examinations</h4>
+                <p className="text-[11px] text-slate-400 mt-0.5">Create and manage course exams</p>
               </div>
             </div>
           </Card>

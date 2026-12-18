@@ -135,7 +135,7 @@ export const AvailableCourses: React.FC = () => {
           <Compass className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
           <h3 className="font-bold text-base text-slate-900 dark:text-white">No Published Courses Yet</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            Our instructional team is finalizing upcoming cloud and systems courses. Check back soon!
+            New courses are being prepared and will appear here once published.
           </p>
         </Card>
       ) : (
@@ -431,7 +431,7 @@ export const AvailableCourses: React.FC = () => {
         description={
           isPaidEnrollmentSuccess
             ? 'Your payment reference has been recorded and submitted for approval'
-            : 'Your enrollment record has been confirmed in Supabase'
+            : 'You are now enrolled in this course'
         }
         maxWidth="sm"
       >

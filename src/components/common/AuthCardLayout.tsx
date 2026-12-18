@@ -11,7 +11,7 @@ interface AuthCardLayoutProps {
 export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
   children,
   welcomeTitle = 'Welcome back!',
-  welcomeSubtitle = 'Your events, tasks, certificates and learning modules are waiting. Sign in to pick up where your learning journey left off.',
+  welcomeSubtitle = 'Sign in to access your courses, assignments, and certificates.',
 }) => {
   const { theme, toggleTheme } = useTheme();
 
@@ -88,7 +88,7 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
             </h2>
 
             <div className="inline-block px-3 py-1 rounded-full bg-tnv-green-tint text-tnv-green-hover dark:bg-emerald-950/70 dark:text-emerald-300 font-black text-[11px] tracking-wider uppercase">
-              TNV WORKSHOP WEBSITE
+              TNV Workshop
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-300 font-medium leading-relaxed max-w-sm mx-auto">

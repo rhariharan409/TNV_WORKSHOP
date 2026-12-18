@@ -385,7 +385,7 @@ export const AdminSubmissions: React.FC = () => {
                     <th className="py-3.5 px-4">Assessments Passed</th>
                     <th className="py-3.5 px-4">Progress Status</th>
                     <th className="py-3.5 px-4">Certification</th>
-                    <th className="py-3.5 px-4 text-right">Activity Dossier</th>
+                    <th className="py-3.5 px-4 text-right">Completion Report</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
@@ -431,17 +431,17 @@ export const AdminSubmissions: React.FC = () => {
                               {item.course.title}
                             </span>
                             <span className="text-[11px] text-slate-400">
-                              Instructor: {item.course.instructor_name || 'Thamilaran'}
+                              Instructor: {item.course.instructor_name || 'Course Instructor'}
                             </span>
                           </td>
 
                           {/* Assignment Deliverables */}
                           <td className="py-3.5 px-4 max-w-[200px]">
                             <span className="font-semibold text-slate-900 dark:text-white block truncate" title={assignmentTitles}>
-                              {item.assignments[0]?.title || 'CREATE AN HTML PAGE'}
+                              {item.assignments[0]?.title || 'No assignment'}
                             </span>
                             <span className="text-[11px] text-brand-600 dark:text-brand-400 font-mono">
-                              {item.assignments.length} deliverable(s) logged
+                              {item.assignments.length} submission(s)
                             </span>
                           </td>
 
@@ -450,18 +450,19 @@ export const AdminSubmissions: React.FC = () => {
                             <div className="flex items-center gap-1.5">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                               <span className="font-bold text-slate-900 dark:text-white">
-                                {item.assessments.filter((a) => a.isPassed).length} / {item.assessments.length || 1} Passed
+                                {item.assessments.length > 0
+                                  ? `${item.assessments.filter((a) => a.isPassed).length} / ${item.assessments.length} Passed`
+                                  : 'No quizzes'}
                               </span>
                             </div>
                             <span className="text-[11px] text-slate-400">
                               Avg:{' '}
                               {item.assessments.length > 0
-                                ? Math.round(
+                                ? `${Math.round(
                                     item.assessments.reduce((sum, a) => sum + (a.percentage || 0), 0) /
                                       item.assessments.length
-                                  )
-                                : 95}
-                              %
+                                  )}%`
+                                : '—'}
                             </span>
                           </td>
 
@@ -596,8 +597,8 @@ export const AdminSubmissions: React.FC = () => {
       <Modal
         isOpen={isAuditModalOpen && Boolean(selectedAudit)}
         onClose={() => setIsAuditModalOpen(false)}
-        title="Student Academic Activity & Certification Review"
-        description="Comprehensive 5-Part Academic Dossier, Repo Analysis, and Final Certification Approval"
+        title="Student Activity & Certificate Review"
+        description="Course completion report, submitted assignments, and certificate approval"
         maxWidth="3xl"
       >
         {selectedAudit && (
@@ -622,7 +623,7 @@ export const AdminSubmissions: React.FC = () => {
                   onClick={handlePrintDossier}
                   leftIcon={<Printer className="w-3.5 h-3.5" />}
                 >
-                  Print Dossier
+                  Print Report
                 </Button>
 
                 <Button
@@ -647,13 +648,13 @@ export const AdminSubmissions: React.FC = () => {
             {/* Success Alert if Certificate Just Issued */}
             {certSuccessMessage && (
               <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 flex items-center gap-3 no-print">
-                <Sparkles className="w-5 h-5 text-emerald-600 shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <div className="text-xs font-semibold">{certSuccessMessage}</div>
               </div>
             )}
 
             {/* ======================================================== */}
-            {/* PRINTABLE DOSSIER SHEET (Styled like physical A4 Paper)   */}
+            {/* PRINTABLE COMPLETION REPORT                              */}
             {/* ======================================================== */}
             <div
               id="printable-dossier"
@@ -666,10 +667,10 @@ export const AdminSubmissions: React.FC = () => {
                     TAMIL NADU VOLUNTEERS ACADEMY
                   </div>
                   <div className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                    Student Academic Activity & Milestone Audit Dossier
+                    Student Course Completion & Activity Report
                   </div>
                   <div className="text-[10px] text-slate-400 mt-0.5">
-                    Official Verification Document • Autonomous Learning Verification System
+                    TNV Workshop Completion Summary
                   </div>
                 </div>
 
@@ -725,9 +726,9 @@ export const AdminSubmissions: React.FC = () => {
                     </div>
 
                     <div className="text-left sm:text-right">
-                      <span className="text-slate-400 text-[10px] uppercase block font-semibold">Lead Instructor</span>
+                      <span className="text-slate-400 text-[10px] uppercase block font-semibold">Instructor</span>
                       <span className="font-medium text-slate-800 dark:text-slate-200">
-                        {selectedAudit.course.instructor_name || 'Thamilaran (Admin)'}
+                        {selectedAudit.course.instructor_name || user?.full_name || 'Course Instructor'}
                       </span>
                     </div>
                   </div>
@@ -739,7 +740,7 @@ export const AdminSubmissions: React.FC = () => {
               {/* ---------------------------------------------------- */}
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                  Part 2: Executive Milestone Completion Summary
+                  Part 2: Course Progress Summary
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -769,7 +770,7 @@ export const AdminSubmissions: React.FC = () => {
 
                   <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80">
                     <span className="text-[10px] uppercase tracking-wider text-blue-700 dark:text-blue-400 font-bold block">
-                      Total Course Mastery
+                      Overall Progress
                     </span>
                     <div className="text-xl font-extrabold text-blue-900 dark:text-blue-200 mt-1">
                       100% Complete
@@ -838,7 +839,7 @@ export const AdminSubmissions: React.FC = () => {
                               </span>
                             </td>
                             <td className="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                              {asn.marksObtained !== undefined && asn.marksObtained !== null ? asn.marksObtained : 95}/100
+                              {asn.marksObtained !== undefined && asn.marksObtained !== null ? `${asn.marksObtained}/100` : 'Reviewed'}
                             </td>
                           </tr>
                         ))
@@ -925,10 +926,10 @@ export const AdminSubmissions: React.FC = () => {
                     <Award className="w-6 h-6 text-brand-600 dark:text-brand-400" />
                     <div>
                       <div className="text-sm font-black tracking-tight text-slate-900 dark:text-white uppercase">
-                        Part 5: Official Approval of Certification
+                        Part 5: Certificate Approval
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        Final administrative authorization and cryptographic credential generation
+                        Final review and certificate issuance
                       </div>
                     </div>
                   </div>
@@ -965,7 +966,7 @@ export const AdminSubmissions: React.FC = () => {
                       onClick={() => downloadStudentAuditPDF(selectedAudit)}
                       leftIcon={<Download className="w-3.5 h-3.5" />}
                     >
-                      Download Student PDF Dossier
+                      Download PDF Report
                     </Button>
                   </div>
                 ) : (
@@ -996,9 +997,9 @@ export const AdminSubmissions: React.FC = () => {
                 {/* Authorized Evaluator Signature Block */}
                 <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3 text-xs text-slate-500">
                   <div>
-                    <span className="text-[10px] text-slate-400 uppercase block font-semibold">Authorized Evaluator</span>
+                    <span className="text-[10px] text-slate-400 uppercase block font-semibold">Reviewed By</span>
                     <span className="font-bold text-slate-900 dark:text-white">
-                      Thamilaran (Admin & Lead Instructor)
+                      {user?.full_name || 'Administrator'}
                     </span>
                     <span className="block text-[10px] text-slate-400">Tamil Nadu Volunteers Academy</span>
                   </div>

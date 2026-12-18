@@ -99,7 +99,7 @@ export const MyCourses: React.FC = () => {
           <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
           <h3 className="font-bold text-base text-slate-900 dark:text-white">No Enrolled Courses Yet</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            You haven't enrolled in any courses yet. Browse the course directory to begin your hands-on journey.
+            You haven&apos;t enrolled in any courses yet. Browse the catalog to get started.
           </p>
           <Link to="/student/available-courses">
             <Button variant="primary" size="sm" leftIcon={<Compass className="w-4 h-4" />}>
@@ -242,7 +242,7 @@ export const MyCourses: React.FC = () => {
                   <div className="space-y-3">
                     <div className="flex justify-between items-center text-xs">
                       <span className="font-semibold text-slate-700 dark:text-slate-300">
-                        Curriculum Mastery Progress
+                        Course Progress
                       </span>
                       <span className="font-extrabold text-brand-600 dark:text-brand-400 text-sm">
                         {progress}%

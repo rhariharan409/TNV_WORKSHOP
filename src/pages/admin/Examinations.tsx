@@ -157,7 +157,7 @@ export const AdminExaminations: React.FC = () => {
             Examination Management
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Build proctored multiple-choice exams, configure minimum 10-question banks, inspect student attempts, and enforce certification criteria.
+            Create multiple-choice exams (minimum 10 questions), review student attempts, and manage passing rules.
           </p>
         </div>
 

@@ -333,7 +333,7 @@ export const ExamTake: React.FC = () => {
       <div className="py-24 text-center space-y-3">
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-600 border-t-transparent mx-auto"></div>
         <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Preparing Secure Examination Environment...
+          Loading exam...
         </p>
       </div>
     );
@@ -406,7 +406,7 @@ export const ExamTake: React.FC = () => {
           <div className="max-w-md mx-auto text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             {examResult.is_passed ? (
               <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200 font-medium">
-                Congratulations! Your qualification has been certified on the database and your official course certificate has been issued.
+                Congratulations! You passed the exam and your course certificate has been issued.
               </div>
             ) : (
               <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200 font-medium">
@@ -542,7 +542,7 @@ export const ExamTake: React.FC = () => {
                 {exam.title}
               </h1>
               <span className="text-[10px] text-slate-400 block truncate">
-                {exam.course?.title || 'Technical Workshop'} • Proctored Mode
+                {exam.course?.title || 'Course Exam'} • Timed Exam
               </span>
             </div>
           </div>
@@ -551,7 +551,7 @@ export const ExamTake: React.FC = () => {
             {/* Live Countdown Timer */}
             <div
               className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 font-mono font-black text-sm transition-colors ${isTimerCritical
-                ? 'bg-rose-50 border-rose-300 text-rose-600 animate-pulse'
+                ? 'bg-rose-50 border-rose-300 text-rose-600'
                 : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white'
                 }`}
             >
@@ -592,7 +592,7 @@ export const ExamTake: React.FC = () => {
       {showTabWarning && (
         <div className="bg-rose-600 text-white text-xs font-bold py-2.5 px-4 text-center flex items-center justify-center gap-2 animate-in slide-in-from-top">
           <ShieldAlert className="w-4 h-4 shrink-0" />
-          <span>Notice: Switching tabs/windows is recorded by the platform proctoring log ({tabSwitches} logged).</span>
+          <span>Tab switches recorded during this attempt: {tabSwitches}.</span>
         </div>
       )}
 
@@ -852,8 +852,8 @@ export const ExamTake: React.FC = () => {
       <Modal
         isOpen={showConfirmModal}
         onClose={() => setShowConfirmModal(false)}
-        title="Finalize & Submit Examination"
-        description="Verify your answers before completing your proctored attempt"
+        title="Submit Examination"
+        description="Review your answers before submitting the exam"
         maxWidth="md"
       >
         <div className="space-y-4 text-xs">

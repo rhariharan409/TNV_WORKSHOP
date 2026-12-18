@@ -254,7 +254,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
         {activeTab === 'course' && isStudent && !isLoading && !callerIsEnrolled && (
           <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs font-bold text-amber-900 dark:text-amber-200">
-              <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+              <Trophy className="w-4 h-4 text-amber-600 shrink-0" />
               <span>Enrol in this course to join the leaderboard</span>
             </div>
             <Button

@@ -38,7 +38,7 @@ export const ContactPage: React.FC = () => {
             <div className="space-y-4 text-xs text-slate-600 dark:text-slate-400">
               <div className="flex items-center gap-3">
                 <Mail className="w-4 h-4 text-brand-green shrink-0" />
-                <span>support@tnvolunteers.in</span>
+                <span>contact@tamilnaduvolunteers.org</span>
               </div>
               <div className="flex items-center gap-3">
                 <Phone className="w-4 h-4 text-brand-green shrink-0" />
@@ -68,15 +68,15 @@ export const ContactPage: React.FC = () => {
         <div className="md:col-span-7">
           <Card wavy className="p-6">
             <CardHeader className="p-0 pb-4">
-              <CardTitle className="text-lg">Send a Direct Message</CardTitle>
-              <CardDescription className="text-xs">We typically respond within 2-4 business hours.</CardDescription>
+              <CardTitle className="text-lg">Send a Message</CardTitle>
+              <CardDescription className="text-xs">Our team will get back to you soon.</CardDescription>
             </CardHeader>
             <CardContent className="p-0">
               {sent ? (
                 <div className="text-center py-8 space-y-2">
                   <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">Inquiry Received</h4>
-                  <p className="text-xs text-slate-500">Thank you for contacting TNV Workshop. Our academic counselor will reach out shortly.</p>
+                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">Message Received</h4>
+                  <p className="text-xs text-slate-500">Thank you for contacting TNV Workshop. Our team will get back to you soon.</p>
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">
@@ -87,7 +87,7 @@ export const ContactPage: React.FC = () => {
                   )}
                   <Input
                     label="Full Name *"
-                    placeholder="e.g. Priyadarshini M."
+                    placeholder="Your full name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
@@ -95,7 +95,7 @@ export const ContactPage: React.FC = () => {
                   <Input
                     label="Email Address *"
                     type="email"
-                    placeholder="student@college.edu.in"
+                    placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required

@@ -134,7 +134,7 @@ export const Examinations: React.FC = () => {
           Technical Examination Center
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Mandatory proctored assessments. Complete all course curriculum sessions to unlock your qualification examination and earn your verified certificate.
+          Complete all course modules and sessions to unlock the final exam and earn your certificate.
         </p>
       </div>
 
@@ -183,7 +183,7 @@ export const Examinations: React.FC = () => {
                       )}
 
                       {status === 'in_progress' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300 animate-pulse flex items-center gap-1">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300 flex items-center gap-1">
                           <Clock className="w-3 h-3" /> In Progress
                         </span>
                       )}
@@ -363,7 +363,7 @@ export const Examinations: React.FC = () => {
                         Go to course curriculum to finish remaining sessions <ArrowRight className="w-3 h-3" />
                       </Link>
                     ) : (
-                      <span>Proctored online multiple-choice evaluation</span>
+                      <span>Timed online multiple-choice exam</span>
                     )}
                   </div>
 
@@ -460,8 +460,8 @@ export const Examinations: React.FC = () => {
       <Modal
         isOpen={Boolean(selectedExamData)}
         onClose={() => setSelectedExamData(null)}
-        title="Proctored Examination Instructions"
-        description={selectedExamData?.exam.title || 'Qualification Examination'}
+        title="Examination Instructions"
+        description={selectedExamData?.exam.title || 'Course Examination'}
         maxWidth="xl"
       >
         {selectedExamData && (
@@ -505,14 +505,14 @@ export const Examinations: React.FC = () => {
             <div className="space-y-2 p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-slate-700 dark:text-slate-300">
               <h4 className="font-bold text-amber-950 dark:text-amber-200 flex items-center gap-1.5 uppercase text-[11px] tracking-wider">
                 <ShieldCheck className="w-4 h-4 text-amber-600" />
-                Proctoring Rules & System Directives
+                Exam Rules
               </h4>
               <ul className="list-disc list-inside space-y-1 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                <li>The server countdown timer begins immediately upon clicking &quot;Start Examination&quot; and runs continuously.</li>
-                <li>Switching browser tabs or windows is logged by the telemetry proctoring system.</li>
-                <li>Your answers are automatically saved every few seconds and whenever an answer is selected.</li>
-                <li>If the allotted time reaches 0:00, the examination will automatically submit and finalize your grade.</li>
-                <li>Ensure you have a stable network connection before starting.</li>
+                <li>The countdown timer begins immediately upon clicking &quot;Start Exam&quot; and runs continuously.</li>
+                <li>Switching browser tabs or windows during the exam is recorded.</li>
+                <li>Your answers are saved automatically as you select them.</li>
+                <li>If time expires, your current answers are submitted automatically.</li>
+                <li>Make sure you have a stable internet connection before starting.</li>
               </ul>
             </div>
 
@@ -534,7 +534,7 @@ export const Examinations: React.FC = () => {
                   onChange={(e) => setAgreedToRules(e.target.checked)}
                   className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 w-4 h-4 mt-0.5 shrink-0"
                 />
-                <span>I have read and agree to follow all proctored examination rules.</span>
+                <span>I have read and agree to follow the exam rules.</span>
               </label>
             </div>
 
@@ -552,7 +552,7 @@ export const Examinations: React.FC = () => {
                 rightIcon={<ArrowRight className="w-4 h-4" />}
                 className="font-bold"
               >
-                Start Proctored Examination
+                Start Exam
               </Button>
             </div>
           </div>

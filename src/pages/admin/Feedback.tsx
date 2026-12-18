@@ -195,7 +195,7 @@ export const AdminFeedback: React.FC = () => {
                           </Badge>
                           {fb.course?.title && (
                             <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1 truncate max-w-[140px]" title={fb.course.title}>
-                              📚 {fb.course.title}
+                              {fb.course.title}
                             </span>
                           )}
                         </td>

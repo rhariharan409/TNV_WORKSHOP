@@ -523,7 +523,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg dark:text-slate-200 dark:hover:bg-slate-800 font-semibold"
                     >
                       <Video className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Schedule Live Masterclass</span>
+                      <span>Schedule Live Session</span>
                     </Link>
 
                     <Link

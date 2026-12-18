@@ -28,9 +28,9 @@ export const ConfigBanner: React.FC = () => {
           <AlertTriangle className="h-4 w-4 shrink-0 text-slate-950" />
         )}
         <span>
-          <strong>Database Notice:</strong>{' '}
+          <strong>Offline Notice:</strong>{' '}
           {status.errorMessage ||
-            'Supabase is not connected. The application is running with local fallback seed data.'}
+            'Live database connection is unavailable; showing local sample data.'}
         </span>
       </div>
       <button

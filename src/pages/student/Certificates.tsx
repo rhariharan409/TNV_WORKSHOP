@@ -181,13 +181,13 @@ export const Certificates: React.FC = () => {
       {/* Page Header */}
       <div>
         <Badge variant="brand" className="bg-emerald-50 text-emerald-800 border-emerald-200">
-          Official Credential Registry
+          Course Certificates
         </Badge>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1">
-          Certificates & Official Credentials
+          My Certificates
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Official, cryptographically verifiable certificates issued by TNV Workshop Academy upon 100% course completion and administrative verification.
+          Download your issued course certificates or copy your verification link to share.
         </p>
       </div>
 
@@ -216,11 +216,6 @@ export const Certificates: React.FC = () => {
                       <Badge variant="success" className="px-3 py-1 font-bold">
                         Verified & Active
                       </Badge>
-                      {cert.is_force_issued && (
-                        <Badge variant="warning" className="px-2.5 py-1 font-bold bg-amber-100 text-amber-900 border-amber-300">
-                          Force Issued
-                        </Badge>
-                      )}
                       <span className="text-xs font-mono text-slate-500">
                         ID: <strong className="text-slate-800 dark:text-slate-200">{cert.certificate_number}</strong>
                       </span>
@@ -383,13 +378,13 @@ export const Certificates: React.FC = () => {
 
                     {elig.already_issued ? (
                       <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4" />
-                        Your official certificate has been issued and is available above!
+                        <CheckCircle2 className="w-4 h-4" />
+                        Your certificate has been issued and is available above.
                       </p>
                     ) : elig.is_eligible ? (
                       <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4" />
-                        100% Curriculum Completed! Admin has received your completion details and will approve your official certificate.
+                        <Award className="w-4 h-4" />
+                        All course requirements completed. Pending administrator issuance.
                       </p>
                     ) : null}
                   </div>

@@ -190,7 +190,7 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
 
         {/* Presentation Lead */}
         <p className="text-xs font-serif italic text-slate-600">
-          This is proudly presented to
+          This is presented to
         </p>
 
         {/* Student Full Name + Affiliation */}
@@ -212,7 +212,7 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
 
         {/* Completion Statement */}
         <p className="max-w-lg mx-auto text-xs text-slate-600 leading-relaxed font-serif px-2">
-          for successfully completing theoretical curriculum, laboratory sessions, examinations, and project coursework in
+          for successfully completing the course modules and assessments in
         </p>
 
         {/* Real Course Name */}
@@ -237,7 +237,7 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
             )}
           >
             <span>
-              Course Progress: {data.isForceIssued && score !== null ? `${score}% (Admin)` : '100%'}
+              Course Progress: {data.isForceIssued && score !== null ? `${score}%` : '100%'}
             </span>
             {score !== null && (
               <>
@@ -250,14 +250,6 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
                 <span className="opacity-40">•</span>
                 <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md text-[10px] border border-amber-200">
                   Grade: {grade}
-                </span>
-              </>
-            )}
-            {data.isForceIssued && (
-              <>
-                <span className="opacity-40">•</span>
-                <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md text-[10px] border border-amber-300">
-                  Force Issued
                 </span>
               </>
             )}

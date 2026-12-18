@@ -20,8 +20,8 @@ export const AdminSettingsPage: React.FC = () => {
   const [bankName, setBankName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [ifscCode, setIfscCode] = useState('');
-  const [signatory, setSignatory] = useState('Thamilaran');
-  const [signatoryTitle, setSignatoryTitle] = useState('Program Director & Chief Architect');
+  const [signatory, setSignatory] = useState('');
+  const [signatoryTitle, setSignatoryTitle] = useState('Program Director');
 
   const [saved, setSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -81,18 +81,18 @@ export const AdminSettingsPage: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-8">
       <div>
-        <Badge variant="brand">Configuration Engine</Badge>
+        <Badge variant="brand">Settings</Badge>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1">
           Platform & Workshop Settings
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Configure the active WhatsApp community channel, payment gateway UPI details, and certificate signatories dynamically.
+          Update the WhatsApp community link, UPI payment details, and default certificate signatory.
         </p>
       </div>
 
       {saved && (
         <div className="p-4 rounded-2xl bg-emerald-50 text-emerald-700 text-xs font-semibold flex items-center gap-2 border border-emerald-200 shadow-sm">
-          <CheckCircle2 className="w-5 h-5" /> Settings updated successfully in database! Changes reflect immediately across all portals.
+          <CheckCircle2 className="w-5 h-5" /> Settings saved. Changes take effect immediately.
         </div>
       )}
 

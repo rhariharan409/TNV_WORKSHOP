@@ -382,7 +382,7 @@ export const AdminAssign: React.FC = () => {
           {/* Action bar & KPI cards */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Admins manage only the courses assigned to them in <code className="font-mono">course_admins</code>.
+              Admins manage only the courses assigned to them.
             </p>
             <Button
               variant="primary"
@@ -548,7 +548,7 @@ export const AdminAssign: React.FC = () => {
                   Master Admin Controls Only
                 </p>
                 <p className="text-amber-800/90 dark:text-amber-300/90">
-                  Super Admins have full platform access across all courses. The single Master Admin role is managed strictly via SQL and cannot be assigned or revoked here.
+                  Super Admins have full platform access across all courses. Master Admin access cannot be changed from this page.
                 </p>
               </div>
             </div>

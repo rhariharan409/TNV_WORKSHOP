@@ -308,7 +308,7 @@ export const dataProvider = {
       short_description: workshop.short_description || '',
       thumbnail_url: workshop.thumbnail_url || '/tnv-logo.png',
       duration: workshop.duration || '6 Weeks (36 Hours)',
-      instructor_name: workshop.instructor_name || user?.user_metadata?.full_name || 'Thamilaran',
+      instructor_name: workshop.instructor_name || user?.user_metadata?.full_name || 'Course Instructor',
       instructor_title: workshop.instructor_title || 'Chief Architect',
       instructor_bio: workshop.instructor_bio || '',
       instructor_avatar_url: workshop.instructor_avatar_url || '',
@@ -989,7 +989,7 @@ export const dataProvider = {
         title: (course.title || '').trim() || 'Untitled Course',
         slug: course.slug || uniqueSlug,
         description: course.description || '',
-        instructor_name: course.instructor_name || user?.user_metadata?.full_name || 'Thamilaran',
+        instructor_name: course.instructor_name || user?.user_metadata?.full_name || 'Course Instructor',
         duration: course.duration ?? (parsedDurationHours ? formatDuration(parsedDurationHours) : null),
         order_index: course.order_index || 1,
         is_published: course.is_published ?? false,
@@ -2877,9 +2877,9 @@ export const dataProvider = {
 
         const course = (Array.isArray(enr.course) ? enr.course[0] : enr.course) || {
           id: enr.course_id,
-          title: enr.course_title || 'Technical Course',
-          instructor_name: 'Thamilaran',
-          duration: '6 Weeks',
+          title: enr.course_title || 'Course',
+          instructor_name: 'Course Instructor',
+          duration: 'Self-paced',
         };
 
         const courseMods = modulesByCourse[enr.course_id] || [];

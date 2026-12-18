@@ -77,7 +77,7 @@ export const ProfilePage: React.FC = () => {
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">{user?.full_name}</h2>
             <p className="text-xs text-slate-500">{user?.email}</p>
             <span className="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-              Role: {user?.role}
+              {user?.role ? user.role.replace(/_/g, ' ') : 'Student'}
             </span>
           </div>
         </div>

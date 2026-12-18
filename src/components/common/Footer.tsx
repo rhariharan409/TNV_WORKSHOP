@@ -25,7 +25,7 @@ export const Footer: React.FC = () => {
               </div>
             </Link>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              An educational initiative of <strong>Tamilnadu Volunteers Trust</strong>. Bridging university curricula with hands-on production engineering, verifiable certifications, and student empowerment across all 38 districts of Tamil Nadu.
+              An educational initiative of <strong>Tamilnadu Volunteers Trust</strong>, offering practical technical courses and verified certificates for students across Tamil Nadu.
             </p>
             <div className="flex items-center gap-3 pt-2 text-slate-400">
               <a
@@ -71,7 +71,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link to="/about" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
-                  7-Step Learning Engine
+                  How It Works
                 </Link>
               </li>
               <li>
@@ -94,7 +94,7 @@ export const Footer: React.FC = () => {
             </h4>
             <ul className="space-y-2.5 text-xs">
               <li>
-                <Link to="/verify-certificate/TNV-2024-A8F29C14" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors flex items-center gap-1.5 font-semibold text-brand-green dark:text-emerald-400">
+                <Link to="/verify-certificate" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors flex items-center gap-1.5 font-semibold text-brand-green dark:text-emerald-400">
                   <ShieldCheck className="w-3.5 h-3.5" /> Public Certificate Verification
                 </Link>
               </li>
@@ -148,7 +148,7 @@ export const Footer: React.FC = () => {
           <div className="flex items-center gap-6">
             <span>Chennai, Tamil Nadu</span>
             <span>•</span>
-            <span className="font-semibold text-brand-green dark:text-emerald-400">TNV Workshop Platform v2.0</span>
+            <span className="font-semibold text-brand-green dark:text-emerald-400">TNV Workshop</span>
           </div>
         </div>
       </div>

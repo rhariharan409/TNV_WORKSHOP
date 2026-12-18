@@ -871,7 +871,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
               <p className="font-bold">Are you sure you want to revoke instructor status?</p>
               <p className="text-rose-700 dark:text-rose-300">
                 <strong>{instructorToRevoke?.full_name}</strong> will be reverted to a <strong>Student</strong> role.
-                All their course curriculum assignments in <code className="font-mono">course_instructors</code> will be permanently removed.
+                All of their course assignments will be removed.
               </p>
             </div>
           </div>

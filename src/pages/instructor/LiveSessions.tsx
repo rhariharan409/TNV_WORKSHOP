@@ -258,10 +258,10 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
             <Video className="w-7 h-7 text-[#1b6b3a]" />
-            <span>Assigned Courses Live Broadcasts</span>
+            <span>Live Sessions</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Schedule real-time video lectures, review rosters, and initiate meeting rooms for your assigned courses.
+            Schedule live classes, share meeting links, and track session attendance for your assigned courses.
           </p>
         </div>
 
@@ -301,7 +301,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
         <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Live / Today</span>
-            <Sparkles className="w-5 h-5 text-emerald-600" />
+            <Calendar className="w-5 h-5 text-emerald-600" />
           </div>
           <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
             {sessions.filter((s) => s.scheduled_date === todayStr).length}
@@ -353,7 +353,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                     <span
                       className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
                         timing.isLive
-                          ? 'bg-rose-100 text-rose-800 animate-pulse'
+                          ? 'bg-rose-100 text-rose-800'
                           : timing.variant === 'brand'
                           ? 'bg-emerald-100 text-emerald-800'
                           : 'bg-slate-100 text-slate-600'
@@ -505,7 +505,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Masterclass: Advanced CSS Flexbox & Grid"
+              placeholder="e.g. Week 2 Live Q&A: CSS Flexbox & Grid"
               required
             />
           </div>

@@ -206,10 +206,10 @@ export const LiveSessions: React.FC = () => {
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
           <Radio className="w-8 h-8 text-brand-600 dark:text-brand-400" />
-          Live Interactive Masterclasses
+          Live Sessions
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Attend scheduled live architectural walkthroughs and mentorship sessions via Google Meet. Meeting rooms unlock exclusively at the scheduled time.
+          Join scheduled live classes and Q&amp;A sessions via Google Meet when the room opens.
         </p>
       </div>
 
@@ -224,7 +224,7 @@ export const LiveSessions: React.FC = () => {
           }`}
         >
           <Calendar className="w-3.5 h-3.5" />
-          <span>Upcoming Masterclasses</span>
+          <span>Upcoming Sessions</span>
           <span
             className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
               activeTab === 'upcoming'
@@ -317,9 +317,9 @@ export const LiveSessions: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-2">
                       {/* Live Indicator */}
                       {isLive ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 animate-pulse">
-                          <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping" />
-                          ● LIVE NOW
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300">
+                          <span className="w-2 h-2 rounded-full bg-rose-600" />
+                          LIVE NOW
                         </span>
                       ) : isEnded ? (
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
@@ -394,7 +394,7 @@ export const LiveSessions: React.FC = () => {
                         <Clock className="w-4 h-4 text-brand-600" />
                         {s.start_time} - {s.end_time}
                       </span>
-                      <span>Instructor: {s.instructor_name || 'Thamilaran'}</span>
+                      <span>Instructor: {s.instructor_name || 'Course Instructor'}</span>
                     </div>
 
                     {/* Participation / Notes Action Row */}
@@ -402,7 +402,7 @@ export const LiveSessions: React.FC = () => {
                       {isLive ? (
                         <div className="space-y-2">
                           <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                            <Sparkles className="w-3.5 h-3.5" />{' '}
+                            <CheckCircle2 className="w-3.5 h-3.5" />{' '}
                             {(s.require_check_in_code ?? true)
                               ? 'Click Join Session to log your join time, then enter the 6-digit check-in code shared by your instructor.'
                               : 'Google Meet room is open. Click Join Session within the window to record attendance automatically.'}
@@ -505,8 +505,8 @@ export const LiveSessions: React.FC = () => {
       <Modal
         isOpen={Boolean(selectedSessionForNotes)}
         onClose={() => setSelectedSessionForNotes(null)}
-        title="Request Masterclass Notes & Materials"
-        description="Submit a request to the instructors for session handouts, presentation slides, or code walkthroughs"
+        title="Request Session Notes & Materials"
+        description="Submit a request to your instructor for handouts, slides, or code files"
         maxWidth="md"
       >
         {selectedSessionForNotes && (
@@ -520,7 +520,7 @@ export const LiveSessions: React.FC = () => {
 
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5">
               <div className="flex justify-between">
-                <span className="text-slate-400">Masterclass:</span>
+                <span className="text-slate-400">Session:</span>
                 <span className="font-bold text-slate-900 dark:text-white">{selectedSessionForNotes.title}</span>
               </div>
               <div className="flex justify-between">
@@ -532,7 +532,7 @@ export const LiveSessions: React.FC = () => {
               <div className="flex justify-between">
                 <span className="text-slate-400">Instructor:</span>
                 <span className="font-medium text-slate-700 dark:text-slate-300">
-                  {selectedSessionForNotes.instructor_name || 'Thamilaran'}
+                  {selectedSessionForNotes.instructor_name || 'Course Instructor'}
                 </span>
               </div>
             </div>

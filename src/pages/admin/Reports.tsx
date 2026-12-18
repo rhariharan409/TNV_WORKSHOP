@@ -259,7 +259,7 @@ export const AdminReports: React.FC = () => {
             <span>Reports & Analytics</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Select any course to view detailed student cohort performance, telemetry audits, and download course CSV spreadsheets.
+            Select any course to view student completion data and download CSV reports.
           </p>
         </div>
 

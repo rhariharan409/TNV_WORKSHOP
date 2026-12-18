@@ -155,22 +155,7 @@ export const CourseView: React.FC = () => {
 
   // Q&A forum state
   const [newQuestion, setNewQuestion] = useState('');
-  const [qaThreads, setQaThreads] = useState<Array<{ id: string; user: string; text: string; time: string; replies: number }>>([
-    {
-      id: '1',
-      user: 'Praveen K. (Student)',
-      text: 'Could someone clarify the difference between Level 1 and Level 2 instruction encoding in the lecture?',
-      time: '2 hours ago',
-      replies: 2,
-    },
-    {
-      id: '2',
-      user: 'Thamilaran (Instructor)',
-      text: 'Remember to check the lecture slides in Section 1.3 before taking the Week 1 Graded Quiz.',
-      time: 'Yesterday',
-      replies: 5,
-    },
-  ]);
+  const [qaThreads, setQaThreads] = useState<Array<{ id: string; user: string; text: string; time: string; replies: number }>>([]);
 
   // Load course and curriculum
   useEffect(() => {
@@ -827,7 +812,7 @@ export const CourseView: React.FC = () => {
                 </h1>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-400 mt-0.5">
-                <span>Instructor: {course.instructor_name || 'Thamilaran'}</span>
+                <span>Instructor: {course.instructor_name || 'Course Instructor'}</span>
                 <span>•</span>
                 <span className="font-semibold text-brand-600 dark:text-brand-400">
                   {courseCompletion.completedModulesCount}/{courseCompletion.requiredModulesCount || modules.length} Modules • {progressPercent}% ({completedSessionsCount}/{totalSessionsCount} completed)
@@ -869,13 +854,6 @@ export const CourseView: React.FC = () => {
                 { key: 'qa', label: 'Q&A', icon: MessageSquare },
                 { key: 'leaderboard', label: 'Leaderboard', icon: Trophy, variant: 'accent' },
               ]}
-              trailingNode={
-                <div className="hidden 2xl:flex items-center gap-1 pl-2 ml-1 border-l border-slate-200 dark:border-slate-800">
-                  <span className="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-extrabold text-[10px] flex items-center gap-1 whitespace-nowrap">
-                    <Sparkles className="w-3 h-3" /> AI Powered
-                  </span>
-                </div>
-              }
             />
           </div>
         </div>
@@ -929,7 +907,7 @@ export const CourseView: React.FC = () => {
                 About {course.title}
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-                {course.description || 'Comprehensive university-grade course curriculum designed in accordance with national academic standards.'}
+                {course.description || 'Structured video lessons, assignments, and assessments.'}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
                 <div>
@@ -938,11 +916,11 @@ export const CourseView: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-slate-400 block font-semibold">Instructor</span>
-                  <span className="font-extrabold text-slate-900 dark:text-white">{course.instructor_name || 'Thamilaran'}</span>
+                  <span className="font-extrabold text-slate-900 dark:text-white">{course.instructor_name || 'Course Instructor'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block font-semibold">Graduation Benchmark</span>
-                  <span className="font-extrabold text-brand-600">Standard Module Assessment Criteria</span>
+                  <span className="text-slate-400 block font-semibold">Completion Requirement</span>
+                  <span className="font-extrabold text-brand-600">All Modules &amp; Assessments</span>
                 </div>
               </div>
             </Card>
@@ -1046,15 +1024,21 @@ export const CourseView: React.FC = () => {
             </div>
 
             <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-              {qaThreads.map((thread) => (
-                <div key={thread.id} className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 space-y-1 text-xs">
-                  <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white">
-                    <span>{thread.user}</span>
-                    <span className="text-[10px] text-slate-400 font-normal">{thread.time}</span>
+              {qaThreads.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-4">
+                  No questions posted yet. Ask a question above to start the discussion.
+                </p>
+              ) : (
+                qaThreads.map((thread) => (
+                  <div key={thread.id} className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 space-y-1 text-xs">
+                    <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white">
+                      <span>{thread.user}</span>
+                      <span className="text-[10px] text-slate-400 font-normal">{thread.time}</span>
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-300">{thread.text}</p>
                   </div>
-                  <p className="text-slate-600 dark:text-slate-300">{thread.text}</p>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </Card>
         )}
@@ -1129,7 +1113,7 @@ export const CourseView: React.FC = () => {
                               </h3>
                               <span className="text-[10px] text-slate-400 flex items-center gap-1.5">
                                 {!isUnlocked ? (
-                                  '🔒 Locked (Complete previous module assessment)'
+                                  'Locked (Complete previous module assessment)'
                                 ) : isModCompleted ? (
                                   <span className="text-emerald-600 dark:text-emerald-400 font-bold">
                                     ✓ Completed ({modSummary.completedSessions}/{modSummary.totalSessions})
@@ -2100,13 +2084,13 @@ export const CourseView: React.FC = () => {
             {quizModalResult.isPassed ? (
               /* PASSED MODAL (Score >= passBenchmark) */
               <div className="space-y-4">
-                <div className="h-20 w-20 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center mx-auto shadow-inner animate-bounce">
+                <div className="h-20 w-20 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
                   <CheckCircle2 className="w-10 h-10" />
                 </div>
 
                 <div className="space-y-1">
                   <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-extrabold text-xs uppercase tracking-wider">
-                    🎉 Benchmark Passed
+                    Assessment Passed
                   </span>
                   <h3 className="text-2xl font-black text-slate-900 dark:text-white">
                     Congratulations!

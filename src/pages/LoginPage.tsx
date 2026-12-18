@@ -268,7 +268,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
             <div className="text-right">
               <button
                 type="button"
-                onClick={() => alert('Please contact administrator at masteradmin@gmail.com for credential assistance.')}
+                onClick={() => alert('Please contact your organization administrator for password assistance.')}
                 className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-tnv-green dark:hover:text-emerald-400 font-medium"
               >
                 Forgot password?
@@ -296,9 +296,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
               }}
               className="text-tnv-green dark:text-emerald-400 font-bold hover:underline"
             >
-              Join as a student
+              Create a student account
             </button>
-            <span> or register an account</span>
           </div>
         </div>
       ) : (
@@ -325,7 +324,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
               Verified Google Account Required
             </p>
             <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              Student registration is exclusively supported via real Google accounts. Click below to authenticate and configure your student account.
+              Sign in with your Google account to create your student profile and enroll in courses.
             </p>
           </div>
 

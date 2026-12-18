@@ -376,7 +376,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
               <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200 font-medium">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>{placeholderQuestions.length} placeholder / empty question(s) found in bank.</span>
+                  <span>{placeholderQuestions.length} incomplete question(s) found in bank.</span>
                 </div>
                 <Button
                   type="button"
@@ -386,7 +386,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                   leftIcon={<Trash2 className="w-3.5 h-3.5" />}
                   className="font-bold text-xs"
                 >
-                  Remove Placeholders
+                  Remove Incomplete
                 </Button>
               </div>
             )}
@@ -505,7 +505,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
           <form onSubmit={handleSaveQuestion} className="space-y-3.5 max-h-[55vh] overflow-y-auto pr-1">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                {editingQId ? 'Edit Question Formulation' : '+ Add Question to Examination Bank'}
+                {editingQId ? 'Edit Question' : '+ Add Question to Exam'}
               </span>
               <button
                 type="button"

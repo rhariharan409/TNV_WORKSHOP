@@ -14,13 +14,11 @@ import {
   Award,
   Video,
   FileCode2,
-  Sparkles,
   HelpCircle,
   Clock,
   Layers,
   ChevronRight,
   ShieldCheck,
-  Terminal,
   BookOpen,
 } from 'lucide-react';
 
@@ -36,30 +34,30 @@ export const LandingPage: React.FC = () => {
   }, []);
 
   const steps = [
-    { title: '1. Registration', desc: 'Sign up with college details and secure your workshop seat.' },
-    { title: '2. Learning Modules', desc: 'Structured, industry-aligned sequential module curriculum.' },
-    { title: '3. Video Lectures', desc: 'Watch in-depth technical sessions with architectural blueprints.' },
-    { title: '4. Hands-on Assignments', desc: 'Implement core algorithms, data models, and test suites.' },
-    { title: '5. Technical Examination', desc: 'Time-constrained proctored evaluation of core concepts.' },
-    { title: '6. Official Certification', desc: 'Earn verifiable industry-recognized credential with unique ID.' },
+    { title: '1. Registration', desc: 'Sign up with your college details and enroll in a course.' },
+    { title: '2. Learning Modules', desc: 'Follow structured modules at your own pace.' },
+    { title: '3. Video Lectures', desc: 'Watch recorded sessions and review course materials.' },
+    { title: '4. Practical Assignments', desc: 'Complete practical tasks and submit your work for review.' },
+    { title: '5. Final Assessment', desc: 'Take the course exam if your track includes one.' },
+    { title: '6. Course Certificate', desc: 'Receive a verified certificate with a unique verification ID.' },
   ];
 
   const faqs = [
     {
       q: 'How does payment verification work?',
-      a: 'After registering for your chosen workshop, you will be prompted to submit your UPI or bank transaction reference. Our administration team verifies the transaction and immediately activates your full workshop access.',
+      a: 'After selecting a paid course, pay via UPI and submit your payment proof. Our team verifies the transaction and unlocks your course access.',
     },
     {
       q: 'Are the video lectures pre-recorded or live?',
-      a: 'TNV Workshop uses a hybrid model. Core deep-dive curriculum is delivered through high-definition sessions, complemented by scheduled interactive live weekend masterclasses with Thamilaran for doubt clearance.',
+      a: 'TNV Workshop uses a hybrid model. Core lessons are pre-recorded so you can learn anytime, paired with scheduled live sessions with instructors for Q&A.',
     },
     {
       q: 'What are the criteria for receiving the certificate?',
-      a: 'To receive the verified Certificate of Industry Excellence, students must complete at least 75% of modules, submit all required assignments, and achieve passing marks on the examination.',
+      a: 'Students must complete all required course modules (100%) and pass the course examination if the course includes one.',
     },
     {
       q: 'Can I access the workshop materials after completion?',
-      a: 'Yes, enrolled students retain lifetime access to lecture slides, downloadable cheat sheets, architecture blueprints, and workshop reference code.',
+      a: 'Yes, enrolled students keep access to course notes, slides, and reference files inside their portal.',
     },
   ];
 
@@ -74,18 +72,18 @@ export const LandingPage: React.FC = () => {
             <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand-green-tint border border-brand-200 text-brand-green-dark dark:bg-brand-950/80 dark:border-brand-800 dark:text-brand-300 text-xs font-semibold">
                 <img src="/tnv-logo.png" alt="TNV Crest" className="w-4 h-4 rounded-full object-contain" />
-                <span>Tamil Nadu Volunteers • Next Cohort Starts Soon</span>
+                <span>Tamil Nadu Volunteers • Enrollment Open</span>
               </div>
 
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.12]">
-                Practical Engineering. <br />
+                Practical Learning. <br />
                 <span className="bg-gradient-to-r from-brand-green via-emerald-600 to-brand-green-dark dark:from-emerald-400 dark:via-brand-200 dark:to-brand-green bg-clip-text text-transparent">
-                  Real Production Systems.
+                  Real Project Skills.
                 </span>
               </h1>
 
               <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
-                TNV Workshop is the technical learning division of <span className="font-semibold text-brand-green dark:text-brand-300">Tamil Nadu Volunteers (தமிழ்நாடு தன்னார்வலர்கள்)</span>. Go beyond static tutorials: build real cloud applications, master PostgreSQL & RLS, complete proctored exams, and earn industry-verified certificates.
+                TNV Workshop is the technical learning initiative of <span className="font-semibold text-brand-green dark:text-brand-300">Tamil Nadu Volunteers (தமிழ்நாடு தன்னார்வலர்கள்)</span>. Learn through guided video modules, practical assignments, timed assessments, and verified certificates.
               </p>
 
               <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-2">
@@ -118,58 +116,49 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Visual Learning Representation Card */}
-            <div className="lg:col-span-5">
-              <div className="relative mx-auto max-w-md rounded-2xl border border-slate-200/80 bg-white/90 p-6 shadow-2xl backdrop-blur-xl dark:border-brand-900/40 dark:bg-slate-900/90">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 rounded-full bg-rose-500"></div>
-                    <div className="w-3 h-3 rounded-full bg-amber-500"></div>
-                    <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
-                  </div>
-                  <span className="text-[11px] font-mono text-slate-400">tnv-workshop-academy v2.0</span>
-                </div>
-
-                <div className="py-5 space-y-4 font-mono text-xs">
-                  <div className="p-3 rounded-xl bg-navy-900 text-slate-100 flex items-center justify-between shadow-inner border border-brand-900/50">
+              {/* Visual Learning Representation Card */}
+              <div className="lg:col-span-5">
+                <div className="relative mx-auto max-w-md rounded-2xl border border-slate-200/80 bg-white/90 p-6 shadow-2xl backdrop-blur-xl dark:border-brand-900/40 dark:bg-slate-900/90">
+                  <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-2">
-                      <Terminal className="w-4 h-4 text-brand-yellow" />
-                      <span>$ tnv-academy enroll --verified</span>
+                      <BookOpen className="w-4 h-4 text-brand-green" />
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100">Student Progress Snapshot</span>
                     </div>
-                    <span className="text-emerald-400 text-[10px] font-bold">READY</span>
+                    <span className="text-[11px] font-medium text-slate-400">Sample View</span>
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-[11px]">
-                      <span className="text-slate-500 dark:text-slate-400">Course Progress: Full-Stack Cloud</span>
-                      <span className="font-bold text-brand-green dark:text-emerald-400">82%</span>
+                  <div className="py-5 space-y-4 text-xs">
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-500 dark:text-slate-400">Full-Stack Web Workshop</span>
+                        <span className="font-bold text-brand-green dark:text-emerald-400">100%</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div className="h-full bg-brand-green rounded-full w-full"></div>
+                      </div>
                     </div>
-                    <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                      <div className="h-full bg-brand-green rounded-full w-[82%]"></div>
-                    </div>
-                  </div>
 
-                  <div className="grid grid-cols-2 gap-3 pt-2">
-                    <div className="p-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
-                      <p className="text-[10px] text-slate-400 uppercase">Assignments</p>
-                      <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">2 / 2 Evaluated</p>
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div className="p-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
+                        <p className="text-[10px] text-slate-400 uppercase">Assignments</p>
+                        <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">2 / 2 Reviewed</p>
+                      </div>
+                      <div className="p-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
+                        <p className="text-[10px] text-slate-400 uppercase">Assessment</p>
+                        <p className="text-sm font-bold text-brand-green dark:text-emerald-400 mt-0.5">Passed</p>
+                      </div>
                     </div>
-                    <div className="p-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
-                      <p className="text-[10px] text-slate-400 uppercase">Exam Score</p>
-                      <p className="text-sm font-bold text-brand-green dark:text-emerald-400 mt-0.5">40 / 50 (Passed)</p>
-                    </div>
-                  </div>
 
-                  <div className="p-3 rounded-xl bg-brand-yellow-tint dark:bg-amber-950/30 border border-amber-300 dark:border-amber-900/60 flex items-center gap-2.5 text-amber-900 dark:text-amber-200">
-                    <Award className="w-5 h-5 text-amber-600 shrink-0" />
-                    <div className="text-[11px] leading-tight">
-                      <p className="font-bold">Certificate Eligible</p>
-                      <p className="text-[10px] opacity-80">Unique ID: TNV-2024-A8F29C14</p>
+                    <div className="p-3 rounded-xl bg-brand-yellow-tint dark:bg-amber-950/30 border border-amber-300 dark:border-amber-900/60 flex items-center gap-2.5 text-amber-900 dark:text-amber-200">
+                      <Award className="w-5 h-5 text-amber-600 shrink-0" />
+                      <div className="text-[11px] leading-tight">
+                        <p className="font-bold">Eligible for Certificate</p>
+                        <p className="text-[10px] opacity-80">Includes unique public verification link</p>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
           </div>
         </div>
       </section>
@@ -178,12 +167,12 @@ export const LandingPage: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="rounded-3xl bg-white border border-slate-200/80 p-8 sm:p-12 shadow-sm dark:bg-slate-900 dark:border-brand-900/40">
           <div className="max-w-3xl space-y-4">
-            <Badge variant="brand">About TNV Workshop Academy</Badge>
+            <Badge variant="brand">About TNV Workshop</Badge>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Empowering Tamil Nadu's Next-Gen Engineers with Real Industry Standards
+              Practical Technical Training for Students Across Tamil Nadu
             </h2>
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-sm sm:text-base">
-              Founded under the banner of <span className="font-semibold text-brand-green dark:text-brand-300">Tamilnadu Volunteers Trust</span>, the TNV Workshop Academy bridges the critical gap between university syllabi and enterprise production engineering. We guide students through rigorous architectural patterns, multi-tenant databases, strict Row Level Security, full-stack deployment pipelines, and verifiable industry certifications.
+              Run by <span className="font-semibold text-brand-green dark:text-brand-300">Tamilnadu Volunteers Trust</span>, TNV Workshop helps college students bridge textbook theory and real-world software work through structured modules, reviewed assignments, and verified certificates.
             </p>
           </div>
 
@@ -192,9 +181,9 @@ export const LandingPage: React.FC = () => {
               <div className="w-10 h-10 rounded-xl bg-brand-green text-white flex items-center justify-center font-bold shadow-xs">
                 <FileCode2 className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-slate-900 dark:text-white text-base">Production Architectures</h3>
+              <h3 className="font-bold text-slate-900 dark:text-white text-base">Practical Projects</h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Work on actual production code bases rather than toy examples. Build scalable PostgreSQL schemas, implement microservices, and deploy live.
+                Build working web and software projects step by step instead of only reading slides.
               </p>
             </div>
 
@@ -202,9 +191,9 @@ export const LandingPage: React.FC = () => {
               <div className="w-10 h-10 rounded-xl bg-brand-yellow text-slate-900 flex items-center justify-center font-bold shadow-xs">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-slate-900 dark:text-white text-base">Verified Academic Quality</h3>
+              <h3 className="font-bold text-slate-900 dark:text-white text-base">Verified Certificates</h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Every code submission, assignment, and proctored examination is rigorously evaluated before official credentials are authenticated and issued.
+                Certificates are issued after completing required modules and passing course assessments, each with a public verification link.
               </p>
             </div>
 
@@ -212,9 +201,9 @@ export const LandingPage: React.FC = () => {
               <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-slate-700 text-white flex items-center justify-center font-bold shadow-xs">
                 <Users className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-slate-900 dark:text-white text-base">TNV Volunteer Network</h3>
+              <h3 className="font-bold text-slate-900 dark:text-white text-base">Live Mentor Support</h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Direct peer mentorship, interactive doubt clearance masterclasses, and an active statewide student engineering community.
+                Ask questions in live sessions and learn alongside students from colleges across the state.
               </p>
             </div>
           </div>
@@ -225,12 +214,12 @@ export const LandingPage: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <Badge variant="brand">Featured Curriculum</Badge>
+            <Badge variant="brand">Course Catalog</Badge>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1">
-              Active Industry Courses
+              Available Courses
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Interactive sequential modules, full video lectures, and graded evaluations.
+              Structured modules, recorded lessons, and practical assessments.
             </p>
           </div>
           <Link to="/student/available-courses">
@@ -251,7 +240,7 @@ export const LandingPage: React.FC = () => {
             <BookOpen className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-600 mb-3" />
             <h4 className="font-bold text-base text-slate-900 dark:text-white">Courses Coming Soon</h4>
             <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
-              New syllabus tracks and interactive modules are currently being prepared by our architects.
+              New courses are being prepared and will be published soon.
             </p>
           </Card>
         ) : (
@@ -282,14 +271,14 @@ export const LandingPage: React.FC = () => {
                       {c.title}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-3 leading-relaxed">
-                      {c.description || 'Hands-on curriculum with sequential learning modules, video lectures, and graded evaluations.'}
+                      {c.description || 'Structured modules, recorded sessions, and graded assessments.'}
                     </p>
                   </div>
 
                   <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                     <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
                       <span className="font-medium text-slate-500">Instructor:</span>
-                      <span className="font-semibold text-slate-900 dark:text-white">{c.instructor_name || 'Thamilaran'}</span>
+                      <span className="font-semibold text-slate-900 dark:text-white">{c.instructor_name || 'TNV Faculty'}</span>
                     </div>
 
                     <div className="flex items-center gap-2 pt-1">
@@ -317,13 +306,13 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <span className="text-xs font-bold tracking-widest text-brand-yellow uppercase">
-              Curriculum Progression
+              Learning Path
             </span>
             <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-              The 7-Step Learning Engine
+              How TNV Workshop Works
             </h2>
             <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-              Modeled after premier national technology standards, our framework enforces genuine technical accomplishment at every milestone.
+              A clear, step-by-step path from registration to earning your course certificate.
             </p>
           </div>
 

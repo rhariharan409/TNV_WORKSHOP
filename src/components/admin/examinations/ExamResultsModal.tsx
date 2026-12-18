@@ -148,7 +148,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={`Examination Results: ${exam.title}`}
-      description={`Cohorts performance, telemetry telemetry logs, and passing status for ${exam.course?.title || 'Course'}`}
+      description={`Student scores, tab-switch counts, and pass/fail status for ${exam.course?.title || 'Course'}`}
       maxWidth="3xl"
     >
       <div className="space-y-5">

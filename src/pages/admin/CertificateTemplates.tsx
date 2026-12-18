@@ -302,7 +302,7 @@ export const AdminCertificateTemplates: React.FC = () => {
             variant="primary"
             size="sm"
             onClick={() => fileInputRef.current?.click()}
-            leftIcon={isUploading ? <Upload className="w-4 h-4 animate-bounce" /> : <Upload className="w-4 h-4" />}
+            leftIcon={isUploading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
             disabled={isUploading || isReplacingFile}
           >
             {isUploading ? 'Uploading...' : 'New Template'}
@@ -452,7 +452,7 @@ export const AdminCertificateTemplates: React.FC = () => {
                 required
                 value={formData.template_name || ''}
                 onChange={(e) => setFormData({ ...formData, template_name: e.target.value })}
-                placeholder="e.g. TNV Royal Academy Certificate"
+                placeholder="e.g. Course Completion Certificate"
               />
 
               {/* Layout Mode Selector */}
@@ -462,10 +462,10 @@ export const AdminCertificateTemplates: React.FC = () => {
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: 'classic', label: 'Classic Royal', desc: 'Wavy TNV corner seals & serif' },
-                    { id: 'modern', label: 'Modern Emerald', desc: 'Gradient border & geometric accents' },
-                    { id: 'executive', label: 'Executive Gold', desc: 'Luxury gold double border' },
-                    { id: 'minimalist', label: 'Clean Tech', desc: 'Stark monochrome lines' },
+                    { id: 'classic', label: 'Classic', desc: 'TNV corner accents & serif text' },
+                    { id: 'modern', label: 'Modern Green', desc: 'Clean accent border & bold header' },
+                    { id: 'executive', label: 'Gold Border', desc: 'Double gold frame & formal typography' },
+                    { id: 'minimalist', label: 'Minimal', desc: 'Clean monochrome border' },
                   ].map((l) => (
                     <button
                       key={l.id}
@@ -490,7 +490,7 @@ export const AdminCertificateTemplates: React.FC = () => {
                 required
                 value={formData.badge_title || ''}
                 onChange={(e) => setFormData({ ...formData, badge_title: e.target.value })}
-                placeholder="e.g. Certificate of Industry Excellence & Completion"
+                placeholder="e.g. Certificate of Completion"
               />
 
               {/* Signatory Name & Title */}
