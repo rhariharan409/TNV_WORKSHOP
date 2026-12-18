@@ -196,6 +196,7 @@ export interface Course {
   description?: string | null;
   instructor_name?: string | null;
   duration?: string | null;
+  duration_hours?: number | null;
   category?: string | null;
   level?: string | null;
   thumbnail_url?: string | null;
@@ -216,6 +217,13 @@ export interface Course {
   enrolled_count?: number;
   modules_count?: number;
   sessions_count?: number;
+}
+
+export interface CourseCategory {
+  id: string;
+  name: string;
+  created_by?: string | null;
+  created_at?: string;
 }
 
 export interface CourseEnrollment {
@@ -526,6 +534,7 @@ export interface LiveSession {
   platform: string;
   instructor_name?: string | null;
   is_published: boolean;
+  ended_at?: string | null;
   check_in_code?: string | null;
   code_expires_at?: string | null;
   require_check_in_code?: boolean;

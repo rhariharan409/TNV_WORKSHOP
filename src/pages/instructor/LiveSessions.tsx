@@ -1,15 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
+import {
+  formatLiveSessionError,
+  getLiveSessionTimingState,
+  getLocalDateString,
+  isSafeJoinableMeetingUrl,
+  normalizeAndValidateMeetingLink,
+  validateLiveSessionTimeRange,
+} from '../../lib/liveSessionUtils';
 import { LiveSessionQuickCheckIn } from '../../components/common/LiveSessionQuickCheckIn';
 import { LiveSession, Course } from '../../types/database';
 import { formatDate } from '../../lib/utils';
-import { Card, CardContent } from '../../components/ui/Card';
+import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import {
   Plus,
@@ -19,6 +27,8 @@ import {
   ExternalLink,
   UserCheck,
   Trash2,
+  Pencil,
+  StopCircle,
   CheckCircle2,
   BookOpen,
   Sparkles,
@@ -31,15 +41,19 @@ interface InstructorLiveSessionsProps {
 
 export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ courseId: propCourseId }) => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingSession, setEditingSession] = useState<LiveSession | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [endingSessionId, setEndingSessionId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Form State
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getLocalDateString();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [courseId, setCourseId] = useState(propCourseId || '');
@@ -48,18 +62,20 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
   const [endTime, setEndTime] = useState('19:30');
   const [meetingLink, setMeetingLink] = useState('');
   const [meetingLinkError, setMeetingLinkError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [platform, setPlatform] = useState('Google Meet');
 
   const loadData = async () => {
     if (!user) return;
     setIsLoading(true);
+    setLoadError(null);
     try {
       const assigned = await dataProvider.getInstructorCourses(user.id);
       const filtered = propCourseId ? assigned.filter((c) => c.id === propCourseId) : assigned;
       setCourses(filtered);
 
       const targetIds = propCourseId ? new Set([propCourseId]) : new Set(assigned.map((c) => c.id));
-      const allSessions = await dataProvider.getLiveSessions();
+      const allSessions = await dataProvider.getLiveSessions(propCourseId);
       const scoped = allSessions.filter((s) => s.course_id && targetIds.has(s.course_id));
       setSessions(scoped);
 
@@ -68,8 +84,11 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
       } else if (filtered.length > 0 && !courseId) {
         setCourseId(filtered[0].id);
       }
-    } catch (err) {
+    } catch (err: any) {
+      const msg = formatLiveSessionError(err, 'Failed to load instructor live sessions.');
       console.error('Failed to load instructor live sessions:', err);
+      setLoadError(msg);
+      showToast(msg, 'error', 6000);
     } finally {
       setIsLoading(false);
     }
@@ -79,72 +98,137 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
     loadData();
   }, [user?.id, propCourseId]);
 
-  // Compute live timing status
-  const getSessionTimingStatus = (dateStr: string, startStr: string, endStr: string) => {
-    try {
-      const now = new Date();
-      const [y, m, d] = dateStr.split('-').map(Number);
-      const [sh, sm] = startStr.split(':').map(Number);
-      const [eh, em] = endStr.split(':').map(Number);
-
-      const start = new Date(y, m - 1, d, sh, sm, 0);
-      const end = new Date(y, m - 1, d, eh, em, 0);
-
-      if (now >= start && now <= end) {
-        return { label: 'LIVE NOW', variant: 'rose', isLive: true };
-      }
-      if (now < start) {
-        return { label: 'Upcoming', variant: 'brand', isLive: false };
-      }
-      return { label: 'Concluded', variant: 'slate', isLive: false };
-    } catch {
-      return { label: 'Scheduled', variant: 'brand', isLive: false };
+  const handleOpenCreateModal = () => {
+    setEditingSession(null);
+    setTitle('');
+    setDescription('');
+    setScheduledDate(getLocalDateString());
+    setStartTime('18:00');
+    setEndTime('19:30');
+    setMeetingLink('');
+    setMeetingLinkError(null);
+    setFormError(null);
+    setPlatform('Google Meet');
+    if (propCourseId) {
+      setCourseId(propCourseId);
+    } else if (courses.length > 0 && !courseId) {
+      setCourseId(courses[0].id);
     }
+    setModalOpen(true);
   };
 
-  const handleCreateSession = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const cleanLink = meetingLink.trim().toLowerCase().split('?')[0].replace(/\/+$/, '');
-    const GOOGLE_MEET_REGEX = /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/;
-    if (!cleanLink) {
-      setMeetingLinkError('Meeting link is required');
-      return;
-    }
-    if (!GOOGLE_MEET_REGEX.test(cleanLink)) {
-      setMeetingLinkError('Invalid meeting link. Must match format: https://meet.google.com/abc-defg-hij');
-      return;
-    }
+  const handleOpenEditModal = (session: LiveSession) => {
+    setEditingSession(session);
+    setCourseId(session.course_id);
+    setTitle(session.title || '');
+    setDescription(session.description || '');
+    setScheduledDate(session.scheduled_date || getLocalDateString());
+    setStartTime((session.start_time || '18:00').slice(0, 5));
+    setEndTime((session.end_time || '19:30').slice(0, 5));
+    setMeetingLink(session.meeting_link || '');
+    setPlatform(session.platform || 'Google Meet');
     setMeetingLinkError(null);
+    setFormError(null);
+    setModalOpen(true);
+  };
 
-    if (!title.trim() || !courseId || !scheduledDate || !startTime || !endTime) return;
+  const validateMeetingLinkField = (linkValue: string, selectedPlatform: string) => {
+    const check = normalizeAndValidateMeetingLink(linkValue, selectedPlatform);
+    if (!check.valid) {
+      setMeetingLinkError(check.error || 'Invalid meeting link.');
+      return null;
+    }
+    setMeetingLink(check.normalizedUrl);
+    setMeetingLinkError(null);
+    return check.normalizedUrl;
+  };
+
+  const handleSaveSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    if (!courseId) {
+      setFormError('Please select an assigned course.');
+      return;
+    }
+    if (!title.trim()) {
+      setFormError('Session title is required.');
+      return;
+    }
+
+    const timeValidation = validateLiveSessionTimeRange(scheduledDate, startTime, endTime);
+    if (!timeValidation.valid) {
+      setFormError(timeValidation.error || 'End time must be after start time.');
+      return;
+    }
+
+    const validLink = validateMeetingLinkField(meetingLink, platform);
+    if (!validLink) return;
 
     setIsSubmitting(true);
     try {
-      await dataProvider.createLiveSession({
-        title: title.trim(),
-        description: description.trim() || undefined,
-        course_id: courseId,
-        scheduled_date: scheduledDate,
-        start_time: startTime,
-        end_time: endTime,
-        meeting_link: cleanLink,
-        platform: platform.trim(),
-        instructor_name: user?.full_name || 'Instructor',
-      });
+      if (editingSession) {
+        await dataProvider.updateLiveSession(editingSession.id, {
+          title: title.trim(),
+          description: description.trim() || '',
+          course_id: courseId,
+          scheduled_date: scheduledDate,
+          start_time: startTime,
+          end_time: endTime,
+          meeting_link: validLink,
+          platform: platform.trim() || 'Google Meet',
+        });
+        setModalOpen(false);
+        setEditingSession(null);
+        setSuccessMessage('Live session updated successfully!');
+        showToast('Live session updated successfully.', 'success', 4000);
+      } else {
+        await dataProvider.createLiveSession({
+          title: title.trim(),
+          description: description.trim() || undefined,
+          course_id: courseId,
+          scheduled_date: scheduledDate,
+          start_time: startTime,
+          end_time: endTime,
+          meeting_link: validLink,
+          platform: platform.trim() || 'Google Meet',
+          instructor_name: user?.full_name || 'Instructor',
+        });
 
-      setTitle('');
-      setDescription('');
-      setMeetingLink('');
-      setMeetingLinkError(null);
-      setModalOpen(false);
-      setSuccessMessage('Live session broadcast scheduled successfully!');
+        setTitle('');
+        setDescription('');
+        setMeetingLink('');
+        setMeetingLinkError(null);
+        setModalOpen(false);
+        setSuccessMessage('Live session broadcast scheduled successfully!');
+        showToast('Live session scheduled successfully.', 'success', 4000);
+      }
       setTimeout(() => setSuccessMessage(null), 4000);
       await loadData();
     } catch (err: any) {
-      alert(err.message || 'Failed to schedule live session');
+      const msg = formatLiveSessionError(
+        err,
+        editingSession ? 'Failed to update live session.' : 'Failed to schedule live session.'
+      );
+      setFormError(msg);
+      showToast(msg, 'error', 6000);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleEndSession = async (session: LiveSession) => {
+    if (!confirm(`End "${session.title}" now? Students will no longer be able to join.`)) return;
+    setEndingSessionId(session.id);
+    try {
+      const updated = await dataProvider.endLiveSession(session.id, session);
+      setSessions((prev) => prev.map((x) => (x.id === session.id ? { ...x, ...updated } : x)));
+      showToast(`Live session "${session.title}" ended.`, 'success', 4000);
+      await loadData();
+    } catch (err: any) {
+      showToast(formatLiveSessionError(err, 'Failed to end live session.'), 'error', 6000);
+    } finally {
+      setEndingSessionId(null);
     }
   };
 
@@ -152,9 +236,10 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
     if (!confirm(`Are you sure you want to cancel and delete the session "${sTitle}"?`)) return;
     try {
       await dataProvider.deleteLiveSession(sId);
+      showToast(`Deleted session "${sTitle}".`, 'info', 3500);
       await loadData();
     } catch (err: any) {
-      alert(err.message || 'Failed to delete live session');
+      showToast(formatLiveSessionError(err, 'Failed to delete live session.'), 'error', 6000);
     }
   };
 
@@ -182,17 +267,25 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
 
         <Button
           variant="primary"
-          onClick={() => {
-            setMeetingLink('');
-            setMeetingLinkError(null);
-            setModalOpen(true);
-          }}
+          onClick={handleOpenCreateModal}
           leftIcon={<Plus className="w-4 h-4" />}
           disabled={courses.length === 0}
         >
           Schedule Live Session
         </Button>
       </div>
+
+      {loadError && (
+        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 flex items-center justify-between gap-3 text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={loadData}>
+            Retry
+          </Button>
+        </div>
+      )}
 
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -246,8 +339,9 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {sessions.map((s) => {
-            const timing = getSessionTimingStatus(s.scheduled_date, s.start_time, s.end_time);
+            const timing = getLiveSessionTimingState(s);
             const parentCourse = courses.find((c) => c.id === s.course_id);
+            const linkValid = isSafeJoinableMeetingUrl(s.meeting_link);
 
             return (
               <Card
@@ -267,13 +361,24 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                     >
                       {timing.label}
                     </span>
-                    <button
-                      onClick={() => handleDeleteSession(s.id, s.title)}
-                      className="text-slate-400 hover:text-rose-500 transition-colors p-1"
-                      title="Cancel session"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(s)}
+                        className="text-slate-400 hover:text-brand-600 transition-colors p-1"
+                        title="Edit session"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSession(s.id, s.title)}
+                        className="text-slate-400 hover:text-rose-500 transition-colors p-1"
+                        title="Cancel session"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
 
                   <div>
@@ -311,25 +416,51 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                       <UserCheck className="w-3.5 h-3.5" />
                       <span>Mark Roster</span>
                     </Link>
-                    <LiveSessionQuickCheckIn
-                      session={s}
-                      onSessionUpdated={(u) =>
-                        setSessions((prev) => prev.map((x) => (x.id === u.id ? { ...x, ...u } : x)))
-                      }
-                    />
+                    {timing.status !== 'ended' && (
+                      <LiveSessionQuickCheckIn
+                        session={s}
+                        onSessionUpdated={(u) =>
+                          setSessions((prev) => prev.map((x) => (x.id === u.id ? { ...x, ...u } : x)))
+                        }
+                      />
+                    )}
                   </div>
 
-                  {s.meeting_link && (
-                    <a
-                      href={s.meeting_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1b6b3a] text-white text-xs font-bold hover:bg-[#14532d] transition-colors"
-                    >
-                      <span>Join Class</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {timing.status !== 'ended' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        isLoading={endingSessionId === s.id}
+                        onClick={() => handleEndSession(s)}
+                        leftIcon={<StopCircle className="w-3.5 h-3.5" />}
+                        className="text-amber-700 border-amber-200 hover:bg-amber-50 text-xs"
+                      >
+                        End
+                      </Button>
+                    )}
+
+                    {linkValid ? (
+                      <a
+                        href={s.meeting_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1b6b3a] text-white text-xs font-bold hover:bg-[#14532d] transition-colors"
+                      >
+                        <span>Join Class</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(s)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-amber-300 text-amber-700 text-xs font-bold hover:bg-amber-50"
+                      >
+                        Fix Link
+                      </button>
+                    )}
+                  </div>
                 </div>
               </Card>
             );
@@ -337,16 +468,24 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
         </div>
       )}
 
-      {/* SCHEDULE MODAL */}
+      {/* SCHEDULE / EDIT MODAL */}
       <Modal
         isOpen={modalOpen}
         onClose={() => {
           setModalOpen(false);
+          setEditingSession(null);
           setMeetingLinkError(null);
+          setFormError(null);
         }}
-        title="Schedule Live Session"
+        title={editingSession ? 'Edit Live Session' : 'Schedule Live Session'}
       >
-        <form onSubmit={handleCreateSession} className="space-y-4">
+        <form onSubmit={handleSaveSession} className="space-y-4">
+          {formError && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center gap-2 text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
               Select Assigned Course
@@ -420,32 +559,54 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
             </div>
           </div>
 
-          <div>
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-              Google Meet URL *
-            </label>
-            <Input
-              type="text"
-              value={meetingLink}
-              onChange={(e) => {
-                setMeetingLink(e.target.value);
-                if (meetingLinkError) setMeetingLinkError(null);
-              }}
-              onBlur={() => {
-                const clean = meetingLink.trim().toLowerCase().split('?')[0].replace(/\/+$/, '');
-                const GOOGLE_MEET_REGEX = /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/;
-                if (!clean) {
-                  setMeetingLinkError('Meeting link is required');
-                } else if (!GOOGLE_MEET_REGEX.test(clean)) {
-                  setMeetingLinkError('Invalid meeting link. Must match format: https://meet.google.com/abc-defg-hij');
-                } else {
-                  setMeetingLink(clean);
-                  setMeetingLinkError(null);
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                Meeting Platform *
+              </label>
+              <Select
+                value={platform}
+                onChange={(e) => {
+                  const nextPlatform = e.target.value;
+                  setPlatform(nextPlatform);
+                  if (meetingLink.trim()) {
+                    validateMeetingLinkField(meetingLink, nextPlatform);
+                  } else {
+                    setMeetingLinkError(null);
+                  }
+                }}
+                options={[
+                  { value: 'Google Meet', label: 'Google Meet' },
+                  { value: 'Zoom', label: 'Zoom' },
+                  { value: 'Microsoft Teams', label: 'Microsoft Teams' },
+                ]}
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                {platform} URL *
+              </label>
+              <Input
+                type="text"
+                value={meetingLink}
+                onChange={(e) => {
+                  setMeetingLink(e.target.value);
+                  if (meetingLinkError) setMeetingLinkError(null);
+                }}
+                onBlur={() => {
+                  validateMeetingLinkField(meetingLink, platform);
+                }}
+                error={meetingLinkError || undefined}
+                placeholder={
+                  platform === 'Zoom'
+                    ? 'https://zoom.us/j/123456789?pwd=...'
+                    : platform === 'Microsoft Teams'
+                      ? 'https://teams.microsoft.com/l/meetup-join/...'
+                      : 'https://meet.google.com/abc-defg-hij'
                 }
-              }}
-              error={meetingLinkError || undefined}
-              placeholder="https://meet.google.com/abc-defg-hij"
-            />
+              />
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -454,13 +615,15 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
               variant="outline"
               onClick={() => {
                 setModalOpen(false);
+                setEditingSession(null);
                 setMeetingLinkError(null);
+                setFormError(null);
               }}
             >
               Cancel
             </Button>
             <Button type="submit" variant="primary" isLoading={isSubmitting}>
-              Publish Broadcast
+              {editingSession ? 'Save Changes' : 'Publish Broadcast'}
             </Button>
           </div>
         </form>

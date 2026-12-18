@@ -5,8 +5,17 @@ import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseStudentGrade, Module, Session, SessionProgress, Quiz } from '../../types/database';
 import { StudentMyGradeCard } from '../../components/student/StudentMyGradeCard';
 import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
+import { CourseTabNav } from '../../components/common/CourseTabNav';
 import { RecordedSessionVideoPlayer } from '../../components/student/RecordedSessionVideoPlayer';
 import { parseGoogleDriveLink } from '../../lib/utils';
+import { formatCourseDurationDisplay, isCourseDraft } from '../../lib/courseUtils';
+import {
+  ALLOW_ANY_MODULE_ORDER as MODULE_ORDER_FLAG,
+  computeCourseCompletionStatus,
+  computeModuleCompletionSummary,
+} from '../../lib/moduleProgress';
+
+export const ALLOW_ANY_MODULE_ORDER = MODULE_ORDER_FLAG;
 import {
   StudentQuizAnswerValue,
   gradeQuizQuestions,
@@ -196,11 +205,25 @@ export const CourseView: React.FC = () => {
     const loadData = async () => {
       setIsLoading(true);
       try {
-        const coursesList = await dataProvider.getCourses().catch(() => []);
+        const isStudentUser = !user || user.role === 'student';
+        const rawCoursesList = await dataProvider
+          .getCourses(isStudentUser ? { publishedOnly: true } : undefined)
+          .catch(() => []);
+        const coursesList = isStudentUser
+          ? rawCoursesList.filter((c) => !isCourseDraft(c))
+          : rawCoursesList;
         let currentCourse: Course | null | undefined = coursesList.find((c) => c.id === routeId || c.slug === routeId);
 
         if (!currentCourse) {
-          currentCourse = await dataProvider.getCourseById(routeId).catch(() => null);
+          const fetchedById = await dataProvider.getCourseById(routeId).catch(() => null);
+          if (fetchedById && (!isStudentUser || !isCourseDraft(fetchedById))) {
+            currentCourse = fetchedById;
+          }
+        }
+
+        if (isStudentUser && isCourseDraft(currentCourse)) {
+          navigate('/student/available-courses', { replace: true });
+          return;
         }
 
         if (!currentCourse) {
@@ -288,11 +311,13 @@ export const CourseView: React.FC = () => {
   // ----------------------------------------------------
   // LOCKING SYSTEM COMPUTATION
   // ----------------------------------------------------
-  // Module 0 is ALWAYS unlocked.
-  // Module N (N > 0) is UNLOCKED only if Module N-1 was completely completed:
-  // 1. ALL prerequisite sessions (lessons, videos, assignments) in Module N-1 MUST be completed.
-  // 2. The milestone quiz in Module N-1 (if any) MUST be passed with >= passing percentage benchmark.
+  // When ALLOW_ANY_MODULE_ORDER = true, enrolled students can access modules in any order.
+  // When ALLOW_ANY_MODULE_ORDER = false, Module N > 0 unlocks only after Module N-1 completes.
   const isModuleUnlocked = (moduleIndex: number, currentProg: SessionProgress[] = progressList): boolean => {
+    if (ALLOW_ANY_MODULE_ORDER) {
+      return Boolean(course);
+    }
+
     if (moduleIndex === 0) return true;
     const prevModule = modules[moduleIndex - 1];
     if (!prevModule) return true;
@@ -384,36 +409,22 @@ export const CourseView: React.FC = () => {
     }
   }, [activeSessionId, activeModuleId]);
 
-  // Overall course progress
+  // Overall & Per-Module Course Progress
   const allSessions = Object.values(sessionsMap).flat();
-  const totalSessionsCount = allSessions.length;
-  const completedSessionsCount = progressList.filter(
-    (p) => p.is_completed && allSessions.some((s) => s.id === p.session_id)
-  ).length;
-  const allSessionsDone = totalSessionsCount > 0 && completedSessionsCount >= totalSessionsCount;
   const hasCourseExam = Boolean(courseExam);
-
-  // Requirement:
-  // - If NO final exam: 100% when all modules/sessions are completed.
-  // - If HAS final exam: 100% ONLY when all sessions are completed AND final exam is passed!
-  //   Sessions completed alone gives up to 80% (capped), awaiting final exam.
-  const progressPercent = (() => {
-    if (totalSessionsCount === 0) return 0;
-    if (!hasCourseExam) {
-      return Math.round((completedSessionsCount / totalSessionsCount) * 100);
-    }
-    if (allSessionsDone && isExamPassed) {
-      return 100;
-    }
-    if (allSessionsDone && !isExamPassed) {
-      return 80; // Curriculum completed, awaiting passing final exam for 100%
-    }
-    return Math.round((completedSessionsCount / totalSessionsCount) * 80);
-  })();
-
-  const isCourseCompleted = !hasCourseExam
-    ? (allSessionsDone && totalSessionsCount > 0)
-    : (allSessionsDone && isExamPassed);
+  const courseCompletion = computeCourseCompletionStatus({
+    modules,
+    sessionsByModule: sessionsMap,
+    progressList,
+    passedQuizzes,
+    hasCourseExam,
+    isExamPassed,
+  });
+  const totalSessionsCount = courseCompletion.totalSessionsCount;
+  const completedSessionsCount = courseCompletion.completedSessionsCount;
+  const allSessionsDone = courseCompletion.allSessionsCompleted;
+  const progressPercent = courseCompletion.progressPercent;
+  const isCourseCompleted = courseCompletion.canEarnCertificate;
 
   // Auto-sync course enrollment progress to Supabase
   useEffect(() => {
@@ -782,11 +793,11 @@ export const CourseView: React.FC = () => {
       {/* 1. TOP TNV ACADEMY HEADER BAR (100% Full-Screen View) */}
       {/* ======================================================== */}
       <header className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm">
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-3 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3 xl:gap-4">
           {/* Left: Branding & Course Title */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 min-w-0">
             {/* TNV Academy Logo Badge */}
-            <div className="flex items-center gap-2.5 border-r border-slate-200 dark:border-slate-800 pr-4">
+            <div className="flex items-center gap-2.5 border-r border-slate-200 dark:border-slate-800 pr-4 shrink-0">
               <img
                 src="/tnv-logo.png"
                 alt="TNV Crest"
@@ -802,119 +813,70 @@ export const CourseView: React.FC = () => {
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 min-w-0">
                 <Link
                   to="/student/my-courses"
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 flex items-center gap-1 font-bold text-xs"
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 flex items-center gap-1 font-bold text-xs shrink-0"
                   title="Return to My Courses"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </Link>
-                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate max-w-md sm:max-w-xl">
+                <h1 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
                   {course.title}
                 </h1>
               </div>
-              <div className="flex items-center gap-3 text-[11px] text-slate-400 mt-0.5">
+              <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-400 mt-0.5">
                 <span>Instructor: {course.instructor_name || 'Thamilaran'}</span>
                 <span>•</span>
                 <span className="font-semibold text-brand-600 dark:text-brand-400">
-                  Course Progress: {progressPercent}% ({completedSessionsCount} of {totalSessionsCount} completed)
+                  {courseCompletion.completedModulesCount}/{courseCompletion.requiredModulesCount || modules.length} Modules • {progressPercent}% ({completedSessionsCount}/{totalSessionsCount} completed)
                 </span>
+                {isCourseCompleted && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    <CheckCircle2 className="w-3 h-3" /> Course Completed
+                  </span>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Right: Top Navigation Tabs (Image 3 Style) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-            <button
-              onClick={() => setActiveTab('curriculum')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'curriculum'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Lectures</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('about')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'about'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Info className="w-3.5 h-3.5" />
-              <span>About Course</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('grade')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'grade'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Award className="w-3.5 h-3.5" />
-              <span>
-                My Grade{myGrade ? ` (${myGrade.grade_letter})` : ''}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('announcements')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'announcements'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Bell className="w-3.5 h-3.5" />
-              <span>Announcements</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('bookmarks')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'bookmarks'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Bookmark className="w-3.5 h-3.5" />
-              <span>Bookmarks ({bookmarkedSessionIds.size})</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('qa')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'qa'
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>Q&A</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsLeaderboardOpen(true)}
-              className="px-3 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shrink-0 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/50"
-            >
-              <Trophy className="w-3.5 h-3.5 text-amber-500" />
-              <span>Leaderboard</span>
-            </button>
-
-            <div className="hidden lg:flex items-center gap-1 pl-2 border-l border-slate-200 dark:border-slate-800">
-              <span className="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-extrabold text-[10px] flex items-center gap-1">
-                <Sparkles className="w-3 h-3" /> AI Powered
-              </span>
-            </div>
+          {/* Right: Top Navigation Tabs (Scrollbar-Free with More Menu) */}
+          <div className="w-full xl:w-auto xl:max-w-[60%] min-w-0">
+            <CourseTabNav
+              activeKey={activeTab}
+              onSelect={(key) => {
+                if (key === 'leaderboard') {
+                  setIsLeaderboardOpen(true);
+                  return;
+                }
+                setActiveTab(key as any);
+              }}
+              items={[
+                { key: 'curriculum', label: 'Lectures', icon: BookOpen },
+                { key: 'about', label: 'About Course', icon: Info },
+                {
+                  key: 'grade',
+                  label: `My Grade${myGrade ? ` (${myGrade.grade_letter})` : ''}`,
+                  icon: Award,
+                },
+                { key: 'announcements', label: 'Announcements', icon: Bell },
+                {
+                  key: 'bookmarks',
+                  label: `Bookmarks (${bookmarkedSessionIds.size})`,
+                  icon: Bookmark,
+                },
+                { key: 'qa', label: 'Q&A', icon: MessageSquare },
+                { key: 'leaderboard', label: 'Leaderboard', icon: Trophy, variant: 'accent' },
+              ]}
+              trailingNode={
+                <div className="hidden 2xl:flex items-center gap-1 pl-2 ml-1 border-l border-slate-200 dark:border-slate-800">
+                  <span className="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-extrabold text-[10px] flex items-center gap-1 whitespace-nowrap">
+                    <Sparkles className="w-3 h-3" /> AI Powered
+                  </span>
+                </div>
+              }
+            />
           </div>
         </div>
 
@@ -972,7 +934,7 @@ export const CourseView: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
                 <div>
                   <span className="text-slate-400 block font-semibold">Duration</span>
-                  <span className="font-extrabold text-slate-900 dark:text-white">{course.duration || '6 Weeks (36 Hours)'}</span>
+                  <span className="font-extrabold text-slate-900 dark:text-white">{formatCourseDurationDisplay(course, '—')}</span>
                 </div>
                 <div>
                   <span className="text-slate-400 block font-semibold">Instructor</span>
@@ -1113,7 +1075,7 @@ export const CourseView: React.FC = () => {
                     </h2>
                   </div>
                   <Badge variant="outline" className="text-[10px]">
-                    {modules.length} Weeks / Modules
+                    {courseCompletion.completedModulesCount}/{modules.length} Modules Done
                   </Badge>
                 </div>
 
@@ -1123,34 +1085,8 @@ export const CourseView: React.FC = () => {
                     const isUnlocked = isModuleUnlocked(modIdx);
                     const sessions = sessionsMap[mod.id] || [];
                     const isExpanded = !!expandedModules[mod.id];
-
-                    // Check if module completed (all lectures/assignments completed + milestone quiz passed)
-                    const modQuiz = sessions.find(
-                      (s) =>
-                        s.session_type === 'quiz' ||
-                        Boolean(s.description?.includes('"is_quiz":true')) ||
-                        s.title?.toLowerCase().includes('assessment') ||
-                        s.title?.toLowerCase().includes('quiz')
-                    );
-                    const nonQuiz = sessions.filter(
-                      (s) =>
-                        s.session_type !== 'quiz' &&
-                        !s.description?.includes('"is_quiz":true') &&
-                        !s.title?.toLowerCase().includes('assessment') &&
-                        !s.title?.toLowerCase().includes('quiz')
-                    );
-                    const allNonQuizDone = nonQuiz.length === 0 || nonQuiz.every((s) => isSessionDone(s.id));
-
-                    let isModCompleted = false;
-                    if (modQuiz) {
-                      const isPassedQuiz =
-                        passedQuizzes.has(mod.id) ||
-                        passedQuizzes.has(modQuiz.id) ||
-                        isSessionDone(modQuiz.id);
-                      isModCompleted = isPassedQuiz && allNonQuizDone;
-                    } else {
-                      isModCompleted = sessions.length > 0 && sessions.every((s) => isSessionDone(s.id));
-                    }
+                    const modSummary = computeModuleCompletionSummary(mod, sessions, progressList, passedQuizzes);
+                    const isModCompleted = modSummary.isCompleted;
 
                     return (
                       <div key={mod.id} className="transition-colors">
@@ -1191,10 +1127,16 @@ export const CourseView: React.FC = () => {
                               >
                                 {mod.title}
                               </h3>
-                              <span className="text-[10px] text-slate-400">
-                                {!isUnlocked
-                                  ? '🔒 Locked (Complete previous module assessment)'
-                                  : `${sessions.length} Items`}
+                              <span className="text-[10px] text-slate-400 flex items-center gap-1.5">
+                                {!isUnlocked ? (
+                                  '🔒 Locked (Complete previous module assessment)'
+                                ) : isModCompleted ? (
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                    ✓ Completed ({modSummary.completedSessions}/{modSummary.totalSessions})
+                                  </span>
+                                ) : (
+                                  `${modSummary.completedSessions}/${sessions.length} completed`
+                                )}
                               </span>
                             </div>
                           </div>

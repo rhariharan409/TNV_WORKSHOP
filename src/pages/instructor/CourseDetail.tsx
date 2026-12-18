@@ -21,6 +21,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
+import { CourseTabNav } from '../../components/common/CourseTabNav';
 
 import { InstructorAssignments } from './Assignments';
 import { InstructorSubmissions } from './Submissions';
@@ -145,28 +146,17 @@ export const InstructorCourseDetail: React.FC = () => {
           )}
         </div>
 
-        {/* Tab Navigation Bar */}
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 overflow-x-auto no-scrollbar">
-          <nav className="flex items-center gap-2 min-w-max">
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  onClick={() => handleTabChange(tab.key)}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all ${
-                    isActive
-                      ? 'bg-[#1b6b3a] text-white shadow-sm ring-2 ring-[#1b6b3a]/30'
-                      : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+        {/* Tab Navigation Bar (Scrollbar-free with responsive More menu) */}
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+          <CourseTabNav
+            activeKey={activeTab}
+            onSelect={(key) => handleTabChange(key as TabKey)}
+            items={TABS.map((tab) => ({
+              key: tab.key,
+              label: tab.label,
+              icon: tab.icon,
+            }))}
+          />
         </div>
       </div>
 

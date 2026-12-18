@@ -79,12 +79,16 @@ export const Certificates: React.FC = () => {
           };
         } catch {
           const hasCert = certs.some((c) => c.course_id === enr.course_id && c.status === 'issued');
-          const progress = enr.progress_percentage || 0;
+          const progress = Number(enr.progress_percentage) || 0;
+          const allModulesDone =
+            (enr.total_sessions || 0) > 0
+              ? (enr.completed_sessions || 0) >= (enr.total_sessions || 0) && progress >= 100
+              : progress >= 100 && Boolean(enr.is_completed);
           return {
             courseId: enr.course_id,
             courseTitle: enr.course?.title || 'Course',
-            is_eligible: progress >= 100 || enr.is_completed,
-            sessions_completed: progress >= 100 || enr.is_completed,
+            is_eligible: allModulesDone,
+            sessions_completed: allModulesDone,
             completed_sessions: enr.completed_sessions || 0,
             total_sessions: enr.total_sessions || 0,
             assignments_satisfied: true,

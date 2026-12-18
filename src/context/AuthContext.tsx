@@ -1,6 +1,12 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import type { User } from '@supabase/supabase-js';
 import { Profile, UserRole } from '../types/database';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, ensureValidSession } from '../lib/supabase';
+import {
+  isTransientOrNonAuthError,
+  reportGlobalError,
+  shouldClearUserOnAuthEvent,
+} from '../lib/authSession';
 import { dataProvider, clearInstructorCache } from '../lib/dataProvider';
 import { generateUUID, EMAIL_REGEX } from '../lib/utils';
 
@@ -35,54 +41,114 @@ const LOCAL_AUTH_KEY = 'tnv_auth_session';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<Profile | null>(null);
+  const userRef = useRef<Profile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [justLoggedOut, setJustLoggedOut] = useState<boolean>(false);
   const clearJustLoggedOut = useCallback(() => setJustLoggedOut(false), []);
   const isConfigured = isSupabaseConfigured();
 
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  const readCachedProfileForUser = useCallback((userId: string): Profile | null => {
+    try {
+      const stored = localStorage.getItem(LOCAL_AUTH_KEY);
+      if (!stored) return null;
+      const parsed = JSON.parse(stored) as Profile;
+      return parsed?.id === userId ? parsed : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const syncProfileFromSession = useCallback(
+    async (sessionUser: User): Promise<void> => {
+      try {
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', sessionUser.id)
+          .maybeSingle();
+
+        if (profile) {
+          const sanitized: Profile = {
+            ...profile,
+            full_name: profile.full_name?.replace(/materadmin/gi, 'masteradmin') || profile.full_name,
+            email: (profile.email || '').replace(/materadmin/gi, 'masteradmin'),
+          };
+          setUser((prev) => {
+            if (
+              prev &&
+              prev.id === sanitized.id &&
+              prev.role === sanitized.role &&
+              prev.email === sanitized.email &&
+              prev.full_name === sanitized.full_name &&
+              prev.role_level === sanitized.role_level
+            ) {
+              return prev;
+            }
+            return sanitized;
+          });
+          localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(sanitized));
+          return;
+        }
+
+        // Preserve existing/cached role if profile lookup transiently failed
+        const existingOrCached =
+          (userRef.current?.id === sessionUser.id ? userRef.current : null) ||
+          readCachedProfileForUser(sessionUser.id);
+
+        if (profileError) {
+          console.warn('Transient profile lookup error; preserving current session profile:', profileError.message);
+          if (existingOrCached) {
+            setUser((prev) => prev ?? existingOrCached);
+            return;
+          }
+        }
+
+        if (existingOrCached && existingOrCached.role !== 'student') {
+          setUser((prev) => prev ?? existingOrCached);
+          return;
+        }
+
+        // Fallback profile only when record truly does not exist yet
+        const fallback: Profile = {
+          id: sessionUser.id,
+          email: sessionUser.email || '',
+          full_name:
+            sessionUser.user_metadata?.full_name ||
+            sessionUser.user_metadata?.name ||
+            'TNV Student',
+          role: (sessionUser.user_metadata?.role as UserRole) || 'student',
+          college_name: sessionUser.user_metadata?.college_name || '',
+          department: sessionUser.user_metadata?.department || '',
+          year_of_study: sessionUser.user_metadata?.year_of_study || '',
+          phone: sessionUser.user_metadata?.phone || '',
+          created_at: new Date().toISOString(),
+        };
+        setUser(fallback);
+        localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(fallback));
+      } catch (err) {
+        console.warn('Unexpected error loading profile; keeping authenticated user state:', err);
+      }
+    },
+    [readCachedProfileForUser]
+  );
+
   // Load initial session
   useEffect(() => {
+    let mounted = true;
     const initAuth = async () => {
       setIsLoading(true);
 
       if (isConfigured) {
         try {
-          const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-          if (sessionError) {
-            console.warn('Supabase getSession error:', sessionError);
-          }
+          const session = await ensureValidSession();
+          if (!mounted) return;
 
           if (session?.user) {
-            const { data: profile } = await supabase
-              .from('profiles')
-              .select('*')
-              .eq('id', session.user.id)
-              .maybeSingle();
-
-            if (profile) {
-              const sanitized: Profile = {
-                ...profile,
-                full_name: profile.full_name?.replace(/materadmin/gi, 'masteradmin') || profile.full_name,
-                email: (profile.email || '').replace(/materadmin/gi, 'masteradmin'),
-              };
-              setUser(sanitized);
-              localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(sanitized));
-            } else {
-              // Fallback profile if record creation was delayed
-              const fallback: Profile = {
-                id: session.user.id,
-                email: session.user.email || '',
-                full_name: session.user.user_metadata?.full_name || 'TNV Student',
-                role: (session.user.user_metadata?.role as UserRole) || 'student',
-                college_name: session.user.user_metadata?.college_name || '',
-                department: session.user.user_metadata?.department || '',
-                year_of_study: session.user.user_metadata?.year_of_study || '',
-                phone: session.user.user_metadata?.phone || '',
-                created_at: new Date().toISOString(),
-              };
-              setUser(fallback);
-              localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(fallback));
-            }
+            await syncProfileFromSession(session.user);
           } else {
             // No active Supabase session
             setUser(null);
@@ -90,7 +156,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         } catch (err) {
           console.error('Error fetching Supabase session:', err);
-          setUser(null);
+          if (isTransientOrNonAuthError(err)) {
+            const cachedRaw = localStorage.getItem(LOCAL_AUTH_KEY);
+            if (cachedRaw) {
+              try {
+                const cached = JSON.parse(cachedRaw) as Profile;
+                if (cached?.id) {
+                  setUser((prev) => prev ?? cached);
+                  reportGlobalError(
+                    'Temporary network issue verifying session. Your session has been preserved.',
+                    undefined,
+                    'warning'
+                  );
+                }
+              } catch {
+                setUser(null);
+              }
+            }
+          } else {
+            setUser(null);
+          }
         }
       } else {
         // Fallback local session when Supabase is NOT configured
@@ -108,54 +193,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
 
-      setIsLoading(false);
+      if (mounted) {
+        setIsLoading(false);
+      }
     };
 
     initAuth();
 
     if (isConfigured) {
-      const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
-        if (event === 'SIGNED_OUT' || !session?.user) {
+      const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+        if (shouldClearUserOnAuthEvent(event, Boolean(session?.user))) {
           setUser(null);
           localStorage.removeItem(LOCAL_AUTH_KEY);
-        } else if (session?.user) {
+          return;
+        }
+
+        if (session?.user) {
           setJustLoggedOut(false);
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', session.user.id)
-            .maybeSingle();
-          if (profile) {
-            const sanitized: Profile = {
-              ...profile,
-              full_name: profile.full_name?.replace(/materadmin/gi, 'masteradmin') || profile.full_name,
-              email: (profile.email || '').replace(/materadmin/gi, 'masteradmin'),
-            };
-            setUser(sanitized);
-            localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(sanitized));
-          } else {
-            const fallback: Profile = {
-              id: session.user.id,
-              email: session.user.email || '',
-              full_name: session.user.user_metadata?.full_name || session.user.user_metadata?.name || 'TNV Student',
-              role: (session.user.user_metadata?.role as UserRole) || 'student',
-              college_name: session.user.user_metadata?.college_name || '',
-              department: session.user.user_metadata?.department || '',
-              year_of_study: session.user.user_metadata?.year_of_study || '',
-              phone: session.user.user_metadata?.phone || '',
-              created_at: new Date().toISOString(),
-            };
-            setUser(fallback);
-            localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(fallback));
-          }
+          // Defer DB lookup outside Supabase's auth lock to prevent navigator.locks deadlock
+          const sessionUser = session.user;
+          setTimeout(() => {
+            if (mounted) {
+              void syncProfileFromSession(sessionUser);
+            }
+          }, 0);
+        } else {
+          console.warn(`Supabase auth event "${event}" arrived without session; keeping state unless signed out.`);
         }
       });
 
       return () => {
+        mounted = false;
         authListener.subscription.unsubscribe();
       };
     }
-  }, [isConfigured]);
+
+    return () => {
+      mounted = false;
+    };
+  }, [isConfigured, syncProfileFromSession]);
 
   const login = async (
     email: string,

@@ -2,8 +2,17 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
-import { Course, Module, Session, CertificateTemplate, Examination } from '../../types/database';
+import { Course, Module, Session, CertificateTemplate, Examination, CourseCategory } from '../../types/database';
 import { parseGoogleDriveLink, isValidGoogleDriveUrl } from '../../lib/utils';
+import {
+  DEFAULT_COURSE_CATEGORIES,
+  findDuplicateCategory,
+  formatCourseDurationDisplay,
+  formatDuration,
+  parseIntegerHoursInput,
+  validateCourseForPublish,
+  validateThumbnailFile,
+} from '../../lib/courseUtils';
 import {
   isPlaceholderQuestion,
   ParsedQuestionRow,
@@ -18,6 +27,13 @@ import { QuestionBatchUploadPanel } from '../../components/admin/examinations/Qu
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { Select } from '../../components/ui/Select';
+import { Textarea } from '../../components/ui/Textarea';
+import {
+  FORM_ACTIONS_FOOTER_CLASS,
+  FORM_BUTTON_GROUP_CLASS,
+  getFieldControlClasses,
+} from '../../components/ui/formStyles';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import {
@@ -54,7 +70,13 @@ import {
   Upload,
   Download,
   FileSpreadsheet,
+  Image as ImageIcon,
+  X,
+  Search,
 } from 'lucide-react';
+
+// Feature flag: hide "What Will You Learn?" section without deleting its code/data
+const SHOW_WHAT_YOU_WILL_LEARN_SECTION = false;
 
 export const AdminCourseCreate: React.FC = () => {
   const { user } = useAuth();
@@ -65,18 +87,42 @@ export const AdminCourseCreate: React.FC = () => {
 
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [courseId, setCourseId] = useState<string | null>(editCourseId);
+  const courseIdRef = useRef<string | null>(editCourseId);
+  const loadedCourseIdRef = useRef<string | null>(null);
+  const saveInFlightRef = useRef<boolean>(false);
+
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState('');
+  const [saveErrorMsg, setSaveErrorMsg] = useState('');
   const [isLoadingCourse, setIsLoadingCourse] = useState(false);
+  const [isCoursePublished, setIsCoursePublished] = useState(false);
+  const [courseStatus, setCourseStatus] = useState<'draft' | 'published' | 'archived'>('draft');
+  const [publishAttemptedOnFinalStep, setPublishAttemptedOnFinalStep] = useState(false);
 
   // Step 1: Basic Course Details
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('Cloud Computing');
+  const [categories, setCategories] = useState<CourseCategory[]>(() =>
+    DEFAULT_COURSE_CATEGORIES.map((name, idx) => ({ id: `default-${idx}`, name }))
+  );
+  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [categoryFeedback, setCategoryFeedback] = useState<{
+    type: 'error' | 'info' | 'success';
+    message: string;
+  } | null>(null);
+
   const [level, setLevel] = useState('intermediate');
-  const [duration, setDuration] = useState('6 Weeks (36 Hours)');
+  const [durationHours, setDurationHours] = useState('');
+  const [legacyDurationText, setLegacyDurationText] = useState<string | null>(null);
   const [instructorName, setInstructorName] = useState(user?.full_name || 'Thamilaran');
   const [thumbnailUrl, setThumbnailUrl] = useState('');
+  const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false);
+  const [thumbnailError, setThumbnailError] = useState<string | null>(null);
+  const thumbnailInputRef = useRef<HTMLInputElement | null>(null);
+
   const [workshopId, setWorkshopId] = useState<string>('');
   const [isPaid, setIsPaid] = useState(false);
   const [price, setPrice] = useState('0');
@@ -119,6 +165,7 @@ export const AdminCourseCreate: React.FC = () => {
   // Step 4: Certificate Template Selection
   const [certificateTemplates, setCertificateTemplates] = useState<CertificateTemplate[]>([]);
   const [selectedCertificateTemplateId, setSelectedCertificateTemplateId] = useState<string>('');
+  const [templateSearchQuery, setTemplateSearchQuery] = useState<string>('');
   const [isUploadingCertTemplate, setIsUploadingCertTemplate] = useState<boolean>(false);
 
   // Step 2: Content Structure (Modules & Sessions)
@@ -202,34 +249,80 @@ export const AdminCourseCreate: React.FC = () => {
   const [assignmentMaxMarks, setAssignmentMaxMarks] = useState(100);
   const [assignmentPassingMarks, setAssignmentPassingMarks] = useState(50);
 
-  // Load existing course if editing, plus certificate templates & exam
+  // Load categories & certificate templates once
   useEffect(() => {
+    dataProvider.getCourseCategories().then((cats) => {
+      if (cats.length > 0) {
+        setCategories(cats);
+      }
+    }).catch(() => {});
+
     dataProvider.getCertificateTemplates().then((templates) => {
       setCertificateTemplates(templates);
       if (editCourseId && typeof window !== 'undefined') {
         const saved = localStorage.getItem(`tnv_course_cert_template_${editCourseId}`);
         if (saved) {
-          setSelectedCertificateTemplateId(saved);
+          setSelectedCertificateTemplateId((prev) => prev || saved);
           return;
         }
       }
       if (templates.length > 0) {
-        setSelectedCertificateTemplateId(templates[0].id);
+        setSelectedCertificateTemplateId((prev) => prev || templates[0].id);
       }
     });
+  }, [editCourseId]);
 
-    if (editCourseId) {
-      setIsLoadingCourse(true);
-      dataProvider.getCourseById(editCourseId).then((c) => {
+  // Load existing course once per editCourseId (never reset user edits on auth token refresh)
+  useEffect(() => {
+    if (!editCourseId) {
+      courseIdRef.current = null;
+      loadedCourseIdRef.current = null;
+      return;
+    }
+    if (loadedCourseIdRef.current === editCourseId) {
+      return;
+    }
+    loadedCourseIdRef.current = editCourseId;
+    courseIdRef.current = editCourseId;
+    setCourseId(editCourseId);
+    setIsLoadingCourse(true);
+    setSaveErrorMsg('');
+
+    dataProvider
+      .getCourseById(editCourseId)
+      .then((c) => {
         if (c) {
           setCourseId(c.id);
-          setTitle(c.title);
+          courseIdRef.current = c.id;
+          setIsCoursePublished(Boolean(c.is_published));
+          setCourseStatus((c.status as any) || (c.is_published ? 'published' : 'draft'));
+          setTitle(c.title === 'Untitled Course' ? '' : c.title || '');
           setDescription(c.description || '');
-          setCategory(c.category || 'Cloud Computing');
+          const loadedCat = (c.category || 'Cloud Computing').trim();
+          setCategory(loadedCat);
+          setCategories((prev) =>
+            findDuplicateCategory(
+              prev.map((p) => p.name),
+              loadedCat
+            )
+              ? prev
+              : [...prev, { id: `loaded-${loadedCat}`, name: loadedCat }]
+          );
           setLevel(c.level || 'intermediate');
-          setDuration(c.duration || '6 Weeks (36 Hours)');
-          setInstructorName(c.instructor_name || user?.full_name || 'Dr. T. N. Venkatesh');
-          setThumbnailUrl(c.thumbnail_url || '');
+
+          if (c.duration_hours && Number.isInteger(Number(c.duration_hours)) && Number(c.duration_hours) > 0) {
+            setDurationHours(String(c.duration_hours));
+            setLegacyDurationText(null);
+          } else if (c.duration && /^\d+$/.test(c.duration.trim())) {
+            setDurationHours(c.duration.trim());
+            setLegacyDurationText(null);
+          } else {
+            setDurationHours('');
+            setLegacyDurationText(c.duration || null);
+          }
+
+          setInstructorName(c.instructor_name || user?.full_name || 'Thamilaran');
+          setThumbnailUrl(c.thumbnail_url && c.thumbnail_url !== '/tnv-logo.png' ? c.thumbnail_url : '');
           setWorkshopId(c.workshop_id || '');
           setIsPaid(Boolean(c.is_paid));
           setPrice(String(c.price || 0));
@@ -267,12 +360,19 @@ export const AdminCourseCreate: React.FC = () => {
               }))
             );
           }
+        } else {
+          setSaveErrorMsg('The requested course draft could not be found or you do not have access.');
         }
+      })
+      .catch((err: any) => {
+        setSaveErrorMsg(err?.message || 'Failed to load course details from Supabase.');
+      })
+      .finally(() => {
         setIsLoadingCourse(false);
       });
 
-      // Load existing examination for this course if one exists
-      dataProvider.getExaminations(editCourseId).then(async (eList) => {
+    // Load existing examination for this course if one exists
+    dataProvider.getExaminations(editCourseId).then(async (eList) => {
         const ex = eList.find((e) => e.course_id === editCourseId);
         if (ex) {
           setExamTitle(ex.title);
@@ -312,12 +412,101 @@ export const AdminCourseCreate: React.FC = () => {
           }
         }
       });
-    }
-  }, [editCourseId, user]);
+  }, [editCourseId]);
 
   const showSuccessBanner = (msg: string) => {
+    setSaveErrorMsg('');
     setSaveSuccessMsg(msg);
-    setTimeout(() => setSaveSuccessMsg(''), 4000);
+    setTimeout(() => setSaveSuccessMsg(''), 4500);
+  };
+
+  const durationCheck = parseIntegerHoursInput(durationHours);
+  const publishValidation = validateCourseForPublish({
+    title,
+    description,
+    category,
+    level,
+    durationHoursInput: durationHours,
+    instructorName,
+    isPaid,
+    price,
+    modules,
+    examTitle,
+    examQuestionsCount: examQuestions.length,
+  });
+
+  const handleAddCustomCategory = async () => {
+    const trimmed = newCategoryName.trim().replace(/\s+/g, ' ');
+    if (!trimmed) {
+      setCategoryFeedback({ type: 'error', message: 'Enter a category name first.' });
+      return;
+    }
+
+    const existingMatch = findDuplicateCategory(
+      categories.map((c) => c.name),
+      trimmed
+    );
+    if (existingMatch) {
+      setCategory(existingMatch);
+      setIsAddingCategory(false);
+      setNewCategoryName('');
+      setCategoryFeedback({
+        type: 'info',
+        message: `Category "${existingMatch}" already exists (duplicate blocked). Selected it for you.`,
+      });
+      return;
+    }
+
+    setIsSavingCategory(true);
+    setCategoryFeedback(null);
+    try {
+      const result = await dataProvider.createCourseCategory(trimmed);
+      setCategories((prev) => {
+        const exists = prev.some((c) => findDuplicateCategory([c.name], result.category.name) !== null);
+        const next = exists ? prev : [...prev, result.category];
+        return [...next].sort((a, b) => a.name.localeCompare(b.name));
+      });
+      setCategory(result.category.name);
+      setIsAddingCategory(false);
+      setNewCategoryName('');
+      setCategoryFeedback({
+        type: result.alreadyExisted ? 'info' : 'success',
+        message: result.alreadyExisted
+          ? `Category "${result.category.name}" already exists. Selected it for you.`
+          : `Added custom category "${result.category.name}".`,
+      });
+    } catch (err: any) {
+      setCategoryFeedback({
+        type: 'error',
+        message: err?.message || 'Could not save category.',
+      });
+    } finally {
+      setIsSavingCategory(false);
+    }
+  };
+
+  const handleThumbnailUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+
+    setThumbnailError(null);
+    const check = validateThumbnailFile(file);
+    if (!check.valid) {
+      setThumbnailError(check.error || 'Invalid image file.');
+      return;
+    }
+
+    setIsUploadingThumbnail(true);
+    try {
+      const uploadedUrl = await dataProvider.uploadCourseThumbnail(file, courseIdRef.current);
+      setThumbnailUrl(uploadedUrl);
+      showSuccessBanner('Course thumbnail uploaded successfully.');
+    } catch (err: any) {
+      setThumbnailError(err?.message || 'Thumbnail upload failed.');
+    } finally {
+      setIsUploadingThumbnail(false);
+    }
   };
 
   // ----------------------------------------------------
@@ -693,124 +882,171 @@ export const AdminCourseCreate: React.FC = () => {
   };
 
   // ----------------------------------------------------
-  // STEP 1 ACTIONS: Save Basic Details Draft & Proceed
+  // SHARED COURSE SAVE & DRAFT-SAFE PERSISTENCE
   // ----------------------------------------------------
-  const handleSaveStep1 = async (proceedToNext: boolean = false) => {
-    if (!title.trim()) {
-      alert('Course Name is required.');
-      return;
-    }
-    if (!description.trim()) {
-      alert('Course Description is required.');
-      return;
+  const buildCoursePayload = (mode: 'draft' | 'next' | 'publish'): Partial<Course> => {
+    const parsedDur = parseIntegerHoursInput(durationHours);
+    const validHours = parsedDur.valid ? parsedDur.hours : null;
+    const formattedDuration = validHours ? formatDuration(validHours) : legacyDurationText || '';
+
+    const payload: Partial<Course> = {
+      title: title.trim() || 'Untitled Draft Course',
+      description: description.trim(),
+      category: category.trim() || 'Cloud Computing',
+      level: level || 'intermediate',
+      duration_hours: validHours,
+      duration: formattedDuration,
+      instructor_name: instructorName.trim() || user?.full_name || 'Thamilaran',
+      thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
+      ...(workshopId ? { workshop_id: workshopId } : {}),
+      ...(courseIdRef.current ? {} : { created_by: user?.id }),
+      is_paid: isPaid,
+      price: isPaid ? (parseFloat(price) || 0) : 0,
+      course_code: courseCode.trim() || null,
+      what_you_will_learn: whatYouWillLearnText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+      certificate_template_id: selectedCertificateTemplateId || null,
+    };
+
+    if (mode === 'draft') {
+      payload.is_published = false;
+      payload.status = 'draft';
+    } else if (mode === 'next' && !courseIdRef.current) {
+      payload.is_published = false;
+      payload.status = 'draft';
     }
 
-    setIsSaving(true);
-    try {
-      const payload: Partial<Course> = {
-        title,
-        description,
-        category,
-        level,
-        duration,
-        instructor_name: instructorName,
-        thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
-        workshop_id: workshopId || null,
-        ...(courseId ? {} : { created_by: user?.id }),
-        ...(!proceedToNext || !courseId ? { is_published: false, status: 'draft' } : {}),
-        is_paid: isPaid,
-        price: isPaid ? (parseFloat(price) || 0) : 0,
-        course_code: courseCode.trim() || null,
-        what_you_will_learn: whatYouWillLearnText
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean),
-        certificate_template_id: selectedCertificateTemplateId || null,
-      };
-
-      let currentId = courseId;
-      if (currentId) {
-        await dataProvider.updateCourse(currentId, payload);
-        showSuccessBanner('Course details updated in Supabase.');
-      } else {
-        const created = await dataProvider.createCourse(payload);
-        currentId = created.id;
-        setCourseId(created.id);
-        showSuccessBanner('Draft course saved in Supabase.');
-      }
-
-      if (proceedToNext) {
-        setStep(2);
-      }
-    } catch (err: any) {
-      alert(`Error saving course: ${err.message}`);
-    } finally {
-      setIsSaving(false);
-    }
+    return payload;
   };
 
-  const handleSaveAndPublishStep1 = async () => {
-    if (!title.trim()) {
-      alert('Course Name is required.');
-      return;
-    }
-    if (!description.trim()) {
-      alert('Course Description is required.');
-      return;
+  const upsertCourseRecord = async (payload: Partial<Course>): Promise<string> => {
+    const existingId = courseIdRef.current;
+    if (existingId) {
+      const updated = await dataProvider.updateCourse(existingId, payload);
+      return updated.id || existingId;
     }
 
-    const isPaidCourse = isPaid || (parseFloat(price) || 0) > 0;
-    if (isPaidCourse && examQuestions.length === 0) {
-      alert(
-        'A paid course must have an examination with at least 1 question before it can be published. Please configure the exam in Step 3.'
+    const created = await dataProvider.createCourse(payload);
+    courseIdRef.current = created.id;
+    loadedCourseIdRef.current = created.id;
+    setCourseId(created.id);
+    if (!editCourseId) {
+      navigate(`/admin/courses/create?id=${created.id}`, { replace: true });
+    }
+    return created.id;
+  };
+
+  const executePublishCourse = async () => {
+    if (saveInFlightRef.current) return;
+    if (!publishValidation.valid) {
+      const firstMissing = publishValidation.missingItems[0];
+      setSaveErrorMsg(
+        `Cannot publish yet — please complete all mandatory items (${publishValidation.missingItems.length} remaining).`
       );
-      setStep(3);
+      if (firstMissing && firstMissing.step !== step) {
+        setStep(firstMissing.step);
+      }
       return;
     }
 
+    saveInFlightRef.current = true;
     setIsSaving(true);
+    setSaveErrorMsg('');
     try {
-      const payload: Partial<Course> = {
-        title,
-        description,
-        category,
-        level,
-        duration,
-        instructor_name: instructorName,
-        thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
-        workshop_id: workshopId || null,
-        ...(courseId ? {} : { created_by: user?.id }),
-        is_published: true,
-        status: 'published',
-        is_paid: isPaid,
-        price: isPaid ? (parseFloat(price) || 0) : 0,
-        course_code: courseCode.trim() || null,
-        what_you_will_learn: whatYouWillLearnText
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean),
-        certificate_template_id: selectedCertificateTemplateId || null,
-      };
-
-      let currentId = courseId;
-      if (currentId) {
-        await dataProvider.updateCourse(currentId, payload);
-        await handleSaveExamForCourse(currentId);
-        await dataProvider.publishCourse(currentId, user?.id);
-      } else {
-        const created = await dataProvider.createCourse(payload);
-        currentId = created.id;
-        await handleSaveExamForCourse(currentId);
-        await dataProvider.publishCourse(currentId, user?.id);
+      const payload = buildCoursePayload('publish');
+      // Always keep/update row metadata before flipping publish status so failed exam save never leaves partial live course
+      if (!courseIdRef.current) {
+        payload.is_published = false;
+        payload.status = 'draft';
       }
+
+      const activeId = await upsertCourseRecord(payload);
+      await handleSaveExamForCourse(activeId);
+      await dataProvider.publishCourse(activeId, user?.id);
+
+      setIsCoursePublished(true);
+      setCourseStatus('published');
       showSuccessBanner('Course published successfully! Placed into Published Courses.');
       setTimeout(() => {
         navigate('/admin/courses?tab=published');
       }, 1200);
     } catch (err: any) {
-      alert(`Error publishing course: ${err.message}`);
+      const msg = err?.message || 'Unexpected error while publishing course.';
+      setSaveErrorMsg(`Publish failed: ${msg}`);
     } finally {
       setIsSaving(false);
+      saveInFlightRef.current = false;
+    }
+  };
+
+  // ----------------------------------------------------
+  // STEP 1 ACTIONS: Save Basic Details Draft & Proceed
+  // ----------------------------------------------------
+  const handleSaveStep1 = async (proceedToNext: boolean = false) => {
+    if (saveInFlightRef.current) return;
+
+    // Incomplete drafts are allowed cleanly; require Course Name only if completely empty on Step Next
+    if (proceedToNext && !title.trim()) {
+      setSaveErrorMsg('Please enter a Course Name before moving to Step 2.');
+      return;
+    }
+    if (durationHours.trim() && !durationCheck.valid) {
+      setSaveErrorMsg(durationCheck.error || 'Duration must be a positive whole number of hours.');
+      return;
+    }
+
+    saveInFlightRef.current = true;
+    setIsSaving(true);
+    setSaveErrorMsg('');
+    try {
+      const hadExistingId = Boolean(courseIdRef.current);
+      const mode = proceedToNext ? 'next' : 'draft';
+      const payload = buildCoursePayload(mode);
+      await upsertCourseRecord(payload);
+
+      if (mode === 'draft') {
+        setIsCoursePublished(false);
+        setCourseStatus('draft');
+        showSuccessBanner(
+          hadExistingId
+            ? 'Draft updated cleanly in Supabase without duplicates.'
+            : 'Draft saved in Supabase! You can finish remaining fields anytime before publishing.'
+        );
+      } else {
+        showSuccessBanner(hadExistingId ? 'Course details updated.' : 'Draft created. Add modules and sessions next.');
+        setStep(2);
+      }
+    } catch (err: any) {
+      setSaveErrorMsg(`Error saving course: ${err?.message || 'Unknown database error.'}`);
+    } finally {
+      setIsSaving(false);
+      saveInFlightRef.current = false;
+    }
+  };
+
+  const handleSaveAndPublishStep1 = async () => {
+    await executePublishCourse();
+  };
+
+  // Shared Save Draft handler for Steps 2-4 without modifying existing draft/publish data flow
+  const handleSaveDraftFromWizard = async () => {
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
+    setIsSaving(true);
+    setSaveErrorMsg('');
+    try {
+      const activeId = await upsertCourseRecord(buildCoursePayload('draft'));
+      await handleSaveExamForCourse(activeId);
+      setIsCoursePublished(false);
+      setCourseStatus('draft');
+      showSuccessBanner('Draft saved in Supabase cleanly without duplicates.');
+    } catch (err: any) {
+      setSaveErrorMsg(`Error saving draft: ${err?.message || 'Unknown database error.'}`);
+    } finally {
+      setIsSaving(false);
+      saveInFlightRef.current = false;
     }
   };
 
@@ -1469,53 +1705,10 @@ export const AdminCourseCreate: React.FC = () => {
   };
 
   // ----------------------------------------------------
-  // STEP 3 ACTIONS: Publish Course
+  // STEP 3/5 ACTIONS: Publish Course
   // ----------------------------------------------------
   const handlePublishCourse = async () => {
-    if (!courseId || !user) return;
-
-    const isPaidCourse = isPaid || (parseFloat(price) || 0) > 0;
-    const hasValidExam = examQuestions.length >= 1 && examTitle.trim().length > 0;
-    if (isPaidCourse && !hasValidExam) {
-      alert(
-        'A paid course must have an examination with at least 1 question before it can be published. Please add questions in Step 3.'
-      );
-      setStep(3);
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      await dataProvider.updateCourse(courseId, {
-        title,
-        description,
-        category,
-        level,
-        duration,
-        instructor_name: instructorName,
-        thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
-        is_paid: isPaid,
-        price: isPaid ? (parseFloat(price) || 0) : 0,
-        course_code: courseCode.trim() || null,
-        what_you_will_learn: whatYouWillLearnText
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean),
-        certificate_template_id: selectedCertificateTemplateId || null,
-      });
-
-      await handleSaveExamForCourse(courseId);
-
-      await dataProvider.publishCourse(courseId, user.id);
-      showSuccessBanner('Course has been published and is now live in Published Courses!');
-      setTimeout(() => {
-        navigate('/admin/courses?tab=published');
-      }, 1200);
-    } catch (err: any) {
-      alert(`Error publishing course: ${err.message}`);
-    } finally {
-      setIsSaving(false);
-    }
+    await executePublishCourse();
   };
 
   if (isLoadingCourse) {
@@ -1605,6 +1798,23 @@ export const AdminCourseCreate: React.FC = () => {
         </div>
       )}
 
+      {saveErrorMsg && (
+        <div className="p-3.5 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200 border border-rose-200 dark:border-rose-800 text-xs font-semibold flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <span>{saveErrorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSaveErrorMsg('')}
+            className="text-rose-500 hover:text-rose-700 p-0.5"
+            aria-label="Dismiss error"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* ======================================================== */}
       {/* STEP 1: BASIC COURSE DETAILS */}
       {/* ======================================================== */}
@@ -1625,71 +1835,149 @@ export const AdminCourseCreate: React.FC = () => {
               placeholder="e.g. Distributed Cloud Architecture & Microservices"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+              error={publishValidation.fieldErrors.title}
               required
             />
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Course Description *
-              </label>
-              <textarea
-                rows={4}
-                placeholder="Comprehensive technical description of curriculum, target concepts, and hands-on outcomes..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 dark:bg-slate-900 dark:border-slate-700 dark:text-white"
-                required
-              ></textarea>
-            </div>
+            <Textarea
+              label="Course Description *"
+              rows={4}
+              placeholder="Comprehensive technical description of curriculum, target concepts, and hands-on outcomes..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              error={publishValidation.fieldErrors.description}
+              required
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  Category
-                </label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 p-2.5 text-xs dark:bg-slate-900 dark:border-slate-700 dark:text-white"
-                >
-                  <option value="Cloud Computing">Cloud Computing</option>
-                  <option value="AI & Machine Learning">AI & Machine Learning</option>
-                  <option value="DevOps & Security">DevOps & Security</option>
-                  <option value="Full-Stack Engineering">Full-Stack Engineering</option>
-                  <option value="Embedded Systems">Embedded Systems</option>
-                </select>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    Category *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAddingCategory((prev) => !prev);
+                      setCategoryFeedback(null);
+                    }}
+                    className="text-[11px] font-bold text-[#1b6b3a] dark:text-emerald-400 hover:underline"
+                  >
+                    {isAddingCategory ? 'Cancel' : '+ Add New'}
+                  </button>
+                </div>
+
+                {!isAddingCategory ? (
+                  <select
+                    value={category}
+                    onChange={(e) => {
+                      if (e.target.value === '__add_new__') {
+                        setIsAddingCategory(true);
+                        setCategoryFeedback(null);
+                      } else {
+                        setCategory(e.target.value);
+                      }
+                    }}
+                    className={getFieldControlClasses(
+                      Boolean(publishValidation.fieldErrors.category),
+                      'h-11 py-2'
+                    )}
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))}
+                    <option value="__add_new__">+ Add new category...</option>
+                  </select>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="text"
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleAddCustomCategory();
+                        }
+                      }}
+                      placeholder="New category name..."
+                      className={getFieldControlClasses(false, 'flex-1 h-11 py-2.5')}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      disabled={isSavingCategory}
+                      onClick={() => void handleAddCustomCategory()}
+                    >
+                      {isSavingCategory ? 'Saving...' : 'Add'}
+                    </Button>
+                  </div>
+                )}
+
+                {categoryFeedback && (
+                  <p
+                    className={`text-[11px] font-medium ${
+                      categoryFeedback.type === 'error'
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : categoryFeedback.type === 'info'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    {categoryFeedback.message}
+                  </p>
+                )}
+                {publishValidation.fieldErrors.category && (
+                  <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                    {publishValidation.fieldErrors.category}
+                  </p>
+                )}
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  Target Level
-                </label>
-                <select
-                  value={level}
-                  onChange={(e) => setLevel(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 p-2.5 text-xs dark:bg-slate-900 dark:border-slate-700 dark:text-white"
-                >
-                  <option value="beginner">Beginner</option>
-                  <option value="intermediate">Intermediate</option>
-                  <option value="advanced">Advanced</option>
-                  <option value="all_levels">All Levels</option>
-                </select>
-              </div>
+              <Select
+                label="Target Level *"
+                value={level}
+                onChange={(e) => setLevel(e.target.value)}
+                error={publishValidation.fieldErrors.level}
+                options={[
+                  { value: 'beginner', label: 'Beginner' },
+                  { value: 'intermediate', label: 'Intermediate' },
+                  { value: 'advanced', label: 'Advanced' },
+                  { value: 'all_levels', label: 'All Levels' },
+                ]}
+              />
 
               <Input
-                label="Course Duration"
-                placeholder="e.g. 6 Weeks (36 Hours)"
-                value={duration}
-                onChange={(e) => setDuration(e.target.value)}
+                label="Course Duration (Hours) *"
+                type="text"
+                inputMode="numeric"
+                placeholder="Integer hours (e.g. 6, 24, 30)"
+                value={durationHours}
+                onChange={(e) => {
+                  setDurationHours(e.target.value);
+                  if (legacyDurationText) setLegacyDurationText(null);
+                }}
+                error={publishValidation.fieldErrors.duration}
+                helperText={
+                  durationCheck.valid && durationCheck.hours
+                    ? `Displays as: ${formatDuration(durationCheck.hours)}`
+                    : legacyDurationText
+                    ? `Legacy value: "${legacyDurationText}". Enter whole hours to standardize.`
+                    : 'Whole hours only (e.g. 24 = 1 day, 30 = 1 day 6 hours).'
+                }
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
-                label="Instructor Name"
+                label="Instructor Name *"
                 placeholder="Instructor / Lead Architect"
                 value={instructorName}
                 onChange={(e) => setInstructorName(e.target.value)}
+                error={publishValidation.fieldErrors.instructorName}
               />
               <Input
                 label="Course Code (Optional, used in UPI reference)"
@@ -1699,25 +1987,94 @@ export const AdminCourseCreate: React.FC = () => {
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                What You Will Learn (Optional, one learning point per line)
-              </label>
-              <textarea
+            {SHOW_WHAT_YOU_WILL_LEARN_SECTION && (
+              <Textarea
+                label="What You Will Learn (Optional, one learning point per line)"
                 rows={3}
                 placeholder="e.g.&#10;Design scalable distributed architectures&#10;Deploy production containers with zero downtime"
                 value={whatYouWillLearnText}
                 onChange={(e) => setWhatYouWillLearnText(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 dark:bg-slate-900 dark:border-slate-700 dark:text-white"
-              ></textarea>
-            </div>
+              />
+            )}
 
-            <Input
-              label="Course Thumbnail URL"
-              placeholder="https://..."
-              value={thumbnailUrl}
-              onChange={(e) => setThumbnailUrl(e.target.value)}
-            />
+            {/* Thumbnail Upload + URL Fallback */}
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5 text-brand-600" />
+                  <span>Course Thumbnail (Optional)</span>
+                </label>
+                <span className="text-[11px] text-slate-500">
+                  JPG, PNG, or WEBP • max 2 MB
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+                <div className="w-full sm:w-44 h-28 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center p-2 shrink-0">
+                  <img
+                    src={thumbnailUrl.trim() || '/tnv-logo.png'}
+                    alt={title || 'Course thumbnail preview'}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+
+                <div className="flex-1 w-full space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={thumbnailInputRef}
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      onChange={handleThumbnailUpload}
+                      className="hidden"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isUploadingThumbnail}
+                      onClick={() => thumbnailInputRef.current?.click()}
+                      leftIcon={<Upload className="w-3.5 h-3.5" />}
+                    >
+                      {isUploadingThumbnail
+                        ? 'Uploading...'
+                        : thumbnailUrl.trim()
+                        ? 'Replace Image'
+                        : 'Upload Image'}
+                    </Button>
+                    {thumbnailUrl.trim() && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setThumbnailUrl('');
+                          setThumbnailError(null);
+                        }}
+                        leftIcon={<Trash2 className="w-3.5 h-3.5 text-rose-500" />}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+
+                  <Input
+                    label="Or paste Thumbnail URL"
+                    placeholder="https://..."
+                    value={thumbnailUrl}
+                    onChange={(e) => {
+                      setThumbnailUrl(e.target.value);
+                      setThumbnailError(null);
+                    }}
+                  />
+
+                  {thumbnailError && (
+                    <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                      {thumbnailError}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
 
             {/* Course Access & Pricing Selector */}
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
@@ -1756,6 +2113,7 @@ export const AdminCourseCreate: React.FC = () => {
                     placeholder="e.g. 1999"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
+                    error={publishValidation.fieldErrors.price}
                     required
                   />
                   <p className="text-[11px] text-slate-500 mt-1">
@@ -1766,34 +2124,21 @@ export const AdminCourseCreate: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-3 w-full sm:w-auto">
-              <Button
-                type="button"
-                variant="outline"
-                size="md"
-                disabled={isSaving}
-                onClick={() => handleSaveStep1(false)}
-                leftIcon={<Save className="w-4 h-4" />}
-              >
-                Save as Draft
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                disabled={isSaving}
-                onClick={handleSaveAndPublishStep1}
-                leftIcon={<Globe className="w-4 h-4" />}
-                className="bg-brand-green hover:bg-brand-green-dark text-white font-bold"
-              >
-                Save & Publish
-              </Button>
-            </div>
+          <div className={FORM_ACTIONS_FOOTER_CLASS}>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              disabled={isSaving}
+              onClick={() => handleSaveStep1(false)}
+              leftIcon={<Save className="w-4 h-4" />}
+            >
+              Save as Draft
+            </Button>
 
             <Button
               type="button"
-              variant="secondary"
+              variant="primary"
               size="md"
               disabled={isSaving}
               onClick={() => handleSaveStep1(true)}
@@ -1821,7 +2166,7 @@ export const AdminCourseCreate: React.FC = () => {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className={FORM_BUTTON_GROUP_CLASS}>
                 <Button
                   variant="outline"
                   size="sm"
@@ -1842,23 +2187,37 @@ export const AdminCourseCreate: React.FC = () => {
             </div>
 
             {/* Add Module Input */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-3 items-center">
-              <Input
-                placeholder="Enter new module title (e.g. Module 1: Cloud Foundation & IAM)..."
-                value={newModuleTitle}
-                onChange={(e) => setNewModuleTitle(e.target.value)}
-                className="w-full"
-              />
-              <Button
-                variant="primary"
-                size="md"
-                onClick={handleAddModule}
-                disabled={!newModuleTitle.trim() || isSaving}
-                className="shrink-0"
-                leftIcon={<Plus className="w-4 h-4" />}
-              >
-                Add Module
-              </Button>
+            <div className="p-5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+                <div className="flex-1 w-full">
+                  <Input
+                    label="Module Title *"
+                    placeholder="Enter new module title (e.g. Module 1: Cloud Foundation & IAM)..."
+                    value={newModuleTitle}
+                    onChange={(e) => setNewModuleTitle(e.target.value)}
+                    helperText={
+                      !courseId
+                        ? 'Save Step 1 as Draft first before adding modules.'
+                        : 'Organize curriculum into structured modules, then add sessions inside each module.'
+                    }
+                  />
+                </div>
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={handleAddModule}
+                  disabled={!newModuleTitle.trim() || !courseId || isSaving}
+                  className="shrink-0 sm:mb-6"
+                  leftIcon={<Plus className="w-4 h-4" />}
+                >
+                  Add Module
+                </Button>
+              </div>
+              {publishValidation.fieldErrors.modules && (
+                <p className="text-xs text-amber-700 dark:text-amber-300 font-medium">
+                  {publishValidation.fieldErrors.modules}
+                </p>
+              )}
             </div>
           </Card>
 
@@ -2019,7 +2378,7 @@ export const AdminCourseCreate: React.FC = () => {
                                   value={quizTitle}
                                   onChange={(e) => setQuizTitle(e.target.value)}
                                   placeholder="e.g. Module 1: Comprehensive Assessment"
-                                  className="w-full text-base sm:text-lg font-black bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500"
+                                  className={getFieldControlClasses(false, 'h-11 text-base sm:text-lg font-black py-2')}
                                 />
                               </div>
 
@@ -2059,18 +2418,13 @@ export const AdminCourseCreate: React.FC = () => {
                               </div>
                             </div>
 
-                            <div className="space-y-1">
-                              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                Assessment Instructions / Description
-                              </label>
-                              <textarea
-                                rows={2}
-                                value={quizDescription}
-                                onChange={(e) => setQuizDescription(e.target.value)}
-                                placeholder="Instructions for students (e.g. Minimum 70% score unlocks the next module)..."
-                                className="w-full text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-purple-500"
-                              />
-                            </div>
+                            <Textarea
+                              label="Assessment Instructions / Description"
+                              rows={2}
+                              value={quizDescription}
+                              onChange={(e) => setQuizDescription(e.target.value)}
+                              placeholder="Instructions for students (e.g. Minimum 70% score unlocks the next module)..."
+                            />
                           </div>
 
                           {/* Question Cards (Google Forms Style) */}
@@ -2106,7 +2460,7 @@ export const AdminCourseCreate: React.FC = () => {
                                       value={q.question_text}
                                       onChange={(e) => handleUpdateQuestion(qIdx, 'question_text', e.target.value)}
                                       placeholder="Untitled Question..."
-                                      className="flex-1 font-bold text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-900 dark:text-white"
+                                      className={getFieldControlClasses(false, 'flex-1 h-10 font-bold text-sm py-1.5')}
                                     />
                                   </div>
 
@@ -2114,7 +2468,7 @@ export const AdminCourseCreate: React.FC = () => {
                                     <select
                                       value={q.question_type}
                                       onChange={(e) => handleUpdateQuestion(qIdx, 'question_type', e.target.value)}
-                                      className="text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200"
+                                      className={getFieldControlClasses(false, 'h-10 py-1.5 w-auto')}
                                     >
                                       <option value="multiple_choice">Multiple choice</option>
                                       <option value="checkboxes">Checkboxes</option>
@@ -2146,7 +2500,7 @@ export const AdminCourseCreate: React.FC = () => {
                                             value={ans}
                                             onChange={(e) => handleUpdateAcceptedAnswer(qIdx, ansIdx, e.target.value)}
                                             placeholder={`Accepted answer ${ansIdx + 1} (e.g. HTTPS)`}
-                                            className="flex-1 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-purple-500 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-200"
+                                            className={getFieldControlClasses(false, 'flex-1 h-10 py-2')}
                                           />
                                           {(q.accepted_answers?.length || 1) > 1 && (
                                             <button
@@ -2215,11 +2569,10 @@ export const AdminCourseCreate: React.FC = () => {
                                             value={opt}
                                             onChange={(e) => handleUpdateOption(qIdx, optIdx, e.target.value)}
                                             placeholder={`Option ${optIdx + 1}`}
-                                            className={`flex-1 text-xs bg-white dark:bg-slate-900 border rounded-xl px-3 py-1.5 text-slate-800 dark:text-slate-200 ${
-                                              isChecked
-                                                ? 'border-emerald-500 ring-1 ring-emerald-500 font-semibold'
-                                                : 'border-slate-300 dark:border-slate-700'
-                                            }`}
+                                            className={getFieldControlClasses(
+                                              false,
+                                              `flex-1 h-10 py-1.5 ${isChecked ? 'border-[#1b6b3a] ring-1 ring-[#1b6b3a]/40 font-bold' : ''}`
+                                            )}
                                           />
 
                                           {isChecked && (
@@ -2277,11 +2630,10 @@ export const AdminCourseCreate: React.FC = () => {
                                           value={opt}
                                           onChange={(e) => handleUpdateOption(qIdx, optIdx, e.target.value)}
                                           placeholder={`Option ${optIdx + 1}`}
-                                          className={`flex-1 text-xs bg-white dark:bg-slate-900 border rounded-xl px-3 py-1.5 text-slate-800 dark:text-slate-200 ${
-                                            q.correct_option_index === optIdx
-                                              ? 'border-emerald-500 ring-1 ring-emerald-500 font-semibold'
-                                              : 'border-slate-300 dark:border-slate-700'
-                                          }`}
+                                          className={getFieldControlClasses(
+                                            false,
+                                            `flex-1 h-10 py-1.5 ${q.correct_option_index === optIdx ? 'border-[#1b6b3a] ring-1 ring-[#1b6b3a]/40 font-bold' : ''}`
+                                          )}
                                         />
 
                                         {q.correct_option_index === optIdx && (
@@ -2319,7 +2671,7 @@ export const AdminCourseCreate: React.FC = () => {
                                       type="number"
                                       value={q.marks}
                                       onChange={(e) => handleUpdateQuestion(qIdx, 'marks', Number(e.target.value))}
-                                      className="w-12 text-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-0.5 font-bold"
+                                      className={getFieldControlClasses(false, 'w-16 h-9 text-center px-2 py-0.5 font-bold')}
                                       min={1}
                                     />
                                     <span className="text-[11px]">Pt</span>
@@ -2368,18 +2720,14 @@ export const AdminCourseCreate: React.FC = () => {
                             />
                           </div>
 
-                          <div className="space-y-1">
-                            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                              Lesson Notes & Syllabus Content (Markdown / Text)
-                            </label>
-                            <textarea
-                              rows={5}
-                              value={sessionNotes}
-                              onChange={(e) => setSessionNotes(e.target.value)}
-                              placeholder="Enter comprehensive lesson notes, syllabus explanations, key formulas, or code snippets..."
-                              className="w-full text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500"
-                            />
-                          </div>
+                          <Textarea
+                            label="Lesson Notes & Syllabus Content (Markdown / Text)"
+                            rows={5}
+                            value={sessionNotes}
+                            onChange={(e) => setSessionNotes(e.target.value)}
+                            placeholder="Enter comprehensive lesson notes, syllabus explanations, key formulas, or code snippets..."
+                            className="font-mono"
+                          />
 
                           <Input
                             label="Google Drive URL (Handout / PDF / Reference Folder)"
@@ -2409,18 +2757,13 @@ export const AdminCourseCreate: React.FC = () => {
                             />
                           </div>
 
-                          <div className="space-y-1">
-                            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                              Problem Statement & Detailed Instructions
-                            </label>
-                            <textarea
-                              rows={4}
-                              value={assignmentInstructions}
-                              onChange={(e) => setAssignmentInstructions(e.target.value)}
-                              placeholder="Describe the task, deliverables, submission format, and grading rubric..."
-                              className="w-full text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-slate-900 dark:text-white"
-                            />
-                          </div>
+                          <Textarea
+                            label="Problem Statement & Detailed Instructions"
+                            rows={4}
+                            value={assignmentInstructions}
+                            onChange={(e) => setAssignmentInstructions(e.target.value)}
+                            placeholder="Describe the task, deliverables, submission format, and grading rubric..."
+                          />
 
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <Input
@@ -2470,18 +2813,13 @@ export const AdminCourseCreate: React.FC = () => {
                             onChange={(e) => setNewSessionDriveUrl(e.target.value)}
                           />
 
-                          <div className="space-y-1">
-                            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                              Document Summary / Reading Notes
-                            </label>
-                            <textarea
-                              rows={3}
-                              value={sessionNotes}
-                              onChange={(e) => setSessionNotes(e.target.value)}
-                              placeholder="Brief summary of what this document covers..."
-                              className="w-full text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-slate-900 dark:text-white"
-                            />
-                          </div>
+                          <Textarea
+                            label="Document Summary / Reading Notes"
+                            rows={3}
+                            value={sessionNotes}
+                            onChange={(e) => setSessionNotes(e.target.value)}
+                            placeholder="Brief summary of what this document covers..."
+                          />
                         </div>
                       )}
 
@@ -2561,18 +2899,13 @@ export const AdminCourseCreate: React.FC = () => {
                             </div>
                           </div>
 
-                          <div className="space-y-1">
-                            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                              Lecture Summary & Key Concepts
-                            </label>
-                            <textarea
-                              rows={3}
-                              value={sessionNotes}
-                              onChange={(e) => setSessionNotes(e.target.value)}
-                              placeholder="Core takeaways and topics covered in this lecture..."
-                              className="w-full text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-slate-900 dark:text-white"
-                            />
-                          </div>
+                          <Textarea
+                            label="Lecture Summary & Key Concepts"
+                            rows={3}
+                            value={sessionNotes}
+                            onChange={(e) => setSessionNotes(e.target.value)}
+                            placeholder="Core takeaways and topics covered in this lecture..."
+                          />
                         </div>
                       )}
 
@@ -2591,18 +2924,13 @@ export const AdminCourseCreate: React.FC = () => {
                             value={newSessionDriveUrl}
                             onChange={(e) => setNewSessionDriveUrl(e.target.value)}
                           />
-                          <div className="space-y-1">
-                            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                              Resource Description
-                            </label>
-                            <textarea
-                              rows={2}
-                              value={sessionNotes}
-                              onChange={(e) => setSessionNotes(e.target.value)}
-                              placeholder="Explain what students will find at this resource link..."
-                              className="w-full text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-slate-900 dark:text-white"
-                            />
-                          </div>
+                          <Textarea
+                            label="Resource Description"
+                            rows={2}
+                            value={sessionNotes}
+                            onChange={(e) => setSessionNotes(e.target.value)}
+                            placeholder="Explain what students will find at this resource link..."
+                          />
                         </div>
                       )}
 
@@ -2624,10 +2952,10 @@ export const AdminCourseCreate: React.FC = () => {
                       )}
 
                       {/* Action Buttons */}
-                      <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex flex-wrap justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
                         <Button
                           variant="outline"
-                          size="sm"
+                          size="md"
                           onClick={() => {
                             setActiveModuleForSession(null);
                             setEditingSessionId(null);
@@ -2640,14 +2968,13 @@ export const AdminCourseCreate: React.FC = () => {
                         </Button>
                         <Button
                           variant="primary"
-                          size="sm"
+                          size="md"
                           onClick={() => handleAddSession(mod.id)}
                           disabled={
                             (activeContentType !== 'quiz' && !newSessionTitle.trim()) ||
                             (activeContentType === 'quiz' && !quizTitle.trim()) ||
                             isSaving
                           }
-                          className="bg-brand-600 hover:bg-brand-700 font-bold"
                         >
                           {editingSessionId ? 'Update Session' : `Save ${activeContentType.toUpperCase()} Session`}
                         </Button>
@@ -2774,8 +3101,9 @@ export const AdminCourseCreate: React.FC = () => {
             )}
 
             {/* Bottom Step 2 Navigation */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-slate-800">
+            <div className={FORM_ACTIONS_FOOTER_CLASS}>
               <Button
+                type="button"
                 variant="outline"
                 size="md"
                 onClick={() => setStep(1)}
@@ -2783,14 +3111,27 @@ export const AdminCourseCreate: React.FC = () => {
               >
                 Back: Basic Details
               </Button>
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => setStep(3)}
-                rightIcon={<ArrowRight className="w-4 h-4" />}
-              >
-                Next: Examination
-              </Button>
+              <div className={FORM_BUTTON_GROUP_CLASS}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  disabled={isSaving}
+                  onClick={handleSaveDraftFromWizard}
+                  leftIcon={<Save className="w-4 h-4" />}
+                >
+                  Save as Draft
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  onClick={() => setStep(3)}
+                  rightIcon={<ArrowRight className="w-4 h-4" />}
+                >
+                  Next: Examination
+                </Button>
+              </div>
             </div>
           </div>
         </div>
@@ -2813,7 +3154,7 @@ export const AdminCourseCreate: React.FC = () => {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className={FORM_BUTTON_GROUP_CLASS}>
                 <Button
                   variant="outline"
                   size="sm"
@@ -2981,18 +3322,13 @@ export const AdminCourseCreate: React.FC = () => {
                   </div>
                 )}
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                    Question Prompt *
-                  </label>
-                  <textarea
-                    rows={2}
-                    placeholder="Enter multiple-choice question prompt..."
-                    value={qText}
-                    onChange={(e) => setQText(e.target.value)}
-                    className="w-full rounded-2xl border-none bg-white dark:bg-slate-900 p-3 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
-                  />
-                </div>
+                <Textarea
+                  label="Question Prompt *"
+                  rows={2}
+                  placeholder="Enter multiple-choice question prompt..."
+                  value={qText}
+                  onChange={(e) => setQText(e.target.value)}
+                />
 
                 {/* 4 Options with Radio selection for correct option */}
                 <div className="space-y-2">
@@ -3175,8 +3511,9 @@ export const AdminCourseCreate: React.FC = () => {
             </div>
 
             {/* Step 3 Navigation Footer */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
+            <div className={FORM_ACTIONS_FOOTER_CLASS}>
               <Button
+                type="button"
                 variant="outline"
                 size="md"
                 onClick={() => setStep(2)}
@@ -3184,19 +3521,32 @@ export const AdminCourseCreate: React.FC = () => {
               >
                 Back: Content
               </Button>
-              <Button
-                variant="primary"
-                size="md"
-                onClick={async () => {
-                  if (courseId) {
-                    await handleSaveExamForCourse(courseId);
-                  }
-                  setStep(4);
-                }}
-                rightIcon={<ArrowRight className="w-4 h-4" />}
-              >
-                Next: Certificate
-              </Button>
+              <div className={FORM_BUTTON_GROUP_CLASS}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  disabled={isSaving}
+                  onClick={handleSaveDraftFromWizard}
+                  leftIcon={<Save className="w-4 h-4" />}
+                >
+                  Save as Draft
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  onClick={async () => {
+                    if (courseId) {
+                      await handleSaveExamForCourse(courseId);
+                    }
+                    setStep(4);
+                  }}
+                  rightIcon={<ArrowRight className="w-4 h-4" />}
+                >
+                  Next: Certificate
+                </Button>
+              </div>
             </div>
           </Card>
         </div>
@@ -3219,7 +3569,7 @@ export const AdminCourseCreate: React.FC = () => {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className={FORM_BUTTON_GROUP_CLASS}>
                 <Button
                   variant="outline"
                   size="sm"
@@ -3239,26 +3589,30 @@ export const AdminCourseCreate: React.FC = () => {
               </div>
             </div>
 
-            {/* Top Toolbar: Dropdown Selection & Inline Upload Button */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex-1 max-w-md">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Choose Certificate Template
-                </label>
-                <select
-                  value={selectedCertificateTemplateId}
-                  onChange={(e) => setSelectedCertificateTemplateId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
-                >
-                  {certificateTemplates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.template_name} ({t.layout || 'classic'}) {t.file_path ? '• [Custom Upload]' : ''}
-                    </option>
-                  ))}
-                </select>
+            {/* Top Toolbar: Search Bar & Inline Upload Button (redundant dropdown removed) */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="flex-1 max-w-md relative">
+                <Input
+                  label="Search Certificate Templates"
+                  placeholder="Filter by template name, layout, signatory, or badge..."
+                  value={templateSearchQuery}
+                  onChange={(e) => setTemplateSearchQuery(e.target.value)}
+                  className="pl-10 pr-9"
+                />
+                <Search className="w-4 h-4 text-[#1b6b3a] dark:text-emerald-400 absolute left-3.5 bottom-3.5 pointer-events-none" />
+                {templateSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setTemplateSearchQuery('')}
+                    aria-label="Clear template search"
+                    className="absolute right-3 bottom-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              <div className="flex items-center gap-2 pt-2 sm:pt-0">
+              <div className={`${FORM_BUTTON_GROUP_CLASS} pt-1 sm:pt-0`}>
                 <input
                   type="file"
                   ref={certTemplateInputRef}
@@ -3281,70 +3635,99 @@ export const AdminCourseCreate: React.FC = () => {
             </div>
 
             {/* Certificate Template Selection Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {certificateTemplates.length === 0 ? (
-                <div className="p-6 col-span-2 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-center space-y-2">
-                  <Award className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
-                  <p className="text-xs text-slate-500 font-semibold">
-                    Using system standard Academy Certificate template.
-                  </p>
-                </div>
-              ) : (
-                certificateTemplates.map((template) => {
-                  const isSelected = selectedCertificateTemplateId === template.id;
-                  return (
-                    <div
-                      key={template.id}
-                      onClick={() => setSelectedCertificateTemplateId(template.id)}
-                      className={`p-5 rounded-2xl border cursor-pointer transition-all ${
-                        isSelected
-                          ? 'border-brand-600 bg-brand-50/30 dark:bg-brand-950/20 ring-2 ring-brand-500 shadow-sm'
-                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-1.5 flex-1">
-                          <div className="flex items-center gap-2">
-                            <Award className="w-4 h-4 text-brand-600" />
-                            <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                              {template.template_name}
-                            </h4>
-                          </div>
-                          <p className="text-xs font-semibold text-slate-500">
-                            {template.badge_title || 'Certificate of Technical Achievement'}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-2 pt-2 text-[11px] text-slate-500">
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-medium capitalize">
-                              Layout: {template.layout || 'classic'}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-medium">
-                              Signatory: {template.signatory_name}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-medium">
-                              Min Progress: {template.min_course_progress_percentage || 80}%
-                            </span>
-                          </div>
-                        </div>
+            {(() => {
+              const q = templateSearchQuery.trim().toLowerCase();
+              const filteredTemplates = q
+                ? certificateTemplates.filter((tpl) =>
+                    [tpl.template_name, tpl.badge_title, tpl.layout, tpl.signatory_name, tpl.signatory_title]
+                      .filter(Boolean)
+                      .some((v) => String(v).toLowerCase().includes(q))
+                  )
+                : certificateTemplates;
 
-                        <div className="shrink-0 pt-0.5">
-                          <input
-                            type="radio"
-                            name="certTemplateRadio"
-                            checked={isSelected}
-                            onChange={() => setSelectedCertificateTemplateId(template.id)}
-                            className="w-4 h-4 text-brand-600 focus:ring-brand-500 cursor-pointer"
-                          />
-                        </div>
-                      </div>
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {certificateTemplates.length === 0 ? (
+                    <div className="p-6 col-span-2 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-center space-y-2">
+                      <Award className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                      <p className="text-xs text-slate-500 font-semibold">
+                        Using system standard Academy Certificate template.
+                      </p>
                     </div>
-                  );
-                })
-              )}
-            </div>
+                  ) : filteredTemplates.length === 0 ? (
+                    <div className="p-6 col-span-2 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-center space-y-2">
+                      <Search className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
+                      <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold">
+                        No certificate templates matched &ldquo;{templateSearchQuery}&rdquo;.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setTemplateSearchQuery('')}
+                      >
+                        Clear Search
+                      </Button>
+                    </div>
+                  ) : (
+                    filteredTemplates.map((template) => {
+                      const isSelected = selectedCertificateTemplateId === template.id;
+                      return (
+                        <div
+                          key={template.id}
+                          onClick={() => setSelectedCertificateTemplateId(template.id)}
+                          className={`p-5 rounded-2xl border cursor-pointer transition-all ${
+                            isSelected
+                              ? 'border-brand-600 bg-brand-50/30 dark:bg-brand-950/20 ring-2 ring-brand-500 shadow-sm'
+                              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#1b6b3a]/50'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="space-y-1.5 flex-1">
+                              <div className="flex items-center gap-2">
+                                <Award className="w-4 h-4 text-brand-600" />
+                                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                                  {template.template_name}
+                                </h4>
+                              </div>
+                              <p className="text-xs font-semibold text-slate-500">
+                                {template.badge_title || 'Certificate of Technical Achievement'}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2 pt-2 text-[11px] text-slate-500">
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-medium capitalize">
+                                  Layout: {template.layout || 'classic'}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-medium">
+                                  Signatory: {template.signatory_name}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-medium">
+                                  Min Progress: {template.min_course_progress_percentage || 100}%
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="shrink-0 pt-0.5">
+                              <input
+                                type="radio"
+                                name="certTemplateRadio"
+                                checked={isSelected}
+                                onChange={() => setSelectedCertificateTemplateId(template.id)}
+                                className="w-4 h-4 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Step 4 Navigation Footer */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
+            <div className={FORM_ACTIONS_FOOTER_CLASS}>
               <Button
+                type="button"
                 variant="outline"
                 size="md"
                 onClick={() => setStep(3)}
@@ -3352,14 +3735,27 @@ export const AdminCourseCreate: React.FC = () => {
               >
                 Back: Examination
               </Button>
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => setStep(5)}
-                rightIcon={<ArrowRight className="w-4 h-4" />}
-              >
-                Next: Review & Publish
-              </Button>
+              <div className={FORM_BUTTON_GROUP_CLASS}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  disabled={isSaving}
+                  onClick={handleSaveDraftFromWizard}
+                  leftIcon={<Save className="w-4 h-4" />}
+                >
+                  Save as Draft
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  onClick={() => setStep(5)}
+                  rightIcon={<ArrowRight className="w-4 h-4" />}
+                >
+                  Next: Review & Publish
+                </Button>
+              </div>
             </div>
           </Card>
         </div>
@@ -3379,47 +3775,15 @@ export const AdminCourseCreate: React.FC = () => {
             </p>
           </div>
 
-          {/* Paid Course Requirement Warning */}
-          {(() => {
-            const isPaidCourse = isPaid || (parseFloat(price) || 0) > 0;
-            const hasValidExam = examQuestions.length >= 1 && examTitle.trim().length > 0;
-            if (isPaidCourse && !hasValidExam) {
-              return (
-                <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
-                    <div>
-                      <span className="font-bold block text-sm">
-                        Publishing Blocked: Paid Course Requires an Examination
-                      </span>
-                      <span className="text-[11px] text-rose-700 dark:text-rose-300">
-                        This course is configured as Paid (₹{price}). Paid courses must have an examination with at least 1 question before they can be published.
-                      </span>
-                    </div>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0 bg-white dark:bg-slate-900 border-rose-300"
-                    onClick={() => setStep(3)}
-                  >
-                    Configure Exam
-                  </Button>
-                </div>
-              );
-            }
-            return null;
-          })()}
-
           {/* Course Summary Card */}
           <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-5 items-start">
             <img
-              src={thumbnailUrl || '/tnv-logo.png'}
+              src={thumbnailUrl.trim() || '/tnv-logo.png'}
               alt={title}
               className="w-full sm:w-48 h-32 rounded-xl object-contain shrink-0 p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
             />
             <div className="space-y-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="brand">{category}</Badge>
                 <Badge variant="outline">{level.toUpperCase()}</Badge>
                 {isPaid || (parseFloat(price) || 0) > 0 ? (
@@ -3427,12 +3791,26 @@ export const AdminCourseCreate: React.FC = () => {
                 ) : (
                   <Badge variant="outline">FREE COURSE</Badge>
                 )}
-                <Badge variant="warning">STATUS: DRAFT</Badge>
+                <Badge variant={isCoursePublished ? 'success' : 'warning'}>
+                  STATUS: {courseStatus.toUpperCase()}
+                </Badge>
               </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white">{title}</h3>
-              <p className="text-xs text-slate-500 leading-relaxed">{description}</p>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                {title || 'Untitled Draft Course'}
+              </h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {description || 'No description provided yet.'}
+              </p>
               <div className="flex flex-wrap gap-4 text-xs text-slate-400 pt-1">
-                <span>Duration: <strong>{duration}</strong></span>
+                <span>
+                  Duration:{' '}
+                  <strong>
+                    {formatCourseDurationDisplay(
+                      { duration_hours: durationCheck.hours, duration: legacyDurationText },
+                      'Not set'
+                    )}
+                  </strong>
+                </span>
                 <span>Instructor: <strong>{instructorName}</strong></span>
                 <span>Total Modules: <strong>{modules.length}</strong></span>
                 <span>
@@ -3528,62 +3906,90 @@ export const AdminCourseCreate: React.FC = () => {
             </div>
           </div>
 
-          {/* Publication Actions */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              onClick={() => setStep(4)}
-              leftIcon={<ArrowLeft className="w-4 h-4" />}
-            >
-              Back to Certificate
-            </Button>
+          {/* Publication Actions (Only rendered on Final Step 5) */}
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+            {!publishValidation.valid && (
+              <div className="flex justify-end">
+                <ul
+                  aria-live="polite"
+                  className={`text-xs text-rose-600 dark:text-rose-400 font-medium space-y-0.5 text-right ${
+                    publishAttemptedOnFinalStep ? 'font-semibold' : ''
+                  }`}
+                >
+                  {publishValidation.missingItems.map((item) => (
+                    <li key={item.key}>• {item.message}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
               <Button
                 type="button"
                 variant="outline"
                 size="md"
-                disabled={isSaving}
-                onClick={async () => {
-                  if (courseId) {
-                    await handleSaveExamForCourse(courseId);
-                  }
-                  showSuccessBanner('Draft saved in Supabase.');
-                  navigate('/admin/courses');
-                }}
-                leftIcon={<Save className="w-4 h-4" />}
+                onClick={() => setStep(4)}
+                leftIcon={<ArrowLeft className="w-4 h-4" />}
               >
-                Keep as Draft & Exit
+                Back to Certificate
               </Button>
 
-              {(() => {
-                const isPaidCourse = isPaid || (parseFloat(price) || 0) > 0;
-                const hasValidExam = examQuestions.length >= 1 && examTitle.trim().length > 0;
-                const isPublishBlocked = isPaidCourse && !hasValidExam;
-
-                return (
-                  <span
-                    title={
-                      isPublishBlocked
-                        ? 'Cannot publish a paid course without an examination with at least 1 question'
-                        : undefined
+              <div className={FORM_BUTTON_GROUP_CLASS}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  disabled={isSaving}
+                  onClick={async () => {
+                    if (saveInFlightRef.current) return;
+                    saveInFlightRef.current = true;
+                    setIsSaving(true);
+                    setSaveErrorMsg('');
+                    try {
+                      const activeId = await upsertCourseRecord(buildCoursePayload('draft'));
+                      await handleSaveExamForCourse(activeId);
+                      showSuccessBanner('Draft saved in Supabase.');
+                      navigate('/admin/courses');
+                    } catch (err: any) {
+                      setSaveErrorMsg(`Error saving draft: ${err?.message || 'Unknown error.'}`);
+                    } finally {
+                      setIsSaving(false);
+                      saveInFlightRef.current = false;
                     }
+                  }}
+                  leftIcon={<Save className="w-4 h-4" />}
+                >
+                  Save as Draft
+                </Button>
+
+                <span
+                  onClick={() => {
+                    if (!publishValidation.valid) {
+                      setPublishAttemptedOnFinalStep(true);
+                    }
+                  }}
+                  title={
+                    !publishValidation.valid
+                      ? publishValidation.missingItems.map((i) => i.message).join(' ')
+                      : undefined
+                  }
+                  className={!publishValidation.valid ? 'cursor-not-allowed inline-flex' : 'inline-flex'}
+                >
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    disabled={isSaving || !publishValidation.valid}
+                    onClick={() => {
+                      setPublishAttemptedOnFinalStep(true);
+                      void handlePublishCourse();
+                    }}
+                    leftIcon={<Globe className="w-4 h-4" />}
                   >
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="md"
-                      disabled={isSaving || isPublishBlocked}
-                      onClick={handlePublishCourse}
-                      leftIcon={<Globe className="w-4 h-4" />}
-                    >
-                      Publish Course for Students
-                    </Button>
-                  </span>
-                );
-              })()}
+                    Save &amp; Publish
+                  </Button>
+                </span>
+              </div>
             </div>
           </div>
         </Card>

@@ -16,6 +16,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, Payment } from '../../types/database';
+import { formatCourseDurationDisplay, isCourseDraft } from '../../lib/courseUtils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -50,6 +51,11 @@ export const PaidCourseEnrollPage: React.FC = () => {
         const fetched = await dataProvider.getCourseById(courseId);
         if (!fetched) {
           if (active) setErrorMsg('Course could not be found.');
+          return;
+        }
+
+        if (isCourseDraft(fetched) && (!user || user.role === 'student')) {
+          if (active) setErrorMsg('This course is still a draft and is not open for enrollment.');
           return;
         }
 
@@ -227,7 +233,7 @@ export const PaidCourseEnrollPage: React.FC = () => {
                 <span className="text-slate-400 block text-[11px]">Duration</span>
                 <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1 mt-0.5">
                   <Clock className="w-3.5 h-3.5 text-[#1b6b3a]" />
-                  {course.duration || '—'}
+                  {formatCourseDurationDisplay(course, '—')}
                 </span>
               </div>
               <div>

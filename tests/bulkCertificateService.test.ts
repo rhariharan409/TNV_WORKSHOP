@@ -176,4 +176,59 @@ describe('bulkCertificateService (batch generation, email, and retry-failed-only
       'https://tnv-workshop.vercel.app/verify-certificate/TNV-2026-001'
     );
   });
+
+  it('rejects students below 100% module completion even when template min_course_progress_percentage is 50', async () => {
+    const lowThresholdTemplate: CertificateTemplate = {
+      ...sharedTemplate,
+      min_course_progress_percentage: 50,
+    };
+
+    const issuedIds: string[] = [];
+    const report = await runBulkCertificateBatch({
+      candidates: [
+        {
+          key: 's-partial:c1',
+          studentId: 's-partial',
+          studentName: 'Incomplete Student',
+          email: 'partial@example.edu',
+          courseId: 'c1',
+          courseTitle: 'Distributed Cloud Systems',
+          allModulesCompleted: false,
+          progressPercentage: 85,
+          isCompleted: true,
+        },
+        {
+          key: 's-full:c1',
+          studentId: 's-full',
+          studentName: 'Complete Student',
+          email: 'full@example.edu',
+          courseId: 'c1',
+          courseTitle: 'Distributed Cloud Systems',
+          allModulesCompleted: true,
+          progressPercentage: 100,
+          isCompleted: true,
+        },
+      ],
+      template: lowThresholdTemplate,
+      sendEmails: false,
+      action: 'generate',
+      deps: {
+        issueCertificate: async (studentId, courseId) => {
+          issuedIds.push(studentId);
+          return makeCert(studentId, courseId, issuedIds.length);
+        },
+        buildCertificatePayload: (cert, opts) => buildCertificateDataFromRecord(cert, opts),
+        renderPdfBase64: async () => 'JVBERi0xLjQK' + 'A'.repeat(120),
+        sendEmail: async () => ({ success: true }),
+      },
+    });
+
+    assert.deepEqual(issuedIds, ['s-full']);
+    assert.equal(report.total, 2);
+    assert.equal(report.succeeded, 1);
+    assert.equal(report.failed, 1);
+    const rejected = report.details.find((d) => d.key === 's-partial:c1')!;
+    assert.equal(rejected.status, 'failed');
+    assert.match(rejected.reason, /100%/i);
+  });
 });

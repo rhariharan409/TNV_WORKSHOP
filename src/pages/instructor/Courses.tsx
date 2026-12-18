@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, Module, Session } from '../../types/database';
+import { formatCourseDurationDisplay } from '../../lib/courseUtils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -136,7 +137,7 @@ export const InstructorCourses: React.FC = () => {
                         {course.category || 'Workshop'}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        {course.duration || '40h'}
+                        {formatCourseDurationDisplay(course, '—')}
                       </span>
                     </div>
                     <h4 className="font-bold text-sm text-slate-900 dark:text-white leading-snug">

@@ -1,9 +1,27 @@
-import { supabase, isSupabaseConfigured } from './supabase';
+import {
+  supabase,
+  isSupabaseConfigured,
+  ensureValidAccessToken,
+  forceRefreshSession,
+} from './supabase';
+import { isAuthExpiredError } from './authSession';
 import { parseGoogleDriveLink } from './utils';
 import { isPlaceholderQuestion } from './csvQuestionParser';
 import { sanitizePaymentText } from './upiLink';
+import {
+  formatLiveSessionError,
+  getLocalDateString,
+  getLocalTimeString,
+  normalizeAndValidateMeetingLink,
+  validateLiveSessionTimeRange,
+} from './liveSessionUtils';
+import type {
+  BulkStudentCandidateRow,
+  BulkStudentExecutionResultItem,
+} from './bulkStudentParser';
 import { DEFAULT_ROLE_PERMISSIONS, RolePermissionEntry } from './rbacHierarchy';
 import { StudentQuizAnswerValue, gradeQuizQuestions, normalizeQuestionType } from './quizScoring';
+import { enforceStrict100PercentCourseEligibility } from './moduleProgress';
 import {
   Workshop,
   WorkshopEnrollment,
@@ -48,8 +66,16 @@ import {
   CourseStudentGrade,
   CourseLeaderboardEntry,
   OverallLeaderboardEntry,
+  CourseCategory,
 } from '../types/database';
 import { generateUUID } from './utils';
+import {
+  DEFAULT_COURSE_CATEGORIES,
+  findDuplicateCategory,
+  formatDuration,
+  isCourseDraft,
+  validateThumbnailFile,
+} from './courseUtils';
 
 const STORAGE_PREFIX = 'tnv_lms_';
 
@@ -104,9 +130,9 @@ export function clearInstructorCache(): void {
 async function getAuthHeader(): Promise<Record<string, string>> {
   if (isSupabaseConfigured()) {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.access_token) {
-        return { Authorization: `Bearer ${session.access_token}` };
+      const accessToken = await ensureValidAccessToken();
+      if (accessToken) {
+        return { Authorization: `Bearer ${accessToken}` };
       }
     } catch (e) {
       console.warn('Notice getting Supabase auth token:', e);
@@ -779,15 +805,15 @@ export const dataProvider = {
       }
 
       let filteredCourses = courses || [];
-      // Restricted admins see only courses assigned in course_admins; super/master admins see all courses
+      // Restricted admins see courses assigned in course_admins or created by themselves
       if (opts.adminId && !opts.isSuperAdmin) {
         const assignedIds = await this.getAdminAssignedCourseIds(opts.adminId);
-        filteredCourses = filteredCourses.filter((c: any) => assignedIds.has(c.id));
+        filteredCourses = filteredCourses.filter(
+          (c: any) => assignedIds.has(c.id) || c.created_by === opts.adminId
+        );
       }
       if (opts.publishedOnly) {
-        filteredCourses = filteredCourses.filter(
-          (c: any) => c.is_published !== false && (!c.status || c.status === 'published' || c.status === 'active')
-        );
+        filteredCourses = filteredCourses.filter((c: any) => !isCourseDraft(c));
       }
 
       // Fetch enrollment counts and module/session counts (safely selecting course_id)
@@ -946,12 +972,20 @@ export const dataProvider = {
         }
       }
 
+      const parsedDurationHours =
+        course.duration_hours !== undefined &&
+        course.duration_hours !== null &&
+        Number.isInteger(Number(course.duration_hours)) &&
+        Number(course.duration_hours) > 0
+          ? Number(course.duration_hours)
+          : null;
+
       const basePayload: any = {
-        title: course.title || 'Untitled Course',
+        title: (course.title || '').trim() || 'Untitled Course',
         slug: course.slug || uniqueSlug,
         description: course.description || '',
         instructor_name: course.instructor_name || user?.user_metadata?.full_name || 'Thamilaran',
-        duration: course.duration || '6 Weeks (36 Hours)',
+        duration: course.duration ?? (parsedDurationHours ? formatDuration(parsedDurationHours) : null),
         order_index: course.order_index || 1,
         is_published: course.is_published ?? false,
         workshop_id: targetWorkshopId,
@@ -959,7 +993,8 @@ export const dataProvider = {
 
       const extendedPayload: any = {
         ...basePayload,
-        category: course.category || 'Engineering',
+        duration_hours: parsedDurationHours,
+        category: course.category || 'Cloud Computing',
         level: course.level || 'all_levels',
         thumbnail_url: course.thumbnail_url || '/tnv-logo.png',
         created_by: user?.id || null,
@@ -974,7 +1009,7 @@ export const dataProvider = {
       };
 
       // 1. Attempt insert, stripping ONLY unmigrated optional metadata columns if schema cache lacks them
-      const optionalCourseCols = ['what_you_will_learn', 'course_code', 'certificate_template_id'];
+      const optionalCourseCols = ['duration_hours', 'what_you_will_learn', 'course_code', 'certificate_template_id'];
       const insertPayload: Record<string, any> = { ...extendedPayload };
       let insertResult = await supabase
         .from('courses')
@@ -1046,6 +1081,17 @@ export const dataProvider = {
       }
 
       const payload: any = { ...updates, updated_at: new Date().toISOString() };
+      if (
+        payload.duration_hours !== undefined &&
+        payload.duration_hours !== null &&
+        Number.isInteger(Number(payload.duration_hours)) &&
+        Number(payload.duration_hours) > 0
+      ) {
+        payload.duration_hours = Number(payload.duration_hours);
+        if (!payload.duration) {
+          payload.duration = formatDuration(payload.duration_hours);
+        }
+      }
       delete payload.modules;
       delete payload.workshop;
       delete payload.enrolled_count;
@@ -1053,13 +1099,13 @@ export const dataProvider = {
       delete payload.sessions_count;
       delete payload.first_published_at;
 
-      const optionalCourseCols = ['what_you_will_learn', 'course_code', 'certificate_template_id'];
+      const optionalCourseCols = ['duration_hours', 'what_you_will_learn', 'course_code', 'certificate_template_id'];
       let updateResult = await supabase
         .from('courses')
         .update(payload)
         .eq('id', id)
         .select()
-        .single();
+        .maybeSingle();
 
       for (const optCol of optionalCourseCols) {
         if (
@@ -1074,7 +1120,7 @@ export const dataProvider = {
             .update(payload)
             .eq('id', id)
             .select()
-            .single();
+            .maybeSingle();
         }
       }
 
@@ -1091,6 +1137,12 @@ export const dataProvider = {
         throw new Error(`Failed to update course: ${updateResult.error.message}`);
       }
 
+      if (!updateResult.data) {
+        throw new Error(
+          'Could not update this course record (either the draft no longer exists or your account lacks permission to modify it).'
+        );
+      }
+
       const updatedCourse = updateResult.data as Course;
       return updatedCourse;
     }
@@ -1102,7 +1154,7 @@ export const dataProvider = {
       const { data: { user } } = await supabase.auth.getUser();
       const pBy = publishedBy || user?.id || null;
 
-      let { error } = await supabase
+      let { data: pubData, error } = await supabase
         .from('courses')
         .update({
           is_published: true,
@@ -1110,19 +1162,30 @@ export const dataProvider = {
           published_at: new Date().toISOString(),
           published_by: pBy,
         })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id')
+        .maybeSingle();
 
       if (error && (error.message.includes('column') || error.message.includes('schema cache'))) {
         const retry = await supabase
           .from('courses')
           .update({ is_published: true })
-          .eq('id', id);
+          .eq('id', id)
+          .select('id')
+          .maybeSingle();
+        pubData = retry.data;
         error = retry.error;
       }
 
       if (error) {
         console.error(`Error publishing course ${id}:`, error);
         throw new Error(`Failed to publish course: ${error.message}`);
+      }
+
+      if (!pubData) {
+        throw new Error(
+          'Unable to publish course: the course was not updated (check ownership or course_admins permissions).'
+        );
       }
 
       return;
@@ -1169,6 +1232,167 @@ export const dataProvider = {
       return;
     }
     throw new Error('Supabase is not configured');
+  },
+
+  async getCourseCategories(): Promise<CourseCategory[]> {
+    const fallbackList = DEFAULT_COURSE_CATEGORIES.map((name, idx) => ({
+      id: `default-${idx}`,
+      name,
+    }));
+
+    if (!isSupabaseConfigured()) {
+      return fallbackList;
+    }
+
+    const categories: CourseCategory[] = [];
+    try {
+      const { data, error } = await supabase
+        .from('course_categories')
+        .select('id, name, created_by, created_at')
+        .order('name', { ascending: true });
+      if (!error && Array.isArray(data)) {
+        categories.push(...(data as CourseCategory[]));
+      }
+    } catch {
+      // Fallback safely if course_categories table is not yet created
+    }
+
+    // Ensure default categories and any legacy categories already on courses remain selectable
+    const seenNames = categories.map((c) => c.name);
+    for (const defName of DEFAULT_COURSE_CATEGORIES) {
+      if (!findDuplicateCategory(seenNames, defName)) {
+        seenNames.push(defName);
+        categories.push({ id: `default-${defName}`, name: defName });
+      }
+    }
+
+    try {
+      const { data: courseCats } = await supabase
+        .from('courses')
+        .select('category')
+        .not('category', 'is', null);
+      for (const row of courseCats || []) {
+        const raw = String((row as any).category || '').trim();
+        if (raw && !findDuplicateCategory(seenNames, raw)) {
+          seenNames.push(raw);
+          categories.push({ id: `legacy-${raw}`, name: raw });
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+
+    return categories.sort((a, b) => a.name.localeCompare(b.name));
+  },
+
+  async createCourseCategory(rawName: string): Promise<{
+    category: CourseCategory;
+    alreadyExisted: boolean;
+  }> {
+    const cleanName = rawName.trim().replace(/\s+/g, ' ');
+    if (!cleanName) {
+      throw new Error('Category name cannot be empty.');
+    }
+
+    const existingList = await this.getCourseCategories();
+    const duplicateName = findDuplicateCategory(
+      existingList.map((c) => c.name),
+      cleanName
+    );
+    if (duplicateName) {
+      const match = existingList.find((c) => c.name === duplicateName) || {
+        id: `existing-${duplicateName}`,
+        name: duplicateName,
+      };
+      return { category: match, alreadyExisted: true };
+    }
+
+    if (!isSupabaseConfigured()) {
+      return {
+        category: { id: `local-${Date.now()}`, name: cleanName },
+        alreadyExisted: false,
+      };
+    }
+
+    const { data: { user } } = await supabase.auth.getUser();
+    const { data, error } = await supabase
+      .from('course_categories')
+      .insert({
+        name: cleanName,
+        created_by: user?.id || null,
+      })
+      .select('id, name, created_by, created_at')
+      .single();
+
+    if (error) {
+      // Handle DB unique violation gracefully (race condition or case-insensitive duplicate)
+      if (
+        error.code === '23505' ||
+        error.message.toLowerCase().includes('duplicate') ||
+        error.message.toLowerCase().includes('unique')
+      ) {
+        const refreshed = await this.getCourseCategories();
+        const existing = refreshed.find(
+          (c) => findDuplicateCategory([c.name], cleanName) !== null
+        );
+        if (existing) {
+          return { category: existing, alreadyExisted: true };
+        }
+      }
+      if (error.message.includes('course_categories')) {
+        throw new Error(
+          'Table public.course_categories is not yet created in Supabase. Run migration 20240101000027_course_builder_enhancements.sql first.'
+        );
+      }
+      throw new Error(`Failed to save category: ${error.message}`);
+    }
+
+    return {
+      category: data as CourseCategory,
+      alreadyExisted: false,
+    };
+  },
+
+  async uploadCourseThumbnail(file: File, courseId?: string | null): Promise<string> {
+    const check = validateThumbnailFile(file);
+    if (!check.valid) {
+      throw new Error(check.error || 'Invalid thumbnail image.');
+    }
+
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is not configured — thumbnail upload requires Supabase Storage.');
+    }
+
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
+    const safePrefix = courseId ? `course-${courseId}` : `draft-${Date.now()}`;
+    const objectPath = `thumbnails/${safePrefix}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+    const { error: uploadErr } = await supabase.storage
+      .from('course-thumbnails')
+      .upload(objectPath, file, {
+        cacheControl: '3600',
+        contentType: file.type || `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+        upsert: true,
+      });
+
+    if (uploadErr) {
+      if (uploadErr.message.toLowerCase().includes('bucket') && uploadErr.message.toLowerCase().includes('not found')) {
+        throw new Error(
+          'Storage bucket "course-thumbnails" was not found. Apply migration 20240101000027_course_builder_enhancements.sql in Supabase SQL Editor or paste an Image URL instead.'
+        );
+      }
+      throw new Error(`Thumbnail upload failed: ${uploadErr.message}`);
+    }
+
+    const { data: urlData } = supabase.storage
+      .from('course-thumbnails')
+      .getPublicUrl(objectPath);
+
+    if (!urlData?.publicUrl) {
+      throw new Error('Thumbnail uploaded, but could not resolve its public URL.');
+    }
+
+    return urlData.publicUrl;
   },
 
   async createModule(courseId: string, title: string, description?: string, orderIndex?: number): Promise<Module> {
@@ -1934,9 +2158,10 @@ export const dataProvider = {
         console.error('Error checking course certificate eligibility:', error);
         throw new Error(`Failed to check course eligibility: ${error.message}`);
       }
-      return data;
+      // Enforce 100% completion of all required modules regardless of template min_course_progress_percentage
+      return enforceStrict100PercentCourseEligibility(data);
     }
-    return { is_eligible: false };
+    return enforceStrict100PercentCourseEligibility({ is_eligible: false });
   },
 
   async getStudentCourseRealScore(studentId: string, courseId: string): Promise<number> {
@@ -2023,7 +2248,8 @@ export const dataProvider = {
     courseId: string,
     issuedBy?: string,
     overallScore?: number,
-    isForceIssued: boolean = false
+    isForceIssued: boolean = false,
+    forceReason?: string
   ): Promise<any> {
     let finalScore: number;
     if (overallScore !== undefined && overallScore !== null && !isNaN(Number(overallScore)) && Number(overallScore) > 0) {
@@ -2041,6 +2267,20 @@ export const dataProvider = {
     if (isSupabaseConfigured()) {
       const { data: { user } } = await supabase.auth.getUser();
       const adminId = issuedBy || user?.id;
+
+      // Enforce Admin-only role check for force-issuing certificates
+      let callerRole: string | null = null;
+      if (adminId) {
+        const { data: actorProf } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', adminId)
+          .maybeSingle();
+        callerRole = actorProf?.role || null;
+      }
+      if (isForceIssued && (!callerRole || !['admin', 'super_admin', 'master_admin'].includes(callerRole))) {
+        throw new Error('Forbidden: Only Admins can force-issue certificates.');
+      }
 
       // 1. Fetch course details
       const { data: cData } = await supabase
@@ -2064,17 +2304,57 @@ export const dataProvider = {
         if (wList && wList.length > 0) targetWorkshopId = wList[0].id;
       }
 
-      // Try RPC first
+      // Call strict backend RPC first
+      let rpcMissing = false;
       try {
-        const { data, error } = await supabase.rpc('issue_course_certificate', {
+        let rpcRes = await supabase.rpc('issue_course_certificate', {
           p_student_id: studentId,
           p_course_id: courseId,
           p_issued_by: adminId,
           p_overall_score: finalScore,
+          p_is_force_issued: isForceIssued,
+          p_force_reason: forceReason || null,
         });
-        if (!error && data && data.success !== false && (data.certificate_id || data.certificate_number)) {
+
+        // Retry legacy 4-arg RPC signature ONLY if migration 000028 hasn't been applied yet
+        if (
+          rpcRes.error &&
+          (rpcRes.error.message.includes('Could not find the function') ||
+            rpcRes.error.message.includes('does not exist'))
+        ) {
+          if (!isForceIssued) {
+            const elig = await this.checkCourseCertificateEligibility(studentId, courseId).catch(() => null);
+            if (!elig || elig.is_eligible !== true) {
+              throw new Error(
+                elig?.reason ||
+                  'All required modules must be completed (100%) and required assessments passed before issuing a certificate.'
+              );
+            }
+          }
+          rpcRes = await supabase.rpc('issue_course_certificate', {
+            p_student_id: studentId,
+            p_course_id: courseId,
+            p_issued_by: adminId,
+            p_overall_score: finalScore,
+          });
+        }
+
+        const { data, error } = rpcRes;
+        if (error) {
+          if (
+            error.message.includes('Could not find the function') ||
+            error.message.includes('does not exist')
+          ) {
+            rpcMissing = true;
+          } else {
+            throw new Error(error.message || 'Certificate issuance failed in backend.');
+          }
+        } else if (data && data.success === false) {
+          // NEVER silently fall through to direct insert when RPC explicitly rejects eligibility/role
+          throw new Error(data.error || 'Certificate eligibility check failed on server.');
+        } else if (data && (data.certificate_id || data.certificate_number)) {
           const certId = data.certificate_id || `cert-${Date.now()}`;
-          // Persist is_force_issued and real score
+          // Persist is_force_issued and real score cleanly
           try {
             await supabase.from('certificates').update({
               is_force_issued: isForceIssued,
@@ -2083,6 +2363,19 @@ export const dataProvider = {
             }).eq('id', certId);
           } catch (updateErr) {
             console.warn('Could not update is_force_issued on certificate:', updateErr);
+          }
+
+          if (isForceIssued) {
+            await supabase.from('certificate_audit_logs').insert({
+              certificate_id: certId,
+              student_id: studentId,
+              course_id: courseId,
+              action: 'force_issued',
+              actor_id: adminId || null,
+              actor_role: callerRole,
+              reason: forceReason || 'Admin force-issue override',
+              details: { overall_score: finalScore },
+            }).then(() => {}, () => {});
           }
 
           const rpcCert: Certificate = {
@@ -2122,11 +2415,22 @@ export const dataProvider = {
 
           return rpcCert;
         }
-      } catch (rpcErr) {
-        console.warn('RPC issue_course_certificate failed, executing direct certificate creation:', rpcErr);
+      } catch (rpcErr: any) {
+        if (!rpcMissing) {
+          throw rpcErr;
+        }
+        console.warn('RPC issue_course_certificate unavailable, using checked direct fallback:', rpcErr);
       }
 
-      // Direct fallback insertion into certificates table
+      // Checked Direct Fallback (only if RPC isn't installed): verify 100% module/session completion & exam pass
+      if (!isForceIssued) {
+        const elig = await this.checkCourseCertificateEligibility(studentId, courseId).catch(() => null);
+        if (!elig || elig.is_eligible !== true) {
+          throw new Error(
+            elig?.reason || 'Student must complete all required modules and pass the examination before certificate issuance.'
+          );
+        }
+      }
       // Check if certificate already exists in Supabase
       const { data: existingCert } = await supabase
         .from('certificates')
@@ -2221,6 +2525,19 @@ export const dataProvider = {
         insertedCert = inserted;
       }
 
+      if (isForceIssued && insertedCert?.id) {
+        await supabase.from('certificate_audit_logs').insert({
+          certificate_id: insertedCert.id,
+          student_id: studentId,
+          course_id: courseId,
+          action: 'force_issued',
+          actor_id: adminId || null,
+          actor_role: callerRole,
+          reason: forceReason || 'Admin force-issue override',
+          details: { overall_score: finalScore, source: 'direct_fallback' },
+        }).then(() => {}, () => {});
+      }
+
       // Update course_enrollments in Supabase
       await supabase
         .from('course_enrollments')
@@ -2279,6 +2596,33 @@ export const dataProvider = {
     }
 
     // Demo Mode / LocalStorage fallback
+    if (!isForceIssued) {
+      const localEnrsCheck = getLocalStore<CourseEnrollment[]>('course_enrollments', []);
+      const localEnr = localEnrsCheck.find(
+        (e) => e.student_id === studentId && e.course_id === courseId
+      );
+      if (localEnr && Number(localEnr.progress_percentage ?? 0) < 100) {
+        throw new Error('All required modules must be completed (100%) before issuing a certificate.');
+      }
+      const localModules = getLocalStore<Module[]>('modules', []).filter(
+        (m) => m.course_id === courseId
+      );
+      const localSessions = getLocalStore<Session[]>('sessions', []);
+      const localProgress = getLocalStore<SessionProgress[]>('session_progress', []).filter(
+        (p) => p.student_id === studentId && p.is_completed
+      );
+      const requiredSessions = localModules.flatMap((m) =>
+        localSessions.filter((s) => s.module_id === m.id)
+      );
+      if (requiredSessions.length > 0) {
+        const completedSet = new Set(localProgress.map((p) => p.session_id));
+        const allDone = requiredSessions.every((s) => completedSet.has(s.id));
+        if (!allDone) {
+          throw new Error('All required modules must be completed (100%) before issuing a certificate.');
+        }
+      }
+    }
+
     const localCourses = getLocalStore<Course[]>('courses', []);
     courseInfo = localCourses.find((c) => c.id === courseId) || { id: courseId, title: 'Technical Workshop Course' };
 
@@ -2451,10 +2795,9 @@ export const dataProvider = {
           : (Number(enr.progress_percentage) || 0);
 
         const is100Percent =
-          computedPercent >= 100 ||
-          Boolean(enr.is_completed) ||
-          Number(enr.progress_percentage) >= 100 ||
-          (totalCourseSessions > 0 && completedSessionsCount === totalCourseSessions);
+          totalCourseSessions > 0
+            ? completedSessionsCount >= totalCourseSessions && computedPercent >= 100
+            : Boolean(enr.is_completed) || Number(enr.progress_percentage) >= 100;
 
         const realProgress = is100Percent ? 100 : Math.max(computedPercent, Number(enr.progress_percentage) || 0);
 
@@ -4556,10 +4899,11 @@ export const dataProvider = {
         scheduled_date: scheduledDate || new Date().toISOString().split('T')[0],
         start_time: startTime || '18:00',
         end_time: endTime || '19:30',
-        meeting_link: row.meeting_link || 'https://meet.google.com/tnv-work-live',
+        meeting_link: row.meeting_link || '',
         platform: row.platform || 'Google Meet',
-        instructor_name: row.instructor_name || row.course?.instructor_name || 'Thamilaran (Admin)',
+        instructor_name: row.instructor_name || row.course?.instructor_name || 'Instructor',
         is_published: row.is_published ?? true,
+        ended_at: row.ended_at ?? null,
         check_in_code: getCurrentUserRole() === 'student' ? null : (row.check_in_code ?? null),
         code_expires_at: row.code_expires_at ?? null,
         require_check_in_code: row.require_check_in_code ?? true,
@@ -4572,7 +4916,7 @@ export const dataProvider = {
   async getLiveSessions(courseId?: string, adminId?: string): Promise<LiveSession[]> {
     if (getCurrentUserRole() === 'instructor') {
       const json = await getInstructorData();
-      if (json?.sessions) {
+      if (json?.sessions && Array.isArray(json.sessions)) {
         let list = json.sessions as LiveSession[];
         if (courseId) {
           list = list.filter((s: any) => s.course_id === courseId);
@@ -4582,32 +4926,29 @@ export const dataProvider = {
     }
     const assignedIds = adminId ? await this.getAdminAssignedCourseIds(adminId) : null;
     if (isSupabaseConfigured()) {
-      try {
-        let q = supabase
+      let q = supabase
+        .from('live_sessions')
+        .select('*, course:courses(title, slug, instructor_name, is_published)');
+
+      if (courseId) q = q.eq('course_id', courseId);
+
+      const { data, error } = await q.order('scheduled_date', { ascending: true });
+      if (error) {
+        console.warn('Live sessions order failed, retrying simple select:', error.message);
+        let fallbackQ = supabase
           .from('live_sessions')
           .select('*, course:courses(title, slug, instructor_name, is_published)');
+        if (courseId) fallbackQ = fallbackQ.eq('course_id', courseId);
 
-        if (courseId) q = q.eq('course_id', courseId);
-
-        const { data, error } = await q.order('scheduled_date', { ascending: true });
-        if (error) {
-          console.warn('Live sessions order failed, retrying simple select:', error.message);
-          const fallbackRes = await supabase
-            .from('live_sessions')
-            .select('*, course:courses(title, slug, instructor_name, is_published)');
-          if (!fallbackRes.error && fallbackRes.data) {
-            const normalized = this.normalizeLiveSessions(fallbackRes.data);
-            return assignedIds ? normalized.filter((s) => assignedIds.has(s.course_id)) : normalized;
-          }
-          console.error('Error fetching live sessions from Supabase:', error);
-          return [];
+        const fallbackRes = await fallbackQ;
+        if (!fallbackRes.error && fallbackRes.data) {
+          const normalized = this.normalizeLiveSessions(fallbackRes.data);
+          return assignedIds ? normalized.filter((s) => assignedIds.has(s.course_id)) : normalized;
         }
-        const normalized = this.normalizeLiveSessions(data || []);
-        return assignedIds ? normalized.filter((s) => assignedIds.has(s.course_id)) : normalized;
-      } catch (err: any) {
-        console.error('Error fetching live sessions from Supabase:', err);
-        return [];
+        throw new Error(formatLiveSessionError(fallbackRes.error || error, 'Failed to fetch live sessions.'));
       }
+      const normalized = this.normalizeLiveSessions(data || []);
+      return assignedIds ? normalized.filter((s) => assignedIds.has(s.course_id)) : normalized;
     }
 
     // Local fallback ONLY when Supabase is not configured
@@ -4622,18 +4963,32 @@ export const dataProvider = {
   },
 
   async createLiveSession(session: Partial<LiveSession>): Promise<LiveSession> {
-    const scheduledDate = session.scheduled_date || new Date().toISOString().split('T')[0];
+    clearInstructorCache();
+    if (!session.course_id) {
+      throw new Error('Please select a course for this live session.');
+    }
+    const scheduledDate = session.scheduled_date || getLocalDateString();
     const startTime = session.start_time || '18:00';
     const endTime = session.end_time || '19:30';
-    const platform = session.platform || 'Google Meet';
-    const meetingLink = session.meeting_link || 'https://meet.google.com/tnv-work-live';
-    const instructorName = session.instructor_name || 'Thamilaran (Admin)';
+    const platform = (session.platform || 'Google Meet').trim();
+
+    const timeCheck = validateLiveSessionTimeRange(scheduledDate, startTime, endTime);
+    if (!timeCheck.valid) {
+      throw new Error(timeCheck.error || 'End time must be after start time.');
+    }
+
+    const linkCheck = normalizeAndValidateMeetingLink(session.meeting_link || '', platform);
+    if (!linkCheck.valid) {
+      throw new Error(linkCheck.error || 'Please provide a valid meeting link.');
+    }
+
+    const meetingLink = linkCheck.normalizedUrl;
+    const instructorName = session.instructor_name || 'Instructor';
 
     if (isSupabaseConfigured()) {
-      // Primary payload matching schema: scheduled_date, start_time, end_time
       const payload: any = {
         course_id: session.course_id,
-        title: session.title || 'Live Workshop Session',
+        title: (session.title || 'Live Workshop Session').trim(),
         description: session.description || null,
         scheduled_date: scheduledDate,
         start_time: startTime.length === 5 ? `${startTime}:00` : startTime,
@@ -4644,54 +4999,23 @@ export const dataProvider = {
         is_published: session.is_published ?? true,
       };
 
-      let { data, error } = await supabase
+      const { data, error } = await supabase
         .from('live_sessions')
         .insert(payload)
         .select('*, course:courses(title, slug, instructor_name)')
-        .single();
+        .maybeSingle();
 
       if (error) {
-        console.warn('Primary insert failed, attempting alternative payload schema:', error.message);
-        const altPayload: any = {
-          course_id: session.course_id,
-          title: session.title || 'Live Workshop Session',
-          description: session.description || null,
-          session_date: new Date(`${scheduledDate}T${startTime}:00Z`).toISOString(),
-          duration_minutes: 90,
-          platform: platform.toLowerCase().includes('zoom') ? 'zoom' : 'google_meet',
-          meeting_link: meetingLink,
-          is_published: session.is_published ?? true,
-        };
-
-        const altRes = await supabase
-          .from('live_sessions')
-          .insert(altPayload)
-          .select('*, course:courses(title, slug, instructor_name)')
-          .single();
-
-        if (altRes.error) {
-          console.error('All live_sessions inserts rejected by DB:', altRes.error);
-          throw new Error(`Failed to save live session to Supabase: ${altRes.error.message}`);
-        }
-        data = altRes.data;
+        console.error('live_sessions insert failed:', error);
+        throw new Error(formatLiveSessionError(error, 'Failed to save live session to Supabase.'));
+      }
+      if (!data) {
+        throw new Error('Permission denied: Live session could not be saved or retrieved (RLS).');
       }
 
       const createdSession = this.normalizeLiveSessions([data])[0];
 
-      // Dispatch notification to all students enrolled in this course
-      if (createdSession.course_id) {
-        try {
-          await this.notifyCourseStudents(
-            createdSession.course_id,
-            `Live Session Scheduled: ${createdSession.title}`,
-            `A live session "${createdSession.title}" has been scheduled for ${createdSession.scheduled_date} from ${createdSession.start_time} to ${createdSession.end_time}.`,
-            '/student/live-sessions'
-          );
-        } catch (notifErr) {
-          console.warn('Live session creation notification blip:', notifErr);
-        }
-      }
-
+      // Note: DB trigger trg_live_session_notify_enrolled handles enrolled student notifications when migration 000029+ is active
       return createdSession;
     }
 
@@ -4699,7 +5023,7 @@ export const dataProvider = {
     const createdSession: LiveSession = {
       id: `live-${Date.now()}`,
       course_id: session.course_id || '',
-      title: session.title || 'Live Workshop Session',
+      title: (session.title || 'Live Workshop Session').trim(),
       description: session.description || '',
       scheduled_date: scheduledDate,
       start_time: startTime,
@@ -4708,6 +5032,7 @@ export const dataProvider = {
       platform: platform,
       instructor_name: instructorName,
       is_published: session.is_published ?? true,
+      ended_at: null,
       created_at: new Date().toISOString(),
       course: session.course,
     };
@@ -4732,28 +5057,70 @@ export const dataProvider = {
   },
 
   async updateLiveSession(id: string, updates: Partial<LiveSession>): Promise<LiveSession> {
+    clearInstructorCache();
+
+    // Validate time range & meeting link when included in updates
+    if (updates.scheduled_date && updates.start_time && updates.end_time) {
+      const timeCheck = validateLiveSessionTimeRange(
+        updates.scheduled_date,
+        updates.start_time,
+        updates.end_time
+      );
+      if (!timeCheck.valid) {
+        throw new Error(timeCheck.error || 'End time must be after start time.');
+      }
+    }
+
+    let cleanUpdates: Record<string, any> = { ...updates };
+    if (typeof updates.meeting_link === 'string') {
+      const linkCheck = normalizeAndValidateMeetingLink(
+        updates.meeting_link,
+        updates.platform || 'Google Meet'
+      );
+      if (!linkCheck.valid) {
+        throw new Error(linkCheck.error || 'Invalid meeting link.');
+      }
+      cleanUpdates.meeting_link = linkCheck.normalizedUrl;
+    }
+
+    // Strip read-only & relational properties before sending to PostgREST
+    for (const key of [
+      'id',
+      'created_at',
+      'course',
+      'instructor',
+      'attendance_status',
+      'check_in_code',
+      'code_expires_at',
+    ]) {
+      delete cleanUpdates[key];
+    }
+
+    if (cleanUpdates.title && typeof cleanUpdates.title === 'string') {
+      cleanUpdates.title = cleanUpdates.title.trim();
+    }
+    if (cleanUpdates.start_time && cleanUpdates.start_time.length === 5) {
+      cleanUpdates.start_time = `${cleanUpdates.start_time}:00`;
+    }
+    if (cleanUpdates.end_time && cleanUpdates.end_time.length === 5) {
+      cleanUpdates.end_time = `${cleanUpdates.end_time}:00`;
+    }
+
     let updatedSession: LiveSession;
     if (isSupabaseConfigured()) {
-      const payload: any = { ...updates };
-      delete payload.course;
-      delete payload.instructor;
-      if (payload.start_time && payload.start_time.length === 5) {
-        payload.start_time = `${payload.start_time}:00`;
-      }
-      if (payload.end_time && payload.end_time.length === 5) {
-        payload.end_time = `${payload.end_time}:00`;
-      }
-
       const { data, error } = await supabase
         .from('live_sessions')
-        .update(payload)
+        .update(cleanUpdates)
         .eq('id', id)
         .select('*, course:courses(title, slug, instructor_name)')
-        .single();
+        .maybeSingle();
 
       if (error) {
         console.error('Failed to update live session in Supabase:', error);
-        throw new Error(`Failed to update live session: ${error.message}`);
+        throw new Error(formatLiveSessionError(error, 'Failed to update live session.'));
+      }
+      if (!data) {
+        throw new Error('Live session not found or you do not have permission to edit it (RLS).');
       }
       updatedSession = this.normalizeLiveSessions([data])[0];
     } else {
@@ -4765,28 +5132,113 @@ export const dataProvider = {
       setLocalStore('live_sessions', local);
     }
 
-    if (updatedSession.course_id) {
-      try {
-        await this.notifyCourseStudents(
-          updatedSession.course_id,
-          `Live Session Updated: ${updatedSession.title}`,
-          `The live session "${updatedSession.title}" has been updated. Scheduled for ${updatedSession.scheduled_date} from ${updatedSession.start_time} to ${updatedSession.end_time}.`,
-          '/student/live-sessions'
-        );
-      } catch (notifErr) {
-        console.warn('Live session update notification blip:', notifErr);
-      }
-    }
-
     return updatedSession;
   },
 
-  async deleteLiveSession(id: string): Promise<void> {
+  async endLiveSession(id: string, sessionSnapshot?: Pick<LiveSession, 'scheduled_date' | 'start_time' | 'end_time'>): Promise<LiveSession> {
+    clearInstructorCache();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const localToday = getLocalDateString(now);
+    const localNowTime = getLocalTimeString(now);
+
     if (isSupabaseConfigured()) {
-      const { error } = await supabase.from('live_sessions').delete().eq('id', id);
+      // Prefer SECURITY DEFINER RPC (handles ended_at + end_time + code expiry atomically)
+      const rpcRes = await supabase.rpc('end_live_session', { p_session_id: id });
+      if (!rpcRes.error && rpcRes.data) {
+        const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+        if (row) {
+          return this.normalizeLiveSessions([row])[0];
+        }
+      }
+
+      const rpcMsg = (rpcRes.error?.message || '').toLowerCase();
+      const rpcMissing =
+        rpcRes.error?.code === 'PGRST202' ||
+        rpcRes.error?.code === '42883' ||
+        rpcMsg.includes('could not find the function') ||
+        rpcMsg.includes('end_live_session');
+
+      if (rpcRes.error && !rpcMissing) {
+        throw new Error(formatLiveSessionError(rpcRes.error, 'Failed to end live session.'));
+      }
+
+      // Graceful fallback when migration 000029 hasn't been applied yet
+      const fallbackPatch: Record<string, any> = { ended_at: nowIso };
+      if (
+        sessionSnapshot?.scheduled_date === localToday &&
+        localNowTime > (sessionSnapshot.start_time || '00:00') &&
+        localNowTime < (sessionSnapshot.end_time || '23:59')
+      ) {
+        fallbackPatch.end_time = `${localNowTime}:00`;
+      }
+
+      let res = await supabase
+        .from('live_sessions')
+        .update(fallbackPatch)
+        .eq('id', id)
+        .select('*, course:courses(title, slug, instructor_name)')
+        .maybeSingle();
+
+      if (res.error && res.error.message?.toLowerCase().includes('ended_at')) {
+        // Older schema without ended_at: conclude via end_time/scheduled_date
+        const compatPatch: Record<string, any> =
+          sessionSnapshot?.scheduled_date === localToday &&
+          localNowTime > (sessionSnapshot.start_time || '00:00')
+            ? { end_time: `${localNowTime}:00` }
+            : { scheduled_date: localToday, start_time: '00:00:00', end_time: '00:01:00' };
+
+        res = await supabase
+          .from('live_sessions')
+          .update(compatPatch)
+          .eq('id', id)
+          .select('*, course:courses(title, slug, instructor_name)')
+          .maybeSingle();
+      }
+
+      if (res.error) {
+        throw new Error(formatLiveSessionError(res.error, 'Failed to end live session.'));
+      }
+      if (!res.data) {
+        throw new Error('Live session not found or you do not have permission to end it (RLS).');
+      }
+
+      return {
+        ...this.normalizeLiveSessions([res.data])[0],
+        ended_at: res.data.ended_at || nowIso,
+      };
+    }
+
+    const local = getLocalStore<LiveSession[]>('live_sessions', []);
+    const idx = local.findIndex((s) => s.id === id);
+    if (idx === -1) throw new Error('Live session not found');
+    const updated: LiveSession = {
+      ...local[idx],
+      ended_at: nowIso,
+      end_time:
+        local[idx].scheduled_date === localToday && localNowTime > local[idx].start_time
+          ? localNowTime
+          : local[idx].end_time,
+    };
+    local[idx] = updated;
+    setLocalStore('live_sessions', local);
+    return updated;
+  },
+
+  async deleteLiveSession(id: string): Promise<void> {
+    clearInstructorCache();
+    if (isSupabaseConfigured()) {
+      const { data, error } = await supabase
+        .from('live_sessions')
+        .delete()
+        .eq('id', id)
+        .select('id');
       if (error) {
         console.error('Failed to delete live session from Supabase:', error);
-        throw new Error(`Failed to delete live session: ${error.message}`);
+        throw new Error(formatLiveSessionError(error, 'Failed to delete live session.'));
+      }
+      if (!data || data.length === 0) {
+        throw new Error('Live session not found or you do not have permission to delete it (RLS).');
       }
       return;
     }
@@ -5033,7 +5485,7 @@ export const dataProvider = {
       });
 
       if (error) {
-        throw new Error(error.message || 'Could not log session join');
+        throw new Error(formatLiveSessionError(error, 'Could not log session join'));
       }
 
       const row = Array.isArray(data) ? data[0] : data;
@@ -5099,7 +5551,7 @@ export const dataProvider = {
       });
 
       if (error) {
-        throw new Error(error.message || 'Check-in verification failed');
+        throw new Error(formatLiveSessionError(error, 'Check-in verification failed'));
       }
 
       const row = Array.isArray(data) ? data[0] : data;
@@ -5353,17 +5805,18 @@ export const dataProvider = {
         throw new Error(`Failed to check eligibility: ${error.message}`);
       }
 
+      const strictEligibility = enforceStrict100PercentCourseEligibility(data);
       let existingCert: Certificate | null = null;
-      if (data?.already_issued) {
+      if (strictEligibility.already_issued) {
         existingCert = await this.getStudentCertificate(studentId, workshopId);
       }
 
       return {
-        is_eligible: !!data?.is_eligible,
-        progress_percentage: Number(data?.progress_percentage) || 0,
-        assignments_satisfied: !!data?.assignments_satisfied,
-        projects_satisfied: !!data?.projects_satisfied,
-        already_issued: !!data?.already_issued,
+        is_eligible: !!strictEligibility.is_eligible,
+        progress_percentage: Number(strictEligibility.progress_percentage) || 0,
+        assignments_satisfied: !!strictEligibility.assignments_satisfied,
+        projects_satisfied: !!strictEligibility.projects_satisfied,
+        already_issued: !!strictEligibility.already_issued,
         existing_certificate: existingCert,
       };
     }
@@ -5651,12 +6104,30 @@ export const dataProvider = {
       return status ? `HTTP ${status}: ${fallback}` : fallback;
     };
 
+    const invokeWithFreshToken = async () => {
+      const token = await ensureValidAccessToken();
+      let res = await supabase.functions.invoke('send-certificate-email', {
+        body: params,
+        ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+      });
+
+      // Retry once on 401/JWT expiration after serialized token refresh
+      if (res.error && isAuthExpiredError(res.error)) {
+        const refreshed = await forceRefreshSession();
+        if (refreshed?.access_token) {
+          res = await supabase.functions.invoke('send-certificate-email', {
+            body: params,
+            headers: { Authorization: `Bearer ${refreshed.access_token}` },
+          });
+        }
+      }
+      return res;
+    };
+
     if (params.simulateFailure) {
       // Also verify Edge Function path handles simulateFailure cleanly when deployed
       try {
-        const { data, error } = await supabase.functions.invoke('send-certificate-email', {
-          body: params,
-        });
+        const { data, error } = await invokeWithFreshToken();
         if (!error && data?.success) {
           return data;
         }
@@ -5679,9 +6150,7 @@ export const dataProvider = {
       };
     }
 
-    const { data, error } = await supabase.functions.invoke('send-certificate-email', {
-      body: params,
-    });
+    const { data, error } = await invokeWithFreshToken();
 
     if (error) {
       const message = await extractEdgeFunctionErrorMessage(
@@ -5729,7 +6198,7 @@ export const dataProvider = {
         signatory_title: 'Program Director',
         badge_title: 'Certificate of Industry Excellence & Completion',
         signature_image_url: '',
-        min_course_progress_percentage: 80.0,
+        min_course_progress_percentage: 100.0,
         min_exam_percentage: 50.0,
         require_all_assignments: true,
         require_project_approval: true,
@@ -5743,7 +6212,7 @@ export const dataProvider = {
         signatory_title: 'Head of Engineering & Systems',
         badge_title: 'Executive Certificate of Distinction',
         signature_image_url: '',
-        min_course_progress_percentage: 90.0,
+        min_course_progress_percentage: 100.0,
         min_exam_percentage: 60.0,
         require_all_assignments: true,
         require_project_approval: true,
@@ -5779,7 +6248,10 @@ export const dataProvider = {
     return getLocalStore<CertificateTemplate[]>('certificate_templates', DEFAULT_TEMPLATES);
   },
 
-  async uploadCertificateTemplateFile(file: File): Promise<CertificateTemplate> {
+  async uploadCertificateTemplateFile(
+    file: File,
+    existingTemplate?: Partial<CertificateTemplate> & { id: string }
+  ): Promise<CertificateTemplate> {
     const validExtensions = ['pdf', 'png', 'jpg', 'jpeg'];
     const fileExt = file.name.split('.').pop()?.toLowerCase() || '';
     if (!validExtensions.includes(fileExt)) {
@@ -5831,6 +6303,14 @@ export const dataProvider = {
       currentUserId = user?.id;
     } catch { }
 
+    if (existingTemplate?.id) {
+      return await this.saveCertificateTemplate({
+        ...existingTemplate,
+        id: existingTemplate.id,
+        file_path: filePath,
+      });
+    }
+
     const newTemplate = await this.saveCertificateTemplate({
       template_name: cleanName,
       file_path: filePath,
@@ -5854,7 +6334,7 @@ export const dataProvider = {
         signatory_title: 'Program Director',
         badge_title: 'Certificate of Industry Excellence & Completion',
         signature_image_url: '',
-        min_course_progress_percentage: 80.0,
+        min_course_progress_percentage: 100.0,
         min_exam_percentage: 50.0,
         require_all_assignments: true,
         require_project_approval: true,
@@ -5872,7 +6352,13 @@ export const dataProvider = {
       signatory_title: template.signatory_title || 'Program Director',
       signature_image_url: template.signature_image_url || null,
       badge_title: template.badge_title || 'Certificate of Completion',
-      min_course_progress_percentage: Number(template.min_course_progress_percentage) || 80,
+      min_course_progress_percentage:
+        template.min_course_progress_percentage !== undefined &&
+        template.min_course_progress_percentage !== null &&
+        !isNaN(Number(template.min_course_progress_percentage)) &&
+        Number(template.min_course_progress_percentage) > 0
+          ? Number(template.min_course_progress_percentage)
+          : 100,
       min_exam_percentage: Number(template.min_exam_percentage) || 50,
       require_all_assignments: template.require_all_assignments ?? true,
       require_project_approval: template.require_project_approval ?? true,
@@ -5940,12 +6426,55 @@ export const dataProvider = {
     return completeTemplate;
   },
 
+  async getCertificateTemplateUsage(templateId: string): Promise<{
+    courses: { id: string; title: string }[];
+    certificatesCount: number;
+  }> {
+    if (!templateId) return { courses: [], certificatesCount: 0 };
+
+    const allCourses = await this.getCourses();
+    const matchedCourses = allCourses.filter((c) => c.certificate_template_id === templateId);
+    const courseIds = new Set(matchedCourses.map((c) => c.id));
+
+    let certificatesCount = 0;
+    if (courseIds.size > 0) {
+      if (isSupabaseConfigured()) {
+        try {
+          const { count, error } = await supabase
+            .from('certificates')
+            .select('id', { count: 'exact', head: true })
+            .in('course_id', Array.from(courseIds))
+            .eq('status', 'issued');
+          if (!error && typeof count === 'number') {
+            certificatesCount = count;
+          }
+        } catch {
+          // Fallback to local calculation below if needed
+        }
+      }
+      if (certificatesCount === 0) {
+        try {
+          const certs = await this.getCertificates();
+          certificatesCount = certs.filter(
+            (cert) => cert.status === 'issued' && cert.course_id && courseIds.has(cert.course_id)
+          ).length;
+        } catch {
+          certificatesCount = 0;
+        }
+      }
+    }
+
+    return {
+      courses: matchedCourses.map((c) => ({ id: c.id, title: c.title })),
+      certificatesCount,
+    };
+  },
+
   async deleteCertificateTemplate(id: string): Promise<void> {
     if (isSupabaseConfigured()) {
-      try {
-        await supabase.from('certificate_templates').delete().eq('id', id);
-      } catch (err) {
-        console.warn('Error deleting certificate template:', err);
+      const { error } = await supabase.from('certificate_templates').delete().eq('id', id);
+      if (error) {
+        throw new Error(error.message || 'Failed to delete certificate template from database.');
       }
     }
     const localList = getLocalStore<CertificateTemplate[]>('certificate_templates', []);
@@ -8073,5 +8602,127 @@ export const dataProvider = {
       local[idx] = { ...local[idx], ...updates };
       setLocalStore('profiles', local);
     }
+  },
+
+  async checkExistingStudentEmails(emails: string[]): Promise<string[]> {
+    const cleanEmails = Array.from(
+      new Set(emails.map((e) => (e || '').trim().toLowerCase()).filter(Boolean))
+    );
+    if (cleanEmails.length === 0) return [];
+
+    if (!isSupabaseConfigured()) {
+      const local = getLocalStore<Profile[]>('profiles', []);
+      const target = new Set(cleanEmails);
+      return local
+        .map((p) => (p.email || '').trim().toLowerCase())
+        .filter((e) => e && target.has(e));
+    }
+
+    const token = await ensureValidAccessToken();
+    let res = await supabase.functions.invoke('bulk-create-students', {
+      body: { action: 'check_existing', emails: cleanEmails },
+      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+    });
+
+    if (res.error && isAuthExpiredError(res.error)) {
+      const refreshed = await forceRefreshSession();
+      if (refreshed?.access_token) {
+        res = await supabase.functions.invoke('bulk-create-students', {
+          body: { action: 'check_existing', emails: cleanEmails },
+          headers: { Authorization: `Bearer ${refreshed.access_token}` },
+        });
+      }
+    }
+
+    if (!res.error && res.data?.success && Array.isArray(res.data.existingEmails)) {
+      return res.data.existingEmails as string[];
+    }
+
+    // Fallback check against public.profiles if Edge Function is not deployed yet
+    try {
+      const { data: profileRows } = await supabase.from('profiles').select('email');
+      if (Array.isArray(profileRows)) {
+        const target = new Set(cleanEmails);
+        return profileRows
+          .map((r: any) => (r.email || '').trim().toLowerCase())
+          .filter((e) => e && target.has(e));
+      }
+    } catch {
+      // Ignore fallback error
+    }
+    return [];
+  },
+
+  async bulkCreateStudentsViaEdgeFunction(students: BulkStudentCandidateRow[]): Promise<{
+    total: number;
+    addedCount: number;
+    failedCount: number;
+    added: BulkStudentExecutionResultItem[];
+    failed: BulkStudentExecutionResultItem[];
+  }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error(
+        'Bulk student account creation requires Supabase Edge Functions and the server-side service role key.'
+      );
+    }
+
+    const invokeFn = async () => {
+      const token = await ensureValidAccessToken();
+      let res = await supabase.functions.invoke('bulk-create-students', {
+        body: { action: 'create', students },
+        ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+      });
+      if (res.error && isAuthExpiredError(res.error)) {
+        const refreshed = await forceRefreshSession();
+        if (refreshed?.access_token) {
+          res = await supabase.functions.invoke('bulk-create-students', {
+            body: { action: 'create', students },
+            headers: { Authorization: `Bearer ${refreshed.access_token}` },
+          });
+        }
+      }
+      return res;
+    };
+
+    const { data, error } = await invokeFn();
+
+    if (error) {
+      let detail = error.message || 'Failed to invoke bulk-create-students Edge Function.';
+      const ctx = (error as any)?.context;
+      const status = typeof ctx?.status === 'number' ? ctx.status : undefined;
+      try {
+        if (ctx && typeof ctx.text === 'function') {
+          const rawText = await ctx.text();
+          if (rawText) {
+            try {
+              const parsed = JSON.parse(rawText);
+              detail = parsed.error || parsed.message || rawText;
+            } catch {
+              detail = rawText;
+            }
+          }
+        }
+      } catch {
+        // Keep base detail
+      }
+      if (status === 404 || detail.toLowerCase().includes('not found')) {
+        throw new Error(
+          'Edge Function "bulk-create-students" is not deployed yet. Deploy it with `npx supabase functions deploy bulk-create-students`.'
+        );
+      }
+      throw new Error(status ? `HTTP ${status}: ${detail}` : detail);
+    }
+
+    if (!data || data.success === false) {
+      throw new Error(data?.error || 'Bulk student creation was rejected by the server.');
+    }
+
+    return {
+      total: Number(data.total || students.length),
+      addedCount: Number(data.addedCount || 0),
+      failedCount: Number(data.failedCount || 0),
+      added: Array.isArray(data.added) ? data.added : [],
+      failed: Array.isArray(data.failed) ? data.failed : [],
+    };
   },
 };

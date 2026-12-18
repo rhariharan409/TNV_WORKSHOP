@@ -4,7 +4,15 @@ import { dataProvider } from '../../../lib/dataProvider';
 import { Modal } from '../../ui/Modal';
 import { Input } from '../../ui/Input';
 import { Select } from '../../ui/Select';
+import { Textarea } from '../../ui/Textarea';
 import { Button } from '../../ui/Button';
+import { DateTimePicker } from '../../ui/DateTimePicker';
+import { FORM_BUTTON_GROUP_CLASS } from '../../ui/formStyles';
+import {
+  isoToLocalDateTime,
+  LocalDateTimeParts,
+  validateExamScheduleWindow,
+} from '../../../lib/examDateTime';
 import { AlertCircle } from 'lucide-react';
 
 interface ExamFormModalProps {
@@ -29,8 +37,10 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
   const [duration, setDuration] = useState('45');
   const [passingPercentage, setPassingPercentage] = useState('50');
   const [maxAttempts, setMaxAttempts] = useState('2');
-  const [startTime, setStartTime] = useState('');
-  const [endTime, setEndTime] = useState('');
+  const [startWindow, setStartWindow] = useState<LocalDateTimeParts>({ date: '', time24: '' });
+  const [endWindow, setEndWindow] = useState<LocalDateTimeParts>({ date: '', time24: '' });
+  const [startWindowError, setStartWindowError] = useState<string | undefined>(undefined);
+  const [endWindowError, setEndWindowError] = useState<string | undefined>(undefined);
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [showAnswerReview, setShowAnswerReview] = useState(false);
   const [isPublished, setIsPublished] = useState(false);
@@ -48,8 +58,8 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
       setDuration(Math.max(5, exam.duration_minutes || 45).toString());
       setPassingPercentage((exam.passing_percentage ?? 50).toString());
       setMaxAttempts((exam.max_attempts ?? 2).toString());
-      setStartTime(exam.start_time ? exam.start_time.slice(0, 16) : '');
-      setEndTime(exam.end_time ? exam.end_time.slice(0, 16) : '');
+      setStartWindow(isoToLocalDateTime(exam.start_time));
+      setEndWindow(isoToLocalDateTime(exam.end_time));
       setShuffleQuestions(exam.shuffle_questions !== undefined ? exam.shuffle_questions : true);
       setShowAnswerReview(exam.show_answer_review !== undefined ? exam.show_answer_review : false);
       setIsPublished(Boolean(exam.is_published));
@@ -61,12 +71,14 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
       setDuration('45');
       setPassingPercentage('50');
       setMaxAttempts('2');
-      setStartTime('');
-      setEndTime('');
+      setStartWindow({ date: '', time24: '' });
+      setEndWindow({ date: '', time24: '' });
       setShuffleQuestions(true);
       setShowAnswerReview(false);
       setIsPublished(false);
     }
+    setStartWindowError(undefined);
+    setEndWindowError(undefined);
     setErrorMsg(null);
   }, [exam, courses, isOpen]);
 
@@ -92,13 +104,18 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
       return;
     }
 
-    if (startTime && endTime) {
-      const s = new Date(startTime).getTime();
-      const end = new Date(endTime).getTime();
-      if (end <= s) {
-        setErrorMsg('End date-time must be strictly after the start date-time.');
-        return;
-      }
+    setStartWindowError(undefined);
+    setEndWindowError(undefined);
+    const windowValidation = validateExamScheduleWindow(startWindow, endWindow, {
+      isEdit: Boolean(exam),
+      initialStartIso: exam?.start_time || null,
+      initialEndIso: exam?.end_time || null,
+    });
+    if (!windowValidation.valid) {
+      setStartWindowError(windowValidation.startError);
+      setEndWindowError(windowValidation.endError);
+      setErrorMsg(windowValidation.generalError || 'Invalid exam schedule dates.');
+      return;
     }
 
     if (isPublished && questionsCount === 0) {
@@ -116,8 +133,8 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
         duration_minutes: dur,
         passing_percentage: passPct,
         max_attempts: maxAtt,
-        start_time: startTime ? new Date(startTime).toISOString() : null,
-        end_time: endTime ? new Date(endTime).toISOString() : null,
+        start_time: windowValidation.startIso,
+        end_time: windowValidation.endIso,
         shuffle_questions: shuffleQuestions,
         show_answer_review: showAnswerReview,
         is_published: questionsCount > 0 ? isPublished : false,
@@ -176,31 +193,21 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            Description
-          </label>
-          <textarea
-            rows={2}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Short overview of what the exam assesses..."
-            className="w-full rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 p-3 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
-          ></textarea>
-        </div>
+        <Textarea
+          label="Description"
+          rows={2}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Short overview of what the exam assesses..."
+        />
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            Candidate Instructions & Rules
-          </label>
-          <textarea
-            rows={3}
-            value={instructions}
-            onChange={(e) => setInstructions(e.target.value)}
-            placeholder="Enter rules displayed to students before starting..."
-            className="w-full rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 p-3 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
-          ></textarea>
-        </div>
+        <Textarea
+          label="Candidate Instructions & Rules"
+          rows={3}
+          value={instructions}
+          onChange={(e) => setInstructions(e.target.value)}
+          placeholder="Enter rules displayed to students before starting..."
+        />
 
         <div className="grid grid-cols-3 gap-3">
           <Input
@@ -230,18 +237,27 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <Input
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+          <DateTimePicker
             label="Start Date & Time (Optional)"
-            type="datetime-local"
-            value={startTime}
-            onChange={(e) => setStartTime(e.target.value)}
+            value={startWindow}
+            onChange={(next) => {
+              setStartWindow(next);
+              setStartWindowError(undefined);
+            }}
+            error={startWindowError}
+            placeholder="Pick start date & time..."
           />
-          <Input
+          <DateTimePicker
             label="End Date & Time (Optional)"
-            type="datetime-local"
-            value={endTime}
-            onChange={(e) => setEndTime(e.target.value)}
+            value={endWindow}
+            minDate={startWindow.date || undefined}
+            onChange={(next) => {
+              setEndWindow(next);
+              setEndWindowError(undefined);
+            }}
+            error={endWindowError}
+            placeholder="Pick deadline date & time..."
           />
         </div>
 
@@ -304,11 +320,11 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
           )}
         </div>
 
-        <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+        <div className={`${FORM_BUTTON_GROUP_CLASS} justify-end pt-4 border-t border-slate-100 dark:border-slate-800`}>
+          <Button type="button" variant="outline" size="md" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting}>
+          <Button type="submit" variant="primary" size="md" isLoading={isSubmitting}>
             {exam ? 'Save Changes' : 'Create Draft Exam'}
           </Button>
         </div>

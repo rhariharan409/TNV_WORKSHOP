@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, AssignmentSubmission, ExamAttempt, Examination, Assignment } from '../../types/database';
 import { formatDate } from '../../lib/utils';
+import { formatCourseDurationDisplay } from '../../lib/courseUtils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -780,7 +781,7 @@ export const InstructorDashboard: React.FC = () => {
                 onChange={(e) => setSelectedRequestCourseId(e.target.value)}
                 options={publishedCourses.map((c) => ({
                   value: c.id,
-                  label: `${c.title} (${c.category || 'Course'} • ${c.duration || '6 Weeks'})`,
+                  label: `${c.title} (${c.category || 'Course'} • ${formatCourseDurationDisplay(c, '—')})`,
                 }))}
               />
             )}

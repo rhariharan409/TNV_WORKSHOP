@@ -1,11 +1,14 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { CertificateTemplate } from '../../types/database';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Input } from '../../components/ui/Input';
+import { Modal } from '../../components/ui/Modal';
+import { FORM_BUTTON_GROUP_CLASS, getFieldControlClasses } from '../../components/ui/formStyles';
 import { CertificateRenderer } from '../../components/certificates/CertificateRenderer';
 import {
   Award,
@@ -26,16 +29,32 @@ import {
   ExternalLink,
   FileText,
   Image as ImageIcon,
+  Search,
+  RefreshCw,
+  X,
 } from 'lucide-react';
 
 export const AdminCertificateTemplates: React.FC = () => {
   const { user } = useAuth();
+  const { showToast: pushGlobalToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const replaceFileInputRef = useRef<HTMLInputElement>(null);
   const [templates, setTemplates] = useState<CertificateTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [isUploading, setIsUploading] = useState(false);
+  const [isReplacingFile, setIsReplacingFile] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [previewTab, setPreviewTab] = useState<'layout' | 'file'>('file');
+
+  // Delete confirmation modal state
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [isCheckingUsage, setIsCheckingUsage] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteUsage, setDeleteUsage] = useState<{
+    courses: { id: string; title: string }[];
+    certificatesCount: number;
+  }>({ courses: [], certificatesCount: 0 });
   const [formData, setFormData] = useState<Partial<CertificateTemplate>>({
     template_name: 'TNV Official Academy Certificate',
     layout: 'classic',
@@ -43,7 +62,7 @@ export const AdminCertificateTemplates: React.FC = () => {
     signatory_name: 'Authorized Signatory',
     signatory_title: 'Program Director',
     signature_image_url: '',
-    min_course_progress_percentage: 80,
+    min_course_progress_percentage: 100,
     min_exam_percentage: 50,
     require_all_assignments: true,
     require_project_approval: true,
@@ -93,7 +112,7 @@ export const AdminCertificateTemplates: React.FC = () => {
       signatory_name: 'Authorized Signatory',
       signatory_title: 'Dean of Technology Programs',
       signature_image_url: '',
-      min_course_progress_percentage: 80,
+      min_course_progress_percentage: 100,
       min_exam_percentage: 50,
       require_all_assignments: true,
       require_project_approval: true,
@@ -155,26 +174,95 @@ export const AdminCertificateTemplates: React.FC = () => {
       await loadTemplates();
       setSelectedTemplateId(saved.id);
       setFormData(saved);
+      showToast('success', `Template "${saved.template_name}" saved successfully!`);
     } catch (err: any) {
-      alert(`Failed to save template: ${err.message}`);
+      const msg = err?.message || 'Failed to save template.';
+      showToast('error', msg);
+      pushGlobalToast(msg, 'error', 5000);
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleDelete = async () => {
+  const handleReplaceTemplateFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+
+    if (!selectedTemplateId || selectedTemplateId.startsWith('temp-')) {
+      showToast('error', 'Save the template first or use "New Template" to upload a file.');
+      return;
+    }
+
+    const validExtensions = ['pdf', 'png', 'jpg', 'jpeg'];
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (!validExtensions.includes(ext)) {
+      showToast('error', 'Invalid file type. Only PDF, PNG, and JPG files are supported.');
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('error', 'File size exceeds 10MB limit. Please upload a smaller file.');
+      return;
+    }
+
+    setIsReplacingFile(true);
+    try {
+      const updated = await dataProvider.uploadCertificateTemplateFile(file, {
+        ...formData,
+        id: selectedTemplateId,
+      });
+      await loadTemplates();
+      setSelectedTemplateId(updated.id);
+      setFormData(updated);
+      setPreviewTab('file');
+      showToast('success', `Updated file for "${updated.template_name}" cleanly!`);
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to replace template file.';
+      showToast('error', msg);
+      pushGlobalToast(msg, 'error', 5000);
+    } finally {
+      setIsReplacingFile(false);
+    }
+  };
+
+  const handleRequestDelete = async () => {
     if (!selectedTemplateId || selectedTemplateId.startsWith('temp-')) {
       if (templates.length > 0) {
         handleSelectTemplate(templates[0].id);
       }
       return;
     }
-    if (!confirm('Are you sure you want to delete this certificate template?')) return;
+    setDeleteModalOpen(true);
+    setIsCheckingUsage(true);
+    try {
+      const usage = await dataProvider.getCertificateTemplateUsage(selectedTemplateId);
+      setDeleteUsage(usage);
+    } catch {
+      setDeleteUsage({ courses: [], certificatesCount: 0 });
+    } finally {
+      setIsCheckingUsage(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!selectedTemplateId || selectedTemplateId.startsWith('temp-')) return;
+    if (deleteUsage.courses.length > 0 || deleteUsage.certificatesCount > 0) {
+      return;
+    }
+
+    setIsDeleting(true);
     try {
       await dataProvider.deleteCertificateTemplate(selectedTemplateId);
+      setDeleteModalOpen(false);
+      showToast('success', 'Certificate template deleted.');
       await loadTemplates();
     } catch (err: any) {
-      alert(`Failed to delete template: ${err.message}`);
+      const msg = err?.message || 'Failed to delete template.';
+      showToast('error', msg);
+      pushGlobalToast(msg, 'error', 5000);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -193,12 +281,19 @@ export const AdminCertificateTemplates: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Hidden file input wired to New Template button */}
+        <div className={FORM_BUTTON_GROUP_CLASS}>
+          {/* Hidden file inputs */}
           <input
             type="file"
             ref={fileInputRef}
             onChange={handleFileUpload}
+            accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+            className="hidden"
+          />
+          <input
+            type="file"
+            ref={replaceFileInputRef}
+            onChange={handleReplaceTemplateFile}
             accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
             className="hidden"
           />
@@ -208,18 +303,28 @@ export const AdminCertificateTemplates: React.FC = () => {
             size="sm"
             onClick={() => fileInputRef.current?.click()}
             leftIcon={isUploading ? <Upload className="w-4 h-4 animate-bounce" /> : <Upload className="w-4 h-4" />}
-            className="font-bold bg-[#1b6b3a] hover:bg-[#14532d] shadow-sm text-white"
-            disabled={isUploading}
+            disabled={isUploading || isReplacingFile}
           >
             {isUploading ? 'Uploading...' : 'New Template'}
           </Button>
+
+          {selectedTemplateId && !selectedTemplateId.startsWith('temp-') && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => replaceFileInputRef.current?.click()}
+              leftIcon={isReplacingFile ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              disabled={isUploading || isReplacingFile}
+            >
+              {isReplacingFile ? 'Replacing File...' : 'Update / Replace File'}
+            </Button>
+          )}
 
           <Button
             variant="outline"
             size="sm"
             onClick={handleCreateNew}
             leftIcon={<Plus className="w-4 h-4" />}
-            className="font-bold"
           >
             Design Layout
           </Button>
@@ -252,33 +357,71 @@ export const AdminCertificateTemplates: React.FC = () => {
         </div>
       )}
 
-      {/* Template Selector Tabs */}
-      {templates.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-          {templates.map((tpl) => (
-            <button
-              key={tpl.id}
-              onClick={() => handleSelectTemplate(tpl.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-                selectedTemplateId === tpl.id
-                  ? 'bg-brand-600 text-white shadow-xs'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50'
-              }`}
-            >
-              <FileCheck2 className="w-3.5 h-3.5" />
-              <span>{tpl.template_name}</span>
-              {tpl.file_path && (
-                <span className="px-1.5 py-0.2 rounded text-[9px] bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-extrabold uppercase">
-                  {tpl.file_path.toLowerCase().includes('.pdf') ? 'PDF' : 'IMG'}
-                </span>
+      {/* Template Search & Selector Tabs */}
+      {templates.length > 0 && (() => {
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = q
+          ? templates.filter((tpl) =>
+              [tpl.template_name, tpl.layout, tpl.signatory_name, tpl.signatory_title, tpl.badge_title]
+                .filter(Boolean)
+                .some((v) => String(v).toLowerCase().includes(q))
+            )
+          : templates;
+
+        return (
+          <div className="space-y-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+            <div className="relative max-w-md">
+              <Input
+                placeholder="Search templates by name, layout, signatory, or title..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 pr-9"
+              />
+              <Search className="w-4 h-4 text-[#1b6b3a] dark:text-emerald-400 absolute left-3.5 top-3.5 pointer-events-none" />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear template search"
+                  className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               )}
-              {tpl.is_active && (
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
+            </div>
+
+            {filtered.length === 0 ? (
+              <p className="text-xs text-slate-500 font-medium">
+                No certificate templates match &ldquo;{searchQuery}&rdquo;.
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {filtered.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => handleSelectTemplate(tpl.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+                      selectedTemplateId === tpl.id
+                        ? 'bg-[#1b6b3a] text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-[#1b6b3a]/30 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50'
+                    }`}
+                  >
+                    <FileCheck2 className="w-3.5 h-3.5" />
+                    <span>{tpl.template_name}</span>
+                    {tpl.file_path && (
+                      <span className="px-1.5 py-0.2 rounded text-[9px] bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-extrabold uppercase">
+                        {tpl.file_path.toLowerCase().includes('.pdf') ? 'PDF' : 'IMG'}
+                      </span>
+                    )}
+                    {tpl.is_active && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Main Grid: Left Editor + Right Live Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -294,7 +437,7 @@ export const AdminCertificateTemplates: React.FC = () => {
                 {selectedTemplateId && !selectedTemplateId.startsWith('temp-') && (
                   <button
                     type="button"
-                    onClick={handleDelete}
+                    onClick={handleRequestDelete}
                     className="text-slate-400 hover:text-rose-600 transition-colors p-1"
                     title="Delete Template"
                   >
@@ -304,19 +447,13 @@ export const AdminCertificateTemplates: React.FC = () => {
               </div>
 
               {/* Template Name */}
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  Template Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.template_name || ''}
-                  onChange={(e) => setFormData({ ...formData, template_name: e.target.value })}
-                  placeholder="e.g. TNV Royal Academy Certificate"
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
-                />
-              </div>
+              <Input
+                label="Template Name *"
+                required
+                value={formData.template_name || ''}
+                onChange={(e) => setFormData({ ...formData, template_name: e.target.value })}
+                placeholder="e.g. TNV Royal Academy Certificate"
+              />
 
               {/* Layout Mode Selector */}
               <div>
@@ -348,49 +485,31 @@ export const AdminCertificateTemplates: React.FC = () => {
               </div>
 
               {/* Badge / Certificate Title Text */}
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  Certificate Header Title Text *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.badge_title || ''}
-                  onChange={(e) => setFormData({ ...formData, badge_title: e.target.value })}
-                  placeholder="e.g. Certificate of Industry Excellence & Completion"
-                  className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
-                />
-              </div>
+              <Input
+                label="Certificate Header Title Text *"
+                required
+                value={formData.badge_title || ''}
+                onChange={(e) => setFormData({ ...formData, badge_title: e.target.value })}
+                placeholder="e.g. Certificate of Industry Excellence & Completion"
+              />
 
               {/* Signatory Name & Title */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                    Signatory Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.signatory_name || ''}
-                    onChange={(e) => setFormData({ ...formData, signatory_name: e.target.value })}
-                    placeholder="e.g. Program Director Name"
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
-                  />
-                </div>
+                <Input
+                  label="Signatory Name *"
+                  required
+                  value={formData.signatory_name || ''}
+                  onChange={(e) => setFormData({ ...formData, signatory_name: e.target.value })}
+                  placeholder="e.g. Program Director Name"
+                />
 
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                    Signatory Title *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.signatory_title || ''}
-                    onChange={(e) => setFormData({ ...formData, signatory_title: e.target.value })}
-                    placeholder="e.g. Program Director"
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
-                  />
-                </div>
+                <Input
+                  label="Signatory Title *"
+                  required
+                  value={formData.signatory_title || ''}
+                  onChange={(e) => setFormData({ ...formData, signatory_title: e.target.value })}
+                  placeholder="e.g. Program Director"
+                />
               </div>
 
               {/* Signature Image / Text */}
@@ -405,7 +524,7 @@ export const AdminCertificateTemplates: React.FC = () => {
                     value={formData.signature_image_url || ''}
                     onChange={(e) => setFormData({ ...formData, signature_image_url: e.target.value })}
                     placeholder="Leave empty for cursive font signature or paste image URL"
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+                    className={getFieldControlClasses(false, 'h-11 py-2.5')}
                   />
                   <div className="p-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-between">
                     <span className="text-[10px] text-slate-400">Current Signature Preview:</span>
@@ -422,33 +541,23 @@ export const AdminCertificateTemplates: React.FC = () => {
 
               {/* Eligibility Thresholds */}
               <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                    Min Progress %
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    value={formData.min_course_progress_percentage || 80}
-                    onChange={(e) => setFormData({ ...formData, min_course_progress_percentage: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none"
-                  />
-                </div>
+                <Input
+                  label="Min Progress %"
+                  type="number"
+                  min="1"
+                  max="100"
+                  value={formData.min_course_progress_percentage || 100}
+                  onChange={(e) => setFormData({ ...formData, min_course_progress_percentage: Number(e.target.value) })}
+                />
 
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                    Min Exam %
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    value={formData.min_exam_percentage || 50}
-                    onChange={(e) => setFormData({ ...formData, min_exam_percentage: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none"
-                  />
-                </div>
+                <Input
+                  label="Min Exam %"
+                  type="number"
+                  min="1"
+                  max="100"
+                  value={formData.min_exam_percentage || 50}
+                  onChange={(e) => setFormData({ ...formData, min_exam_percentage: Number(e.target.value) })}
+                />
               </div>
 
               {/* Status Toggles */}
@@ -465,20 +574,20 @@ export const AdminCertificateTemplates: React.FC = () => {
               </div>
 
               {/* Submit Buttons */}
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  size="md"
                   onClick={() => {
                     if (selectedTemplateId) handleSelectTemplate(selectedTemplateId);
                   }}
-                  leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                  leftIcon={<RotateCcw className="w-4 h-4" />}
                 >
                   Reset
                 </Button>
 
-                <div className="flex items-center gap-2">
+                <div className={FORM_BUTTON_GROUP_CLASS}>
                   {saveSuccessNotice && (
                     <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" /> Saved
@@ -487,10 +596,9 @@ export const AdminCertificateTemplates: React.FC = () => {
                   <Button
                     type="submit"
                     variant="primary"
-                    size="sm"
+                    size="md"
                     disabled={isSaving}
-                    leftIcon={<Save className="w-3.5 h-3.5" />}
-                    className="bg-brand-600 hover:bg-brand-700 font-bold"
+                    leftIcon={<Save className="w-4 h-4" />}
                   >
                     {isSaving ? 'Saving...' : 'Save Template'}
                   </Button>
@@ -612,6 +720,92 @@ export const AdminCertificateTemplates: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Safe Delete Confirm Modal */}
+      <Modal
+        isOpen={deleteModalOpen}
+        onClose={() => {
+          if (!isDeleting) setDeleteModalOpen(false);
+        }}
+        title="Delete Certificate Template"
+        description={`Confirm removal of "${formData.template_name || 'this template'}"`}
+        maxWidth="md"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              disabled={isDeleting}
+              onClick={() => setDeleteModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="md"
+              isLoading={isDeleting}
+              disabled={
+                isCheckingUsage ||
+                isDeleting ||
+                deleteUsage.courses.length > 0 ||
+                deleteUsage.certificatesCount > 0
+              }
+              onClick={handleConfirmDelete}
+              leftIcon={<Trash2 className="w-4 h-4" />}
+            >
+              Delete Template
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4 text-xs">
+          {isCheckingUsage ? (
+            <p className="text-slate-600 dark:text-slate-300 font-medium">
+              Checking whether any courses or issued certificates reference this template...
+            </p>
+          ) : deleteUsage.courses.length > 0 || deleteUsage.certificatesCount > 0 ? (
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-2 text-amber-900 dark:text-amber-200">
+              <div className="flex items-start gap-2 font-bold">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>Deletion blocked: this template is currently in use.</span>
+              </div>
+              <p>
+                Reassign all linked courses to another template first, or use{' '}
+                <strong>Update / Replace File</strong> to modify this template without breaking
+                existing records.
+              </p>
+              {deleteUsage.courses.length > 0 && (
+                <div>
+                  <span className="font-bold">
+                    Used by {deleteUsage.courses.length} course(s):
+                  </span>
+                  <ul className="list-disc pl-5 mt-1 space-y-0.5">
+                    {deleteUsage.courses.map((c) => (
+                      <li key={c.id}>{c.title}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {deleteUsage.certificatesCount > 0 && (
+                <p className="font-bold">
+                  Referenced by {deleteUsage.certificatesCount} issued certificate(s).
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 space-y-1.5">
+              <p className="font-bold">
+                Are you sure you want to permanently delete &ldquo;{formData.template_name}&rdquo;?
+              </p>
+              <p>
+                No courses or issued certificates currently reference this template. This action cannot be undone.
+              </p>
+            </div>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 };

@@ -11,6 +11,8 @@ import { Select } from '../../components/ui/Select';
 import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { ProgressBar } from '../../components/ui/ProgressBar';
+import { BulkAddStudentsModal } from '../../components/admin/students/BulkAddStudentsModal';
+import { FORM_BUTTON_GROUP_CLASS } from '../../components/ui/formStyles';
 import {
   Users,
   Search,
@@ -22,6 +24,7 @@ import {
   Mail,
   Phone,
   FileCheck2,
+  UserPlus,
 } from 'lucide-react';
 
 interface StudentRow {
@@ -37,14 +40,17 @@ interface StudentRow {
 }
 
 export const AdminStudents: React.FC = () => {
-  const { user } = useAuth();
-  const { isRestrictedAdmin } = usePermissions();
+  const { user, role } = useAuth();
+  const { isRestrictedAdmin, isAnyAdmin } = usePermissions();
+  const canBulkAddStudents =
+    isAnyAdmin && ['admin', 'super_admin', 'master_admin'].includes(String(role || user?.role || ''));
   const [courses, setCourses] = useState<Course[]>([]);
   const [studentRows, setStudentRows] = useState<StudentRow[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [courseFilter, setCourseFilter] = useState('all');
   const [selectedStudentForDetails, setSelectedStudentForDetails] = useState<StudentRow | null>(null);
+  const [bulkAddModalOpen, setBulkAddModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   const loadData = async () => {
@@ -125,9 +131,22 @@ export const AdminStudents: React.FC = () => {
           </p>
         </div>
 
-        <Badge variant="brand" className="text-xs px-3 py-1 font-bold">
-          Enrolled Students: {studentRows.length}
-        </Badge>
+        <div className={FORM_BUTTON_GROUP_CLASS}>
+          <Badge variant="brand" className="text-xs px-3 py-1 font-bold">
+            Enrolled Students: {studentRows.length}
+          </Badge>
+          {canBulkAddStudents && (
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => setBulkAddModalOpen(true)}
+              leftIcon={<UserPlus className="w-4 h-4" />}
+            >
+              Bulk Add Students
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Filter Toolbar */}
@@ -340,6 +359,14 @@ export const AdminStudents: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      {canBulkAddStudents && (
+        <BulkAddStudentsModal
+          isOpen={bulkAddModalOpen}
+          onClose={() => setBulkAddModalOpen(false)}
+          onCompleted={() => loadData()}
+        />
+      )}
     </div>
   );
 };

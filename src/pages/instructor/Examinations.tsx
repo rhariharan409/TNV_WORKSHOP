@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Examination, Course, ExamAttempt } from '../../types/database';
-import { formatDate } from '../../lib/utils';
+import { formatDate, formatDateTime } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -337,8 +337,8 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                                 <span className="flex items-center gap-1.5 font-medium">
                                   <Calendar className="w-3.5 h-3.5 text-slate-500" />
                                   Window:{' '}
-                                  {exam.start_time ? formatDate(exam.start_time) : 'Immediate'} →{' '}
-                                  {exam.end_time ? formatDate(exam.end_time) : 'No deadline'}
+                                  {exam.start_time ? formatDateTime(exam.start_time) : 'Immediate'} →{' '}
+                                  {exam.end_time ? formatDateTime(exam.end_time) : 'No deadline'}
                                 </span>
                               )}
 

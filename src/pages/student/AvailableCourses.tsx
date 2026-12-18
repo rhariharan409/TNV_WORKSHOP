@@ -9,6 +9,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { cn, getCardAccent } from '../../lib/utils';
+import { formatCourseDurationDisplay } from '../../lib/courseUtils';
 import {
   Compass,
   BookOpen,
@@ -207,7 +208,7 @@ export const AvailableCourses: React.FC = () => {
                     <div className="flex justify-between text-slate-500">
                       <span>Duration:</span>
                       <span className="font-bold text-slate-900 dark:text-white">
-                        {course.duration || '6 Weeks (36 Hours)'}
+                        {formatCourseDurationDisplay(course, '—')}
                       </span>
                     </div>
                     <div className="flex justify-between text-slate-500">
@@ -323,7 +324,7 @@ export const AvailableCourses: React.FC = () => {
               </Badge>
             </div>
             <div className="flex gap-4 text-slate-400 pt-1 border-t border-slate-200 dark:border-slate-700">
-              <span>Duration: <strong>{selectedCourseForEnroll?.duration}</strong></span>
+              <span>Duration: <strong>{formatCourseDurationDisplay(selectedCourseForEnroll, '—')}</strong></span>
               <span>Category: <strong>{selectedCourseForEnroll?.category}</strong></span>
             </div>
           </div>

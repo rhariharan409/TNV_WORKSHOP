@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { dataProvider } from '../lib/dataProvider';
 import { Course } from '../types/database';
 import { formatCurrency } from '../lib/utils';
+import { formatCourseDurationDisplay } from '../lib/courseUtils';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Card, CardContent } from '../components/ui/Card';
@@ -270,7 +271,7 @@ export const LandingPage: React.FC = () => {
                   </div>
                   <div className="absolute bottom-3 left-3">
                     <span className="text-[11px] font-semibold text-white bg-slate-900/80 backdrop-blur-md px-2.5 py-1 rounded-md">
-                      {c.duration || 'Self-Paced'}
+                      {formatCourseDurationDisplay(c, 'Self-Paced')}
                     </span>
                   </div>
                 </div>

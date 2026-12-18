@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../context/PermissionsContext';
+import { useToast } from '../../context/ToastContext';
+import { formatUserFriendlyError } from '../../lib/authSession';
 import { dataProvider } from '../../lib/dataProvider';
 import { AdminSettings, Certificate, CertificateTemplate, Course, CourseEnrollment, Workshop } from '../../types/database';
 import {
@@ -29,6 +31,7 @@ import { Link } from 'react-router-dom';
 export const AdminCertificates: React.FC = () => {
   const { user } = useAuth();
   const { isAnyAdmin, isRestrictedAdmin } = usePermissions();
+  const { showToast } = useToast();
   const isAdminUser = isAnyAdmin;
   const adminId = isRestrictedAdmin ? user?.id : undefined;
 
@@ -94,6 +97,7 @@ export const AdminCertificates: React.FC = () => {
       setAdminSettings(appSettings);
     } catch (err) {
       console.error('Failed to load certificates data:', err);
+      showToast(formatUserFriendlyError(err, 'Failed to load certificates data.'), 'error', 5000);
     } finally {
       setIsLoading(false);
     }
@@ -138,13 +142,15 @@ export const AdminCertificates: React.FC = () => {
         throw new Error(res.error || 'Certificate issuance rejected');
       }
       await loadData();
-      alert(
+      showToast(
         isForceIssued
           ? `Force Issued Certificate successfully authorized for student with real score of ${realScore}%!`
-          : `Course Certificate successfully approved and issued with verified score of ${realScore}%!`
+          : `Course Certificate successfully approved and issued with verified score of ${realScore}%!`,
+        'success',
+        4500
       );
     } catch (err: any) {
-      alert(`Certificate issuance failed: ${err.message}`);
+      showToast(`Certificate issuance failed: ${formatUserFriendlyError(err, 'Unknown error')}`, 'error', 6000);
     } finally {
       setIsProcessing(false);
     }
@@ -264,6 +270,18 @@ export const AdminCertificates: React.FC = () => {
       });
       setBulkReport(report);
       setSelectedCertIds([]);
+      if (report.failed > 0) {
+        showToast(
+          `Bulk email completed: ${report.succeeded} sent, ${report.failed} failed. Check Dispatch Summary to retry failed items.`,
+          'warning',
+          6000
+        );
+      } else {
+        showToast(`Sent ${report.succeeded} certificate email(s) successfully.`, 'success', 4500);
+      }
+    } catch (err) {
+      console.error('Bulk email failed:', err);
+      showToast(formatUserFriendlyError(err, 'Bulk email batch failed unexpectedly.'), 'error', 6000);
     } finally {
       setIsBulkProcessing(false);
     }
@@ -293,7 +311,14 @@ export const AdminCertificates: React.FC = () => {
               c.course_id === enr.course_id &&
               c.status === 'issued'
           ) || null;
-        const score = passedAttempt ? passedAttempt.percentage : Math.round(enr.progress_percentage || 0);
+        const progress = Number(enr.progress_percentage) || 0;
+        const allModulesCompleted =
+          (enr.total_sessions || 0) > 0
+            ? (enr.completed_sessions || 0) >= (enr.total_sessions || 0) && progress >= 100
+            : progress >= 100 && Boolean(enr.is_completed);
+        const isExamCourse = Boolean(courseExam);
+        const isExamPassed = Boolean(passedAttempt);
+        const score = passedAttempt ? passedAttempt.percentage : progress;
 
         return {
           key: `${enr.student_id}:${enr.course_id}`,
@@ -305,6 +330,11 @@ export const AdminCertificates: React.FC = () => {
           courseTitle: enr.course?.title || 'Technical Course',
           course: enr.course,
           score,
+          allModulesCompleted,
+          progressPercentage: progress,
+          isCompleted: Boolean(enr.is_completed),
+          hasCourseExam: isExamCourse,
+          isExamPassed,
           isForceIssued: false,
           existingCertificate: existingCert,
         };
@@ -335,6 +365,24 @@ export const AdminCertificates: React.FC = () => {
       setBulkReport(report);
       await loadData();
       setSelectedEligibleKeys([]);
+      if (report.failed > 0) {
+        showToast(
+          `Batch finished with ${report.succeeded} succeeded and ${report.failed} failed. Check Dispatch Summary for details.`,
+          'warning',
+          6000
+        );
+      } else {
+        showToast(
+          sendEmails
+            ? `Generated and emailed ${report.succeeded} certificate(s) successfully.`
+            : `Generated ${report.succeeded} certificate(s) successfully.`,
+          'success',
+          4500
+        );
+      }
+    } catch (err) {
+      console.error('Bulk certificate batch failed:', err);
+      showToast(formatUserFriendlyError(err, 'Bulk certificate generation failed unexpectedly.'), 'error', 6000);
     } finally {
       setIsBulkProcessing(false);
     }
@@ -385,6 +433,18 @@ export const AdminCertificates: React.FC = () => {
       });
       setBulkReport(retryReport);
       await loadData();
+      if (retryReport.failed > 0) {
+        showToast(
+          `Retry finished: ${retryReport.succeeded} succeeded, ${retryReport.failed} still failed.`,
+          'warning',
+          6000
+        );
+      } else {
+        showToast('All failed items succeeded on retry.', 'success', 4500);
+      }
+    } catch (err) {
+      console.error('Retry failed batch error:', err);
+      showToast(formatUserFriendlyError(err, 'Retrying failed certificates encountered an error.'), 'error', 6000);
     } finally {
       setIsBulkProcessing(false);
     }
@@ -802,10 +862,14 @@ export const AdminCertificates: React.FC = () => {
                       (a.status === 'evaluated' &&
                         (a.percentage || 0) >= (courseExam?.passing_percentage || 50))
                   );
-                  const prog = enr.progress_percentage || 0;
+                  const prog = Number(enr.progress_percentage) || 0;
+                  const modulesComplete =
+                    (enr.total_sessions || 0) > 0
+                      ? (enr.completed_sessions || 0) >= (enr.total_sessions || 0) && prog >= 100
+                      : prog >= 100 && Boolean(enr.is_completed);
                   return isExamCourse
-                    ? Boolean(passedAttempt) && (prog >= 100 || enr.is_completed)
-                    : prog >= 100 || enr.is_completed;
+                    ? Boolean(passedAttempt) && modulesComplete
+                    : modulesComplete;
                 })
                 .map((enr) => `${enr.student_id}:${enr.course_id}`);
 
@@ -879,7 +943,7 @@ export const AdminCertificates: React.FC = () => {
               );
               const progress = enr.progress_percentage || 0;
               const threshold = dataProvider.getCourseMinThreshold(enr.course_id);
-              const canForceIssue = progress >= threshold;
+              const canForceIssue = isAdminUser && progress >= threshold;
 
               const courseExam = examinations.find(
                 (e) => e.course_id === enr.course_id
@@ -900,11 +964,15 @@ export const AdminCertificates: React.FC = () => {
               const latestAttempt = studentAttempts[0] || null;
 
               // Rule:
-              // - If course has exam: 100% completion requires passing final exam AND curriculum sessions done
-              // - If course has no exam: follow current method (100% when sessions done)
+              // - All required modules & sessions must be 100% completed regardless of template Min Progress
+              // - If course has exam: must also pass final exam
+              const modulesComplete =
+                (enr.total_sessions || 0) > 0
+                  ? (enr.completed_sessions || 0) >= (enr.total_sessions || 0) && progress >= 100
+                  : progress >= 100 && Boolean(enr.is_completed);
               const isEligible = isExamCourse
-                ? Boolean(passedAttempt) && (progress >= 100 || enr.is_completed)
-                : progress >= 100 || enr.is_completed;
+                ? Boolean(passedAttempt) && modulesComplete
+                : modulesComplete;
 
               const certScore = passedAttempt ? passedAttempt.percentage : progress;
               const enrKey = `${enr.student_id}:${enr.course_id}`;
@@ -1021,33 +1089,37 @@ export const AdminCertificates: React.FC = () => {
                       </Button>
                     ) : (
                       <div className="space-y-1 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            if (canForceIssue) {
-                              setForceIssueModalData({
-                                studentId: enr.student_id,
-                                studentName: enr.student?.full_name || 'Student',
-                                courseId: enr.course_id,
-                                courseTitle: enr.course?.title || 'Course',
-                                realScore: progress,
-                                threshold,
-                              });
-                            } else {
-                              alert(`Cannot Force Issue: Student completion (${progress}%) is below the course minimum threshold (${threshold}%).`);
-                            }
-                          }}
-                          leftIcon={<Award className="w-3.5 h-3.5" />}
-                          disabled={isProcessing || !canForceIssue}
-                          className={canForceIssue ? 'border-amber-300 text-amber-900 bg-amber-50 hover:bg-amber-100 font-bold dark:bg-amber-950/40 dark:text-amber-200' : 'opacity-50 cursor-not-allowed'}
-                        >
-                          Force Issue Certificate
-                        </Button>
-                        {!canForceIssue && (
-                          <span className="text-[10px] text-rose-500 block">
-                            Needs {threshold}% min (currently {progress}%)
-                          </span>
+                        {isAdminUser && (
+                          <>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                if (canForceIssue) {
+                                  setForceIssueModalData({
+                                    studentId: enr.student_id,
+                                    studentName: enr.student?.full_name || 'Student',
+                                    courseId: enr.course_id,
+                                    courseTitle: enr.course?.title || 'Course',
+                                    realScore: progress,
+                                    threshold,
+                                  });
+                                } else {
+                                  alert(`Cannot Force Issue: Student completion (${progress}%) is below the course minimum threshold (${threshold}%).`);
+                                }
+                              }}
+                              leftIcon={<Award className="w-3.5 h-3.5" />}
+                              disabled={isProcessing || !canForceIssue}
+                              className={canForceIssue ? 'border-amber-300 text-amber-900 bg-amber-50 hover:bg-amber-100 font-bold dark:bg-amber-950/40 dark:text-amber-200' : 'opacity-50 cursor-not-allowed'}
+                            >
+                              Force Issue Certificate
+                            </Button>
+                            {!canForceIssue && (
+                              <span className="text-[10px] text-rose-500 block">
+                                Needs {threshold}% min (currently {progress}%)
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                     )}

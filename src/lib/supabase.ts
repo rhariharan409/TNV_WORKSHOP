@@ -1,4 +1,5 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, Session, SupabaseClient } from '@supabase/supabase-js';
+import { isAuthExpiredError, isSessionExpiringSoon } from './authSession';
 
 // Raw environment variables (with default production fallback for Vercel/cloud deployments)
 const rawSupabaseUrl = (
@@ -104,6 +105,84 @@ export const supabase: SupabaseClient = createClient(
     },
   }
 );
+
+let inFlightRefreshPromise: Promise<Session | null> | null = null;
+
+/**
+ * Serialized session refresh helper to prevent concurrent single-use refresh-token
+ * rotation races across parallel API / Edge Function calls.
+ * Never calls signOut() on transient network or non-auth errors.
+ */
+export async function forceRefreshSession(): Promise<Session | null> {
+  if (!isSupabaseConfigured()) return null;
+  if (inFlightRefreshPromise) {
+    return inFlightRefreshPromise;
+  }
+
+  inFlightRefreshPromise = (async () => {
+    let previousSession: Session | null = null;
+    try {
+      const { data: currentData } = await supabase.auth.getSession();
+      previousSession = currentData?.session ?? null;
+
+      const { data, error } = await supabase.auth.refreshSession();
+      if (data?.session) {
+        return data.session;
+      }
+      if (error) {
+        if (!isAuthExpiredError(error) && previousSession) {
+          console.warn('Transient session refresh failure; keeping existing session:', error.message);
+          return previousSession;
+        }
+        console.warn('Supabase refreshSession failed:', error.message);
+      }
+      return null;
+    } catch (err) {
+      if (!isAuthExpiredError(err) && previousSession) {
+        console.warn('Transient network error refreshing session; keeping existing session:', err);
+        return previousSession;
+      }
+      console.warn('Unexpected error refreshing Supabase session:', err);
+      return null;
+    } finally {
+      inFlightRefreshPromise = null;
+    }
+  })();
+
+  return inFlightRefreshPromise;
+}
+
+/**
+ * Returns a fresh Supabase Session, proactively refreshing if missing or within
+ * 60 seconds of JWT expiry. Safe to call concurrently.
+ */
+export async function ensureValidSession(): Promise<Session | null> {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    const session = data?.session ?? null;
+    if (error) {
+      console.warn('getSession warning:', error.message);
+    }
+    if (session && !isSessionExpiringSoon(session, Date.now(), 60)) {
+      return session;
+    }
+    // Missing or expiring soon -> serialize a single refresh attempt
+    const refreshed = await forceRefreshSession();
+    return refreshed ?? session;
+  } catch (err) {
+    console.warn('ensureValidSession fallback:', err);
+    return null;
+  }
+}
+
+/**
+ * Convenience helper returning a fresh Bearer access token or null.
+ */
+export async function ensureValidAccessToken(): Promise<string | null> {
+  const session = await ensureValidSession();
+  return session?.access_token ?? null;
+}
 
 // Diagnostic live connection check
 export const testSupabaseConnection = async (): Promise<{

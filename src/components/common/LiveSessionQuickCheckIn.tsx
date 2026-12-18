@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { KeyRound, Copy, Check } from 'lucide-react';
 import { LiveSession } from '../../types/database';
 import { dataProvider } from '../../lib/dataProvider';
+import { useToast } from '../../context/ToastContext';
+import { formatLiveSessionError } from '../../lib/liveSessionUtils';
 import { Button } from '../ui/Button';
 
 interface LiveSessionQuickCheckInProps {
@@ -13,6 +15,7 @@ export const LiveSessionQuickCheckIn: React.FC<LiveSessionQuickCheckInProps> = (
   session,
   onSessionUpdated,
 }) => {
+  const { showToast } = useToast();
   const [isStarting, setIsStarting] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -32,8 +35,9 @@ export const LiveSessionQuickCheckIn: React.FC<LiveSessionQuickCheckInProps> = (
         code_expires_at: res.code_expires_at,
         require_check_in_code: res.require_check_in_code,
       });
+      showToast(`Check-in code ${res.check_in_code} generated (valid 10 min).`, 'success');
     } catch (err: any) {
-      alert(err?.message || 'Could not generate check-in code');
+      showToast(formatLiveSessionError(err, 'Could not generate check-in code.'), 'error', 6000);
     } finally {
       setIsStarting(false);
     }

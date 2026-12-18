@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { StudentExamCardData } from '../../types/database';
-import { formatDate } from '../../lib/utils';
+import { formatDateTime } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -287,7 +287,7 @@ export const Examinations: React.FC = () => {
                   <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 text-xs font-semibold flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
                     <span>
-                      Opens on {exam.start_time ? formatDate(exam.start_time) : 'the scheduled start date'}
+                      Opens on {exam.start_time ? formatDateTime(exam.start_time) : 'the scheduled start date'}
                     </span>
                   </div>
                 )}

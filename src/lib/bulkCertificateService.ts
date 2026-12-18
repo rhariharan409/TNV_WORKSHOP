@@ -19,7 +19,41 @@ export interface BulkCandidateInput {
   course?: Partial<Course> | null;
   score?: number | null;
   isForceIssued?: boolean;
+  allModulesCompleted?: boolean;
+  progressPercentage?: number;
+  isCompleted?: boolean;
+  hasCourseExam?: boolean;
+  isExamPassed?: boolean;
   existingCertificate?: Certificate | null;
+}
+
+export function isCandidateEligibleForNewCertificate(candidate: BulkCandidateInput): {
+  eligible: boolean;
+  reason?: string;
+} {
+  if (candidate.isForceIssued) return { eligible: true };
+  // Enforce 100% completion of all required modules regardless of template min_course_progress_percentage
+  const hasPartialProgress =
+    candidate.progressPercentage !== undefined && Number(candidate.progressPercentage) < 100;
+  if (
+    candidate.allModulesCompleted === false ||
+    hasPartialProgress ||
+    (candidate.allModulesCompleted === undefined &&
+      candidate.progressPercentage === undefined &&
+      candidate.isCompleted === false)
+  ) {
+    return {
+      eligible: false,
+      reason: 'All required modules must be completed (100%) before issuing a certificate.',
+    };
+  }
+  if (candidate.hasCourseExam && !candidate.isExamPassed) {
+    return {
+      eligible: false,
+      reason: 'Course final examination must be passed before issuing a certificate.',
+    };
+  }
+  return { eligible: true };
 }
 
 export interface BulkBatchItemResult {
@@ -206,6 +240,26 @@ export async function runBulkCertificateBatch(params: {
 
     // Step 1: Issue certificate if not yet issued (idempotent reuse on retry)
     if (!certRecord) {
+      const eligibility = isCandidateEligibleForNewCertificate(candidate);
+      if (!eligibility.eligible) {
+        updatedResults.push({
+          key: candidate.key,
+          studentId: candidate.studentId,
+          studentName: candidate.studentName,
+          email: candidate.email,
+          courseId: candidate.courseId,
+          courseTitle: candidate.courseTitle,
+          score: candidate.score,
+          isForceIssued: candidate.isForceIssued,
+          certStatus: 'failed',
+          emailStatus: 'skipped',
+          status: 'failed',
+          reason: `Ineligible: ${eligibility.reason}`,
+          attempts,
+        });
+        continue;
+      }
+
       try {
         certRecord = await deps.issueCertificate(
           candidate.studentId,

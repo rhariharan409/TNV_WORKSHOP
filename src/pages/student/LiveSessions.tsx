@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
+import {
+  formatLiveSessionError,
+  getLiveSessionTimingState,
+  isSafeJoinableMeetingUrl,
+} from '../../lib/liveSessionUtils';
 import { LiveSessionCheckInBox } from '../../components/student/LiveSessionCheckInBox';
 import { LiveSession, Attendance, CourseEnrollment, NotesRequest } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -25,12 +31,14 @@ import {
 
 export const LiveSessions: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<'upcoming' | 'completed'>('upcoming');
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [enrollments, setEnrollments] = useState<CourseEnrollment[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<Attendance[]>([]);
   const [notesRequests, setNotesRequests] = useState<NotesRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
   const [joiningSessionId, setJoiningSessionId] = useState<string | null>(null);
 
@@ -51,6 +59,7 @@ export const LiveSessions: React.FC = () => {
   const loadData = async () => {
     if (!user?.id) return;
     setIsLoading(true);
+    setLoadError(null);
     try {
       const [sList, enrs, aList, nList] = await Promise.all([
         dataProvider.getLiveSessions(),
@@ -63,16 +72,15 @@ export const LiveSessions: React.FC = () => {
       setAttendanceRecords(aList);
       setNotesRequests(nList);
 
-      // Filter sessions for courses the student is enrolled in
-      const enrolledCourseIds = new Set(enrs.map((e) => e.course_id));
-      if (enrolledCourseIds.size > 0) {
-        const studentSessions = sList.filter((s) => enrolledCourseIds.has(s.course_id));
-        setSessions(studentSessions.length > 0 ? studentSessions : sList);
-      } else {
-        setSessions(sList);
-      }
+      // Strictly scope sessions to courses the student is actually enrolled in
+      const enrolledCourseIds = new Set(enrs.map((e) => e.course_id).filter(Boolean));
+      const studentSessions = sList.filter((s) => enrolledCourseIds.has(s.course_id));
+      setSessions(studentSessions);
     } catch (err) {
+      const msg = formatLiveSessionError(err, 'Failed to load live sessions.');
       console.error('Failed to load student live sessions:', err);
+      setLoadError(msg);
+      showToast(msg, 'error', 6000);
     } finally {
       setIsLoading(false);
     }
@@ -88,72 +96,26 @@ export const LiveSessions: React.FC = () => {
   const getNoteRequestFor = (sessionId: string) =>
     notesRequests.find((r) => r.live_session_id === sessionId);
 
-  // Calculate live session timing state against current local time
-  const getTimingState = (scheduledDate: string, startTime: string, endTime: string) => {
-    try {
-      const now = currentTime;
-      const [y, m, d] = scheduledDate.split('-').map(Number);
-      const [sh, sm] = startTime.split(':').map(Number);
-      const [eh, em] = endTime.split(':').map(Number);
-
-      const startDateTime = new Date(y, m - 1, d, sh, sm, 0);
-      const endDateTime = new Date(y, m - 1, d, eh, em, 0);
-
-      // Access opens 10 minutes prior to scheduled start time up to end time
-      const accessOpenTime = new Date(startDateTime.getTime() - 10 * 60 * 1000);
-
-      if (now < accessOpenTime) {
-        // Upcoming / Locked
-        const diffMs = startDateTime.getTime() - now.getTime();
-        const diffHrs = Math.floor(diffMs / (1000 * 60 * 60));
-        const diffMins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-
-        let countdown = '';
-        if (diffHrs > 24) {
-          const days = Math.floor(diffHrs / 24);
-          countdown = `Opens in ${days} day${days > 1 ? 's' : ''}`;
-        } else if (diffHrs > 0) {
-          countdown = `Opens in ${diffHrs}h ${diffMins}m`;
-        } else {
-          countdown = `Opens in ${diffMins} min${diffMins > 1 ? 's' : ''}`;
-        }
-
-        return {
-          status: 'upcoming',
-          canJoin: false,
-          countdown,
-          label: 'Scheduled',
-        };
-      } else if (now >= accessOpenTime && now <= endDateTime) {
-        // LIVE NOW
-        return {
-          status: 'live',
-          canJoin: true,
-          countdown: 'Session in progress',
-          label: 'LIVE NOW',
-        };
-      } else {
-        // Ended
-        return {
-          status: 'ended',
-          canJoin: false,
-          countdown: 'Concluded',
-          label: 'Session Ended',
-        };
-      }
-    } catch {
-      return {
-        status: 'upcoming',
-        canJoin: false,
-        countdown: 'Scheduled',
-        label: 'Scheduled',
-      };
-    }
-  };
-
-  // Join Live Session handler: log joined_at BEFORE opening meeting link
+  // Join Live Session handler: validate URL & enrollment, log joined_at BEFORE opening meeting link
   const handleJoinLiveSession = async (session: LiveSession) => {
     if (!user?.id) return;
+
+    const currentTiming = getLiveSessionTimingState(session, new Date());
+    if (currentTiming.status === 'ended') {
+      showToast('This live session has already ended.', 'warning', 4500);
+      await loadData();
+      return;
+    }
+
+    if (!isSafeJoinableMeetingUrl(session.meeting_link)) {
+      showToast(
+        'The meeting link for this session is missing or invalid. Please ask your instructor to update it.',
+        'error',
+        6000
+      );
+      return;
+    }
+
     setJoiningSessionId(session.id);
 
     try {
@@ -162,13 +124,31 @@ export const LiveSessions: React.FC = () => {
       // Refresh attendance records
       const updatedAttendance = await dataProvider.getAttendance(undefined, user.id);
       setAttendanceRecords(updatedAttendance);
-    } catch (err) {
-      console.warn('Could not log session join automatically:', err);
+    } catch (err: any) {
+      const errMsg = formatLiveSessionError(err, 'Could not record join attendance.');
+      console.warn('Could not log session join automatically:', errMsg);
+      const lower = errMsg.toLowerCase();
+      // Hard-block only when authorization or session state explicitly forbids joining
+      if (
+        lower.includes('already ended') ||
+        lower.includes('only enrolled students') ||
+        lower.includes('only approved enrolled students') ||
+        lower.includes('session not found')
+      ) {
+        showToast(errMsg, 'error', 6000);
+        setJoiningSessionId(null);
+        return;
+      }
+      showToast(
+        `Joining meeting, but attendance auto-log reported: ${errMsg}`,
+        'warning',
+        6000
+      );
     } finally {
       setJoiningSessionId(null);
     }
 
-    // Open meeting link in new tab
+    // Open validated meeting link in new tab
     window.open(session.meeting_link, '_blank', 'noopener,noreferrer');
   };
 
@@ -201,7 +181,7 @@ export const LiveSessions: React.FC = () => {
         setNotesSuccessMsg('');
       }, 1500);
     } catch (err: any) {
-      alert(`Failed to submit request: ${err.message}`);
+      showToast(formatLiveSessionError(err, 'Failed to submit notes request.'), 'error', 6000);
     } finally {
       setIsSubmittingNotes(false);
     }
@@ -209,12 +189,12 @@ export const LiveSessions: React.FC = () => {
 
   // Split sessions into Upcoming & Completed tabs
   const upcomingSessions = sessions.filter((s) => {
-    const timing = getTimingState(s.scheduled_date, s.start_time, s.end_time);
+    const timing = getLiveSessionTimingState(s, currentTime);
     return timing.status !== 'ended';
   });
 
   const completedSessions = sessions.filter((s) => {
-    const timing = getTimingState(s.scheduled_date, s.start_time, s.end_time);
+    const timing = getLiveSessionTimingState(s, currentTime);
     return timing.status === 'ended';
   });
 
@@ -278,6 +258,18 @@ export const LiveSessions: React.FC = () => {
         </button>
       </div>
 
+      {loadError && (
+        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 flex items-center justify-between gap-3 text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={loadData}>
+            Retry
+          </Button>
+        </div>
+      )}
+
       {isLoading ? (
         <div className="space-y-4">
           {[1, 2].map((n) => (
@@ -306,7 +298,7 @@ export const LiveSessions: React.FC = () => {
           {displayedSessions.map((s) => {
             const att = getAttendanceFor(s.id);
             const noteReq = getNoteRequestFor(s.id);
-            const timing = getTimingState(s.scheduled_date, s.start_time, s.end_time);
+            const timing = getLiveSessionTimingState(s, currentTime);
             const isLive = timing.status === 'live';
             const isEnded = timing.status === 'ended';
             const courseTitle = s.course?.title || 'Enrolled Course';

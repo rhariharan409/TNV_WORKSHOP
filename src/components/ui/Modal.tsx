@@ -89,7 +89,7 @@ export const Modal: React.FC<ModalProps> = ({
 
         {/* Modal Footer */}
         {footer && (
-          <div className="relative z-10 flex flex-wrap items-center justify-end gap-2 sm:gap-3 border-t border-slate-100 px-4 sm:px-8 py-3.5 sm:py-4 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/70 rounded-b-2xl sm:rounded-b-[32px]">
+          <div className="relative z-10 flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 px-4 sm:px-8 py-4 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/70 rounded-b-2xl sm:rounded-b-[32px]">
             {footer}
           </div>
         )}

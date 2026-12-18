@@ -92,8 +92,9 @@ export const PermissionsProvider: React.FC<{ children: React.ReactNode }> = ({ c
             .map((row: { permission?: string }) => row?.permission)
             .filter((p): p is string => typeof p === 'string')
         );
-      } else {
-        setPermissions([]);
+      } else if (permRes.error) {
+        // Keep existing permissions on transient RPC/token errors so active sessions aren't locked out
+        console.warn('Transient error loading permissions; preserving cached list:', permRes.error.message);
       }
 
       if (!coursesRes.error && Array.isArray(coursesRes.data)) {
@@ -105,12 +106,11 @@ export const PermissionsProvider: React.FC<{ children: React.ReactNode }> = ({ c
           )
         );
         setAssignedCourseIds(ids);
-      } else {
-        setAssignedCourseIds([]);
+      } else if (coursesRes.error) {
+        console.warn('Transient error loading assigned courses; preserving cached list:', coursesRes.error.message);
       }
-    } catch {
-      setPermissions([]);
-      setAssignedCourseIds([]);
+    } catch (err) {
+      console.warn('Transient exception loading permissions; preserving cached state:', err);
     } finally {
       setIsLoading(false);
     }

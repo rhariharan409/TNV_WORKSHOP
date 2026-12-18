@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
+import {
+  formatLiveSessionError,
+  getLiveSessionTimingState,
+  isSafeJoinableMeetingUrl,
+} from '../../lib/liveSessionUtils';
 import {
   Course,
   CourseEnrollment,
@@ -15,6 +21,7 @@ import {
 } from '../../types/database';
 import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 import { formatCurrency, formatDate, cn, getCardAccent } from '../../lib/utils';
+import { formatCourseDurationDisplay } from '../../lib/courseUtils';
 import { buildCertificateDataFromRecord, downloadCertificate } from '../../lib/certificateGenerator';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -45,6 +52,7 @@ import {
 
 export const StudentDashboard: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [courseEnrollments, setCourseEnrollments] = useState<CourseEnrollment[]>([]);
   const [publishedCourses, setPublishedCourses] = useState<Course[]>([]);
   const [liveSessions, setLiveSessions] = useState<LiveSession[]>([]);
@@ -109,7 +117,8 @@ export const StudentDashboard: React.FC = () => {
 
       setCourseEnrollments(courseEnrs);
       setPublishedCourses(pubCourses);
-      setLiveSessions(sessionList);
+      const enrolledCourseIds = new Set(courseEnrs.map((e) => e.course_id).filter(Boolean));
+      setLiveSessions(sessionList.filter((s) => enrolledCourseIds.has(s.course_id)));
       setExams(examList);
       setStudentExamCards(examCardsData || []);
       setNotifications(notifList);
@@ -447,7 +456,7 @@ export const StudentDashboard: React.FC = () => {
                           </p>
                         </div>
                         <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
-                          <span className="text-[11px] text-slate-400 font-medium">{c.duration || 'Flexible'}</span>
+                          <span className="text-[11px] text-slate-400 font-medium">{formatCourseDurationDisplay(c, 'Flexible')}</span>
                           <Link to={c.is_paid ? `/student/courses/${c.id}/enroll` : '/student/available-courses'}>
                             <Button variant="primary" size="sm" className="text-xs font-bold">
                               {c.is_paid ? `Pay ₹${c.price || 0}` : 'Enroll Now'}
@@ -483,19 +492,9 @@ export const StudentDashboard: React.FC = () => {
                 </Card>
               ) : (
                 liveSessions.slice(0, 2).map((ls) => {
-                  let isLive = false;
-                  let isEnded = false;
-                  try {
-                    const now = new Date();
-                    const [y, m, d] = ls.scheduled_date.split('-').map(Number);
-                    const [sh, sm] = ls.start_time.split(':').map(Number);
-                    const [eh, em] = ls.end_time.split(':').map(Number);
-                    const start = new Date(y, m - 1, d, sh, sm, 0);
-                    const end = new Date(y, m - 1, d, eh, em, 0);
-                    const accessOpen = new Date(start.getTime() - 10 * 60 * 1000);
-                    if (now >= accessOpen && now <= end) isLive = true;
-                    if (now > end) isEnded = true;
-                  } catch {}
+                  const timing = getLiveSessionTimingState(ls);
+                  const isLive = timing.isLive;
+                  const isEnded = timing.status === 'ended';
 
                   return (
                     <div
@@ -530,11 +529,35 @@ export const StudentDashboard: React.FC = () => {
 
                       <div className="shrink-0">
                         {isLive ? (
-                          <a href={ls.meeting_link} target="_blank" rel="noreferrer">
-                            <Button variant="primary" size="sm" rightIcon={<ExternalLink className="w-3.5 h-3.5" />}>
-                              Join Live Class
-                            </Button>
-                          </a>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            rightIcon={<ExternalLink className="w-3.5 h-3.5" />}
+                            onClick={async () => {
+                              if (!isSafeJoinableMeetingUrl(ls.meeting_link)) {
+                                showToast(
+                                  'Meeting link is missing or invalid. Please contact your instructor.',
+                                  'error',
+                                  5000
+                                );
+                                return;
+                              }
+                              if (user?.id) {
+                                try {
+                                  await dataProvider.logLiveSessionJoin(ls.id, user.id);
+                                } catch (err) {
+                                  showToast(
+                                    formatLiveSessionError(err, 'Could not log live session join.'),
+                                    'warning',
+                                    5000
+                                  );
+                                }
+                              }
+                              window.open(ls.meeting_link, '_blank', 'noopener,noreferrer');
+                            }}
+                          >
+                            Join Live Class
+                          </Button>
                         ) : isEnded ? (
                           <Button variant="outline" size="sm" disabled className="opacity-60 cursor-not-allowed text-xs">
                             Session Ended

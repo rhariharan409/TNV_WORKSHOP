@@ -8,6 +8,10 @@ import { ProtectedRoute } from './components/common/ProtectedRoute';
 import { PaidEnrollmentGuard } from './components/common/PaidEnrollmentGuard';
 import { HomeGate } from './components/common/HomeGate';
 import { ConfigBanner } from './components/common/ConfigBanner';
+import {
+  GlobalErrorBoundary,
+  GlobalErrorToastListener,
+} from './components/common/GlobalErrorHandler';
 
 // Layouts
 import { PublicLayout } from './layouts/PublicLayout';
@@ -82,10 +86,12 @@ import { InstructorLiveSessions } from './pages/instructor/LiveSessions';
 export function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <ToastProvider>
-          <PermissionsProvider>
-            <BrowserRouter>
+      <GlobalErrorBoundary>
+        <AuthProvider>
+          <ToastProvider>
+            <GlobalErrorToastListener />
+            <PermissionsProvider>
+              <BrowserRouter>
           <Routes>
             {/* HOME PAGE: Public About page for visitors, role-based dashboard redirect for signed-in users */}
             <Route path="/" element={<HomeGate />} />
@@ -230,9 +236,10 @@ export function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
             </BrowserRouter>
-          </PermissionsProvider>
-        </ToastProvider>
-      </AuthProvider>
+            </PermissionsProvider>
+          </ToastProvider>
+        </AuthProvider>
+      </GlobalErrorBoundary>
     </ThemeProvider>
   );
 }
