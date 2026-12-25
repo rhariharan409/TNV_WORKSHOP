@@ -42,6 +42,10 @@ export const AdminCertificates: React.FC = () => {
   const adminId = isRestrictedAdmin ? user?.id : undefined;
 
   const [certificates, setCertificates] = useState<Certificate[]>([]);
+  const [emailLogs, setEmailLogs] = useState<any[]>([]);
+  const [resendingCertId, setResendingCertId] = useState<string | null>(null);
+  const [testEmailModalCert, setTestEmailModalCert] = useState<Certificate | null>(null);
+  const [testEmailRecipient, setTestEmailRecipient] = useState<string>('');
   const [courses, setCourses] = useState<Course[]>([]);
   const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [certificateTemplates, setCertificateTemplates] = useState<CertificateTemplate[]>([]);
@@ -84,7 +88,7 @@ export const AdminCertificates: React.FC = () => {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [cList, courseList, wList, allCourseEnrs, allExams, allAttempts, tplList, appSettings] = await Promise.all([
+      const [cList, courseList, wList, allCourseEnrs, allExams, allAttempts, tplList, appSettings, logsList] = await Promise.all([
         dataProvider.getCertificates(adminId),
         dataProvider.getCourses({ adminId }),
         dataProvider.getWorkshops(adminId),
@@ -93,6 +97,7 @@ export const AdminCertificates: React.FC = () => {
         dataProvider.getExamAttempts(undefined, adminId).catch(() => []),
         dataProvider.getCertificateTemplates().catch(() => []),
         dataProvider.getAdminSettings().catch(() => null),
+        dataProvider.getCertificateEmailLogs(selectedCourseId !== 'all' && selectedCourseId !== 'workshops' ? selectedCourseId : undefined).catch(() => []),
       ]);
       setCertificates(cList);
       setCourses(courseList);
@@ -102,6 +107,7 @@ export const AdminCertificates: React.FC = () => {
       setExamAttempts(allAttempts || []);
       setCertificateTemplates(tplList || []);
       setAdminSettings(appSettings);
+      setEmailLogs(logsList || []);
     } catch (err) {
       console.error('Failed to load certificates data:', err);
       showToast(formatUserFriendlyError(err, 'Failed to load certificates data.'), 'error', 5000);
@@ -127,7 +133,7 @@ export const AdminCertificates: React.FC = () => {
       setCourseMinThreshold(50);
     }
     if (!selectedBatchTemplateId && certificateTemplates.length > 0) {
-      const def = resolveCertificateTemplateForCourse(certificateTemplates, null);
+      const def = certificateTemplates.find((t) => !t.file_path && t.is_active) || certificateTemplates.find((t) => !t.file_path) || null;
       if (def) setSelectedBatchTemplateId(def.id);
     }
   }, [selectedCourseId, courses, certificateTemplates, selectedBatchTemplateId]);
@@ -165,6 +171,7 @@ export const AdminCertificates: React.FC = () => {
 
   const [previewModalCert, setPreviewModalCert] = useState<Certificate | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewTab, setPreviewTab] = useState<'design' | 'pdf'>('design');
 
   const buildCertificatePayload = (cert: Certificate) => {
@@ -177,18 +184,25 @@ export const AdminCertificates: React.FC = () => {
   };
 
   const handleDownloadPDF = async (cert: Certificate) => {
-    await downloadCertificate(buildCertificatePayload(cert));
+    try {
+      await downloadCertificate(buildCertificatePayload(cert));
+    } catch (err: any) {
+      showToast(formatUserFriendlyError(err, 'Failed to download certificate PDF.'), 'error', 6000);
+    }
   };
 
   const handlePreviewPDF = async (cert: Certificate) => {
     setPreviewTab('design');
     setPreviewModalCert(cert);
     setPreviewUrl('');
+    setPreviewError(null);
     try {
       const url = await getCertificatePreviewUrl(buildCertificatePayload(cert));
       setPreviewUrl(url);
-    } catch (err) {
+    } catch (err: any) {
+      const msg = formatUserFriendlyError(err, 'Could not generate PDF preview.');
       console.warn('Could not build PDF preview blob:', err);
+      setPreviewError(msg);
     }
   };
 
@@ -201,6 +215,37 @@ export const AdminCertificates: React.FC = () => {
       await loadData();
     } catch (err: any) {
       alert(`Revocation failed: ${err.message}`);
+    }
+  };
+
+  const handleServerResendCertificate = async (cert: Certificate, customEmail?: string) => {
+    if (!cert.course_id) {
+      showToast('Server certificate email is only supported for course certificates.', 'error', 5000);
+      return;
+    }
+    setResendingCertId(cert.id);
+    try {
+      const res = await dataProvider.autoIssueAndEmailCertificate({
+        courseId: cert.course_id,
+        studentId: cert.student_id,
+        manualResend: true,
+        overrideToEmail: customEmail?.trim() || undefined,
+      });
+      await loadData();
+      if (!res.success) {
+        showToast(res.error || 'Server certificate email failed.', 'error', 7000);
+      } else {
+        setTestEmailModalCert(null);
+        showToast(
+          res.message || `Certificate email sent to ${customEmail?.trim() || cert.student?.email || 'student'}.`,
+          'success',
+          5000
+        );
+      }
+    } catch (err: any) {
+      showToast(formatUserFriendlyError(err, 'Failed to send certificate email.'), 'error', 6000);
+    } finally {
+      setResendingCertId(null);
     }
   };
 
@@ -246,19 +291,31 @@ export const AdminCertificates: React.FC = () => {
     if (targets.length === 0) return;
 
     const batchTemplate = getActiveBatchTemplate();
-    const candidates: BulkCandidateInput[] = targets.map((cert) => ({
-      key: `cert:${cert.id}`,
-      studentId: cert.student_id,
-      studentName: cert.student?.full_name || 'Enrolled Student',
-      email: cert.student?.email,
-      student: cert.student,
-      courseId: cert.course_id || '',
-      courseTitle: cert.course?.title || cert.workshop?.title || 'Technical Workshop Program',
-      course: cert.course,
-      score: cert.overall_score ?? undefined,
-      isForceIssued: Boolean(cert.is_force_issued),
-      existingCertificate: cert,
-    }));
+    const candidates: BulkCandidateInput[] = targets.map((cert) => {
+      const matchedCourse = cert.course || courses.find((c) => c.id === cert.course_id);
+      const mergedCourse = matchedCourse
+        ? {
+            ...matchedCourse,
+            ...cert.course,
+            certificate_template_id:
+              cert.course?.certificate_template_id ?? matchedCourse.certificate_template_id,
+          }
+        : cert.course;
+      return {
+        key: `cert:${cert.id}`,
+        studentId: cert.student_id,
+        studentName: cert.student?.full_name || 'Enrolled Student',
+        email: cert.student?.email,
+        student: cert.student,
+        courseId: cert.course_id || '',
+        courseTitle:
+          mergedCourse?.title || cert.workshop?.title || 'Technical Workshop Program',
+        course: mergedCourse,
+        score: cert.overall_score ?? undefined,
+        isForceIssued: Boolean(cert.is_force_issued),
+        existingCertificate: cert,
+      };
+    });
 
     setIsBulkProcessing(true);
     setBulkReport(null);
@@ -341,6 +398,16 @@ export const AdminCertificates: React.FC = () => {
               c.status === 'issued'
           ) || null;
 
+        const matchedCourse = enr.course || courses.find((c) => c.id === enr.course_id);
+        const mergedCourse = matchedCourse
+          ? {
+              ...matchedCourse,
+              ...enr.course,
+              certificate_template_id:
+                enr.course?.certificate_template_id ?? matchedCourse.certificate_template_id,
+            }
+          : enr.course;
+
         return {
           key: `${enr.student_id}:${enr.course_id}`,
           studentId: enr.student_id,
@@ -348,8 +415,8 @@ export const AdminCertificates: React.FC = () => {
           email: enr.student?.email,
           student: enr.student,
           courseId: enr.course_id,
-          courseTitle: enr.course?.title || 'Technical Course',
-          course: enr.course,
+          courseTitle: mergedCourse?.title || 'Technical Course',
+          course: mergedCourse,
           score: evalData.score,
           allModulesCompleted: evalData.eligibility.modulesCompleted,
           progressPercentage: evalData.progress,
@@ -437,8 +504,9 @@ export const AdminCertificates: React.FC = () => {
     });
 
     const batchTemplate =
-      resolveCertificateTemplateForCourse(certificateTemplates, bulkReport.templateId) ||
-      getActiveBatchTemplate();
+      (bulkReport.templateId
+        ? resolveCertificateTemplateForCourse(certificateTemplates, bulkReport.templateId)
+        : null) || getActiveBatchTemplate();
 
     setIsBulkProcessing(true);
     try {
@@ -811,6 +879,22 @@ export const AdminCertificates: React.FC = () => {
                           Download PDF
                         </Button>
 
+                        {cert.status === 'issued' && cert.course_id && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            isLoading={resendingCertId === cert.id}
+                            disabled={resendingCertId === cert.id}
+                            onClick={() => {
+                              setTestEmailRecipient(cert.student?.email || '');
+                              setTestEmailModalCert(cert);
+                            }}
+                            leftIcon={<Mail className="w-3.5 h-3.5" />}
+                          >
+                            Send / Resend Email
+                          </Button>
+                        )}
+
                         {/* Revoke button is visible for every issued certificate */}
                         {cert.status === 'issued' && (
                           <Button
@@ -919,7 +1003,7 @@ export const AdminCertificates: React.FC = () => {
         {/* Batch template notice */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>
-            Same selected template applies uniformly to every certificate PDF and email in the batch.
+            Each student uses their course&apos;s assigned certificate template; the selected template applies only when a course has none.
           </span>
           {import.meta.env.DEV && (
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none font-medium text-slate-600 dark:text-slate-300">
@@ -1338,6 +1422,112 @@ export const AdminCertificates: React.FC = () => {
         )}
       </Modal>
 
+      {/* Server Auto-Send & Email Delivery Failures Log */}
+      {emailLogs.filter((l) => l.status === 'failed' || l.status === 'sending').length > 0 && (
+        <Card className="p-5 border-rose-200 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/20 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-rose-900 dark:text-rose-200">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>Certificate Email Delivery Alerts (Failed / Active Claims)</span>
+            </div>
+            <span className="text-[11px] text-rose-700 dark:text-rose-300">
+              Review errors (such as unsupported non-Latin/Tamil characters or missing template images) and click Retry.
+            </span>
+          </div>
+          <div className="divide-y divide-rose-100 dark:divide-rose-900/40 bg-white dark:bg-slate-900 rounded-xl border border-rose-200/70 dark:border-rose-900/50 text-xs">
+            {emailLogs
+              .filter((l) => l.status === 'failed' || l.status === 'sending')
+              .slice(0, 15)
+              .map((log) => {
+                const matchedCert = certificates.find((c) => c.id === log.certificate_id);
+                return (
+                  <div key={log.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <span>{matchedCert?.student?.full_name || log.recipient_email}</span>
+                        <Badge variant={log.status === 'failed' ? 'destructive' : 'warning'} className="text-[10px]">
+                          {log.status.toUpperCase()}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-rose-700 dark:text-rose-300 break-words">
+                        {log.error_message || 'Delivery pending / did not complete.'}
+                      </p>
+                      <p className="text-[10px] text-slate-400 font-mono">
+                        Cert: {matchedCert?.certificate_number || log.certificate_id} • Batch: {log.batch_key}
+                      </p>
+                    </div>
+                    {matchedCert && matchedCert.course_id && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        isLoading={resendingCertId === matchedCert.id}
+                        disabled={resendingCertId === matchedCert.id}
+                        onClick={() => void handleServerResendCertificate(matchedCert)}
+                        leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                      >
+                        Retry Send
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        </Card>
+      )}
+
+      {/* Server Single Send / Resend Test Modal */}
+      <Modal
+        isOpen={Boolean(testEmailModalCert)}
+        onClose={() => {
+          if (!resendingCertId) setTestEmailModalCert(null);
+        }}
+        title="Send Certificate Email (Server PDF + Gmail)"
+        description={
+          testEmailModalCert
+            ? `Generates PDF on the server for ${testEmailModalCert.student?.full_name || 'student'} (${testEmailModalCert.certificate_number})`
+            : undefined
+        }
+        maxWidth="sm"
+      >
+        <div className="space-y-4 text-xs">
+          <Input
+            label="Recipient Email Address *"
+            type="email"
+            placeholder="you@example.com"
+            value={testEmailRecipient}
+            onChange={(e) => setTestEmailRecipient(e.target.value)}
+            required
+          />
+          <p className="text-[11px] text-slate-500">
+            Uses the course&apos;s assigned certificate template (Default or uploaded 3:2 template) directly via the Edge Function.
+          </p>
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={Boolean(resendingCertId)}
+              onClick={() => setTestEmailModalCert(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              isLoading={Boolean(resendingCertId)}
+              disabled={Boolean(resendingCertId) || !testEmailRecipient.trim()}
+              onClick={() => {
+                if (testEmailModalCert) {
+                  void handleServerResendCertificate(testEmailModalCert, testEmailRecipient);
+                }
+              }}
+              leftIcon={<Mail className="w-3.5 h-3.5" />}
+            >
+              Send Certificate PDF
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       {/* Revocation Modal */}
       <Modal
         isOpen={Boolean(revokeModalCert)}
@@ -1377,6 +1567,7 @@ export const AdminCertificates: React.FC = () => {
         onClose={() => {
           setPreviewModalCert(null);
           setPreviewUrl('');
+          setPreviewError(null);
           setPreviewTab('design');
         }}
         title={previewModalCert ? `Certificate Preview — ${previewModalCert.student?.full_name || 'Student'}` : 'Certificate Preview'}
@@ -1418,6 +1609,11 @@ export const AdminCertificates: React.FC = () => {
               {previewTab === 'design' ? (
                 <div className="max-h-[70vh] overflow-y-auto rounded-2xl">
                   <CertificateRenderer data={buildCertificatePayload(previewModalCert)} compact />
+                </div>
+              ) : previewError ? (
+                <div className="p-5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200">
+                  <p className="font-bold">PDF Output Error</p>
+                  <p className="mt-1">{previewError}</p>
                 </div>
               ) : previewUrl ? (
                 <div className="w-full h-[70vh] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">

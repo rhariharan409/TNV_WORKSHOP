@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { AdminSettings, Certificate, CertificateTemplate, CourseEnrollment, WorkshopEnrollment } from '../../types/database';
 import { buildCertificateDataFromRecord, downloadCertificate } from '../../lib/certificateGenerator';
@@ -45,6 +46,8 @@ interface CourseEligibilityState {
 
 export const Certificates: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [courseEnrollments, setCourseEnrollments] = useState<CourseEnrollment[]>([]);
   const [workshopEnrollments, setWorkshopEnrollments] = useState<WorkshopEnrollment[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
@@ -156,7 +159,14 @@ export const Certificates: React.FC = () => {
 
   const handleDownload = async (cert: Certificate) => {
     if (!user) return;
-    await downloadCertificate(buildCertificatePayload(cert));
+    setDownloadError(null);
+    try {
+      await downloadCertificate(buildCertificatePayload(cert));
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to generate certificate PDF.';
+      setDownloadError(msg);
+      showToast(msg, 'error', 6000);
+    }
   };
 
   const handlePrint = () => {
@@ -194,6 +204,11 @@ export const Certificates: React.FC = () => {
       {/* 1. ISSUED CERTIFICATES (OFFICIAL TEMPLATE SHOWCASE) */}
       {issuedCerts.length > 0 && (
         <div className="space-y-6">
+          {downloadError && (
+            <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 font-semibold">
+              {downloadError}
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <Award className="w-5 h-5 text-amber-500" />
@@ -211,7 +226,7 @@ export const Certificates: React.FC = () => {
               return (
                 <div key={cert.id} className="space-y-3">
                   {/* Action Toolbar */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-emerald-50/45 dark:bg-emerald-950/25 border border-emerald-200/75 dark:border-emerald-800/45 rounded-2xl shadow-xs">
                     <div className="flex items-center gap-2">
                       <Badge variant="success" className="px-3 py-1 font-bold">
                         Verified & Active

@@ -165,9 +165,13 @@ export const PublicAboutPage: React.FC = () => {
 
               {/* Thirukkural Quote */}
               <blockquote className="pt-2 border-l-2 border-tnv-yellow/60 pl-4 max-w-xl">
-                <p className="italic text-xs sm:text-sm text-[#FDE68A] font-tamil leading-relaxed">
-                  &ldquo;கற்க கசடறக் கற்பவை கற்றபின் நிற்க அதற்குத் தக.&rdquo; &mdash; Thirukkural 391
+                <p className="text-xs sm:text-sm text-[#FDE68A] font-tamil leading-relaxed space-y-0.5">
+                  <span className="block">கற்க கசடறக் கற்பவை கற்றபின்</span>
+                  <span className="block">நிற்க அதற்குத் தக.</span>
                 </p>
+                <footer className="mt-1 text-[11px] font-medium text-emerald-100/80">
+                  &mdash; திருக்குறள் 391 (Thirukkural 391)
+                </footer>
               </blockquote>
             </div>
 

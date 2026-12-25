@@ -28,6 +28,16 @@ import {
   isPublishedExamWithQuestions,
 } from './moduleProgress';
 import {
+  applyPendingFinalExamStatus,
+  courseHasModules,
+  isCourseGradeNotStarted,
+} from './gradingUtils.js';
+import {
+  AUTO_CERT_TRIGGERS_ENABLED,
+  runAutoCertificateTriggerIfEnabled,
+  type AutoCertTriggerSource,
+} from './autoCertificateTrigger';
+import {
   Workshop,
   WorkshopEnrollment,
   Payment,
@@ -1008,13 +1018,14 @@ export const dataProvider = {
         published_by: course.is_published ? user?.id : null,
         is_paid: course.is_paid ?? false,
         price: course.price ?? 0,
+        place: course.place || null,
         what_you_will_learn: course.what_you_will_learn || [],
         course_code: course.course_code || null,
         certificate_template_id: course.certificate_template_id || null,
       };
 
       // 1. Attempt insert, stripping ONLY unmigrated optional metadata columns if schema cache lacks them
-      const optionalCourseCols = ['duration_hours', 'what_you_will_learn', 'course_code', 'certificate_template_id'];
+      const optionalCourseCols = ['duration_hours', 'what_you_will_learn', 'course_code'];
       const insertPayload: Record<string, any> = { ...extendedPayload };
       let insertResult = await supabase
         .from('courses')
@@ -1104,7 +1115,7 @@ export const dataProvider = {
       delete payload.sessions_count;
       delete payload.first_published_at;
 
-      const optionalCourseCols = ['duration_hours', 'what_you_will_learn', 'course_code', 'certificate_template_id'];
+      const optionalCourseCols = ['duration_hours', 'what_you_will_learn', 'course_code'];
       let updateResult = await supabase
         .from('courses')
         .update(payload)
@@ -1883,8 +1894,10 @@ export const dataProvider = {
         .in('course_id', courseIds);
 
       const modToCourseMap: Record<string, string> = {};
+      const modCountsByCourse: Record<string, number> = {};
       const modIds = (modules || []).map((m) => {
         modToCourseMap[m.id] = m.course_id;
+        modCountsByCourse[m.course_id] = (modCountsByCourse[m.course_id] || 0) + 1;
         return m.id;
       });
 
@@ -1916,17 +1929,21 @@ export const dataProvider = {
       return enrollments.map((enr) => {
         const stats = sessionsByCourse[enr.course_id] || { total: 0, completed: 0 };
         const realPct = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
+        const modCount = modCountsByCourse[enr.course_id] || 0;
 
         const rawC = Array.isArray(enr.course) ? enr.course[0] : enr.course;
         const resolvedCourse = (rawC && rawC.id) ? rawC : (fetchedCoursesMap[enr.course_id] || null);
 
         // Fallback placeholder with actual course_id if course details couldn't be loaded
-        const fallbackCourse = resolvedCourse || (enr.course_id ? {
-          id: enr.course_id,
-          title: enr.course_title || 'Enrolled Course',
-          description: '',
-          category: 'Technical Track',
-        } as Course : null);
+        const fallbackCourse = resolvedCourse
+          ? { ...resolvedCourse, modules_count: modCount }
+          : (enr.course_id ? {
+              id: enr.course_id,
+              title: enr.course_title || 'Enrolled Course',
+              description: '',
+              category: 'Technical Track',
+              modules_count: modCount,
+            } as Course : null);
 
         return {
           ...enr,
@@ -1935,6 +1952,7 @@ export const dataProvider = {
           is_completed: stats.total > 0 && stats.completed >= stats.total,
           total_sessions: stats.total,
           completed_sessions: stats.completed,
+          modules_count: modCount,
           next_activity: stats.nextSessionTitle || 'Complete upcoming modules',
         } as any;
       });
@@ -2390,7 +2408,7 @@ export const dataProvider = {
       // 1. Fetch course details
       const { data: cData } = await supabase
         .from('courses')
-        .select('id, title, workshop_id, duration, certificate_template_id')
+        .select('id, title, place, workshop_id, duration, certificate_template_id')
         .eq('id', courseId)
         .maybeSingle();
       courseInfo = cData;
@@ -3294,6 +3312,30 @@ export const dataProvider = {
         throw new Error(`Failed to save session progress: ${error.message}`);
       }
 
+      if (isCompleted && AUTO_CERT_TRIGGERS_ENABLED) {
+        void (async () => {
+          try {
+            const { data: sessRow } = await supabase
+              .from('sessions')
+              .select('module:modules(course_id)')
+              .eq('id', sessionId)
+              .maybeSingle();
+            const cId = (sessRow as any)?.module?.course_id;
+            if (cId) {
+              await runAutoCertificateTriggerIfEnabled({
+                studentId: targetStudentId,
+                courseId: cId,
+                source: 'module_completion',
+                checkEligibility: (sId, course) => this.checkCourseCertificateEligibility(sId, course),
+                invokeAutoIssueAndEmail: async (sId, course) => {
+                  await this.autoIssueAndEmailCertificate({ studentId: sId, courseId: course });
+                },
+              });
+            }
+          } catch { }
+        })();
+      }
+
       return data as SessionProgress;
     }
     throw new Error('Supabase is not configured');
@@ -3382,6 +3424,30 @@ export const dataProvider = {
         return null;
       }
       throw new Error(`Failed to update watch progress: ${res.error.message}`);
+    }
+
+    if (shouldComplete && AUTO_CERT_TRIGGERS_ENABLED) {
+      void (async () => {
+        try {
+          const { data: sessRow } = await supabase
+            .from('sessions')
+            .select('module:modules(course_id)')
+            .eq('id', sessionId)
+            .maybeSingle();
+          const cId = (sessRow as any)?.module?.course_id;
+          if (cId) {
+            await runAutoCertificateTriggerIfEnabled({
+              studentId: targetStudentId,
+              courseId: cId,
+              source: 'module_completion',
+              checkEligibility: (sId, course) => this.checkCourseCertificateEligibility(sId, course),
+              invokeAutoIssueAndEmail: async (sId, course) => {
+                await this.autoIssueAndEmailCertificate({ studentId: sId, courseId: course });
+              },
+            });
+          }
+        } catch { }
+      })();
     }
 
     return res.data as SessionProgress;
@@ -3605,6 +3671,30 @@ export const dataProvider = {
         throw new Error(`Failed to evaluate submission: ${error.message}`);
       }
       clearInstructorCache();
+      if (AUTO_CERT_TRIGGERS_ENABLED) {
+        void (async () => {
+          try {
+            const { data: subRow } = await supabase
+              .from('assignment_submissions')
+              .select('student_id, assignment:assignments(course_id)')
+              .eq('id', submissionId)
+              .maybeSingle();
+            const sId = (subRow as any)?.student_id;
+            const cId = (subRow as any)?.assignment?.course_id;
+            if (sId && cId) {
+              await runAutoCertificateTriggerIfEnabled({
+                studentId: sId,
+                courseId: cId,
+                source: 'assignment_grading',
+                checkEligibility: (stu, course) => this.checkCourseCertificateEligibility(stu, course),
+                invokeAutoIssueAndEmail: async (stu, course) => {
+                  await this.autoIssueAndEmailCertificate({ studentId: stu, courseId: course });
+                },
+              });
+            }
+          } catch { }
+        })();
+      }
       return;
     }
     throw new Error('Supabase is not configured');
@@ -4465,6 +4555,30 @@ export const dataProvider = {
       if (error) {
         console.error('submit_exam_attempt error:', error);
         throw new Error(error.message || 'Failed to submit exam attempt.');
+      }
+      if (AUTO_CERT_TRIGGERS_ENABLED && data?.is_passed) {
+        void (async () => {
+          try {
+            const { data: attRow } = await supabase
+              .from('exam_attempts')
+              .select('student_id, exam:examinations(course_id)')
+              .eq('id', attemptId)
+              .maybeSingle();
+            const sId = (attRow as any)?.student_id;
+            const cId = (attRow as any)?.exam?.course_id;
+            if (sId && cId) {
+              await runAutoCertificateTriggerIfEnabled({
+                studentId: sId,
+                courseId: cId,
+                source: 'exam_submission',
+                checkEligibility: (stu, course) => this.checkCourseCertificateEligibility(stu, course),
+                invokeAutoIssueAndEmail: async (stu, course) => {
+                  await this.autoIssueAndEmailCertificate({ studentId: stu, courseId: course });
+                },
+              });
+            }
+          } catch { }
+        })();
       }
       return data as any;
     }
@@ -5503,6 +5617,32 @@ export const dataProvider = {
       } catch (err: any) {
         console.warn('Supabase record attendance warning:', err?.message);
       }
+
+      if ((status === 'present' || status === 'late') && AUTO_CERT_TRIGGERS_ENABLED) {
+        const triggerSource: AutoCertTriggerSource =
+          method === 'import' ? 'meet_attendance_import' : 'attendance_marking';
+        void (async () => {
+          try {
+            const { data: lsRow } = await supabase
+              .from('live_sessions')
+              .select('course_id')
+              .eq('id', liveSessionId)
+              .maybeSingle();
+            const cId = lsRow?.course_id;
+            if (cId) {
+              await runAutoCertificateTriggerIfEnabled({
+                studentId,
+                courseId: cId,
+                source: triggerSource,
+                checkEligibility: (stu, course) => this.checkCourseCertificateEligibility(stu, course),
+                invokeAutoIssueAndEmail: async (stu, course) => {
+                  await this.autoIssueAndEmailCertificate({ studentId: stu, courseId: course });
+                },
+              });
+            }
+          } catch { }
+        })();
+      }
     }
   },
 
@@ -5733,10 +5873,10 @@ export const dataProvider = {
       try {
         let { data, error } = await supabase
           .from('certificates')
-          .select('*, student:profiles(id, full_name, email, college_name, department, role), workshop:workshops(id, title, duration, created_by), course:courses(id, title, created_by, certificate_template_id)')
+          .select('*, student:profiles(id, full_name, email, college_name, department, role), workshop:workshops(id, title, duration, created_by), course:courses(id, title, place, created_by, certificate_template_id)')
           .order('issue_date', { ascending: false });
 
-        if (error && error.message.includes('certificate_template_id')) {
+        if (error && (error.message.includes('certificate_template_id') || error.message.includes('place'))) {
           const fallbackRes = await supabase
             .from('certificates')
             .select('*, student:profiles(id, full_name, email, college_name, department, role), workshop:workshops(id, title, duration, created_by), course:courses(id, title, created_by)')
@@ -5815,11 +5955,11 @@ export const dataProvider = {
       try {
         let { data, error } = await supabase
           .from('certificates')
-          .select('*, student:profiles(id, full_name, email, college_name, department), workshop:workshops(id, title, duration), course:courses(id, title, certificate_template_id)')
+          .select('*, student:profiles(id, full_name, email, college_name, department), workshop:workshops(id, title, duration), course:courses(id, title, place, certificate_template_id)')
           .eq('student_id', studentId)
           .order('issue_date', { ascending: false });
 
-        if (error && error.message.includes('certificate_template_id')) {
+        if (error && (error.message.includes('certificate_template_id') || error.message.includes('place'))) {
           const fallbackRes = await supabase
             .from('certificates')
             .select('*, student:profiles(id, full_name, email, college_name, department), workshop:workshops(id, title, duration), course:courses(id, title)')
@@ -5987,6 +6127,8 @@ export const dataProvider = {
             overall_score: score,
             grade: data.grade || null,
             is_force_issued: data.is_force_issued ?? false,
+            file_path: data.file_path ?? null,
+            field_layout: Array.isArray(data.field_layout) ? data.field_layout : null,
           };
         }
       } catch (e) {
@@ -5996,11 +6138,11 @@ export const dataProvider = {
       // Fallback: direct select with non-PII field projection
       let { data: fallbackData, error: fallbackErr } = await supabase
         .from('certificates')
-        .select('id, certificate_number, issue_date, completion_date, status, revoked_reason, overall_score, grade, is_force_issued, student:profiles(full_name, college_name, department), course:courses(id, title, certificate_template_id), workshop:workshops(title)')
+        .select('id, certificate_number, issue_date, completion_date, status, revoked_reason, overall_score, grade, is_force_issued, student:profiles(full_name, college_name, department), course:courses(id, title, place, certificate_template_id), workshop:workshops(title)')
         .eq('certificate_number', cleanNum)
         .maybeSingle();
 
-      if (fallbackErr && fallbackErr.message.includes('certificate_template_id')) {
+      if (fallbackErr && (fallbackErr.message.includes('certificate_template_id') || fallbackErr.message.includes('place'))) {
         const retry = await supabase
           .from('certificates')
           .select('id, certificate_number, issue_date, completion_date, status, revoked_reason, overall_score, grade, is_force_issued, student:profiles(full_name, college_name, department), course:courses(id, title), workshop:workshops(title)')
@@ -6012,13 +6154,14 @@ export const dataProvider = {
       if (fallbackData) {
         const courseTitle = (fallbackData.course as any)?.title;
         const workshopTitle = (fallbackData.workshop as any)?.title;
+        const coursePlace = (fallbackData.course as any)?.place ?? null;
         const courseTplId = (fallbackData.course as any)?.certificate_template_id;
         let matchedTpl: CertificateTemplate | undefined;
         try {
           const tpls = await this.getCertificateTemplates();
           matchedTpl = courseTplId
             ? tpls.find((t) => t.id === courseTplId)
-            : tpls.find((t) => t.is_active) || tpls[0];
+            : tpls.find((t) => !t.file_path && t.is_active) || tpls.find((t) => !t.file_path);
         } catch { }
         const score =
           fallbackData.overall_score !== undefined && fallbackData.overall_score !== null
@@ -6031,6 +6174,7 @@ export const dataProvider = {
           department: (fallbackData.student as any)?.department || undefined,
           workshop_title: courseTitle || workshopTitle || 'TNV Workshop Program',
           course_title: courseTitle,
+          place: coursePlace,
           issue_date: fallbackData.issue_date,
           completion_date: fallbackData.completion_date,
           status: fallbackData.status,
@@ -6044,6 +6188,8 @@ export const dataProvider = {
           signature_image_url: matchedTpl?.signature_image_url,
           badge_title: matchedTpl?.badge_title,
           layout: matchedTpl?.layout || 'classic',
+          file_path: courseTplId ? (matchedTpl?.file_path ?? null) : null,
+          field_layout: null,
         };
       }
     }
@@ -6274,6 +6420,112 @@ export const dataProvider = {
     };
   },
 
+  async autoIssueAndEmailCertificate(params: {
+    courseId: string;
+    studentId?: string;
+    manualResend?: boolean;
+    batchKey?: string;
+    overrideToEmail?: string;
+  }): Promise<{
+    success: boolean;
+    alreadySent?: boolean;
+    inProgress?: boolean;
+    certificateId?: string;
+    certificateNumber?: string;
+    messageId?: string | null;
+    error?: string;
+    message?: string;
+  }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is not configured');
+    }
+
+    const token = await ensureValidAccessToken();
+    let res = await supabase.functions.invoke('auto-issue-and-email-certificate', {
+      body: params,
+      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+    });
+
+    if (res.error && isAuthExpiredError(res.error)) {
+      const refreshed = await forceRefreshSession();
+      if (refreshed?.access_token) {
+        res = await supabase.functions.invoke('auto-issue-and-email-certificate', {
+          body: params,
+          headers: { Authorization: `Bearer ${refreshed.access_token}` },
+        });
+      }
+    }
+
+    if (res.error) {
+      const resp = (res.error as any)?.context;
+      let errMsg = res.error.message || 'Failed to invoke auto-issue-and-email-certificate';
+      if (resp && typeof resp.text === 'function') {
+        try {
+          const text = await resp.text();
+          if (text) {
+            try {
+              const parsed = JSON.parse(text);
+              if (parsed?.error) errMsg = parsed.error;
+              else if (parsed?.message) errMsg = parsed.message;
+            } catch {
+              errMsg = text;
+            }
+          }
+        } catch { }
+      }
+      return { success: false, error: errMsg };
+    }
+
+    if (res.data && res.data.success === false) {
+      return {
+        success: false,
+        error: res.data.error || 'Certificate issuance or email failed',
+      };
+    }
+
+    return {
+      success: true,
+      alreadySent: Boolean(res.data?.alreadySent),
+      inProgress: Boolean(res.data?.inProgress),
+      certificateId: res.data?.certificateId,
+      certificateNumber: res.data?.certificateNumber,
+      messageId: res.data?.messageId || null,
+      message: res.data?.message || 'Certificate issued and emailed.',
+    };
+  },
+
+  async getCertificateEmailLogs(courseId?: string): Promise<Array<{
+    id: string;
+    certificate_id: string;
+    batch_key: string;
+    student_id: string;
+    course_id?: string | null;
+    template_id?: string | null;
+    recipient_email: string;
+    status: 'sending' | 'sent' | 'failed';
+    provider_message_id?: string | null;
+    error_message?: string | null;
+    sent_at?: string | null;
+    created_at: string;
+    updated_at: string;
+  }>> {
+    if (!isSupabaseConfigured()) return [];
+    let q = supabase
+      .from('certificate_email_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (courseId) {
+      q = q.eq('course_id', courseId);
+    }
+    const { data, error } = await q;
+    if (error) {
+      console.warn('Error fetching certificate_email_logs:', error.message);
+      return [];
+    }
+    return (data || []) as any[];
+  },
+
   getCourseMinThreshold(courseId: string): number {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem(`tnv_course_min_threshold_${courseId}`);
@@ -6324,28 +6576,22 @@ export const dataProvider = {
     ];
 
     if (isSupabaseConfigured()) {
-      try {
-        const { data, error } = await supabase
-          .from('certificate_templates')
-          .select('*')
-          .order('created_at', { ascending: false });
+      const { data, error } = await supabase
+        .from('certificate_templates')
+        .select('*')
+        .order('created_at', { ascending: false });
 
-        if (!error && data && data.length > 0) {
-          // Merge with local storage layout customizations
-          const localList = getLocalStore<CertificateTemplate[]>('certificate_templates', []);
-          return data.map((d: any) => {
-            const match = localList.find((l) => l.id === d.id);
-            return {
-              ...d,
-              layout: match?.layout || d.layout || 'classic',
-              file_path: d.file_path || match?.file_path || null,
-              created_by: d.created_by || match?.created_by || null,
-            };
-          });
-        }
-      } catch (err) {
-        console.warn('Error fetching certificate_templates from Supabase:', err);
+      if (error) {
+        throw new Error(`Failed to load certificate templates: ${error.message}`);
       }
+
+      return (data || []).map((d: any) => ({
+        ...d,
+        layout: d.layout || 'classic',
+        file_path: d.file_path || null,
+        field_layout: Array.isArray(d.field_layout) ? d.field_layout : null,
+        created_by: d.created_by || null,
+      }));
     }
     return getLocalStore<CertificateTemplate[]>('certificate_templates', DEFAULT_TEMPLATES);
   },
@@ -6354,49 +6600,42 @@ export const dataProvider = {
     file: File,
     existingTemplate?: Partial<CertificateTemplate> & { id: string }
   ): Promise<CertificateTemplate> {
-    const validExtensions = ['pdf', 'png', 'jpg', 'jpeg'];
+    const validExtensions = ['png', 'jpg', 'jpeg'];
     const fileExt = file.name.split('.').pop()?.toLowerCase() || '';
     if (!validExtensions.includes(fileExt)) {
-      throw new Error('Invalid file format. Only PDF, PNG, and JPG/JPEG files are accepted.');
+      throw new Error('Invalid file format. Only PNG and JPG/JPEG images are accepted.');
     }
     const maxSize = 10 * 1024 * 1024; // 10MB
     if (file.size > maxSize) {
       throw new Error('File size exceeds the 10MB limit.');
     }
 
-    let filePath = '';
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase Storage is not configured. Cannot upload template files.');
+    }
+
     const cleanName =
       file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, ' ').trim() || 'Certificate Template';
 
-    if (isSupabaseConfigured()) {
-      try {
-        const fileName = `template_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
-        const { error: uploadError } = await supabase.storage
-          .from('certificate-templates')
-          .upload(fileName, file, {
-            cacheControl: '3600',
-            upsert: true,
-          });
+    const fileName = `template_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
+    const { error: uploadError } = await supabase.storage
+      .from('certificate-templates')
+      .upload(fileName, file, {
+        cacheControl: '3600',
+        upsert: true,
+      });
 
-        if (!uploadError) {
-          const { data: urlData } = supabase.storage
-            .from('certificate-templates')
-            .getPublicUrl(fileName);
-          filePath = urlData?.publicUrl || fileName;
-        } else {
-          console.warn('Storage bucket upload blip, fallback to local/dataURL:', uploadError);
-        }
-      } catch (uploadErr) {
-        console.warn('Supabase storage upload exception:', uploadErr);
-      }
+    if (uploadError) {
+      throw new Error(`Failed to upload template file to storage: ${uploadError.message}`);
     }
 
+    const { data: urlData } = supabase.storage
+      .from('certificate-templates')
+      .getPublicUrl(fileName);
+
+    const filePath = urlData?.publicUrl || '';
     if (!filePath) {
-      filePath = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result as string);
-        reader.readAsDataURL(file);
-      });
+      throw new Error('Failed to obtain public URL for uploaded certificate template.');
     }
 
     let currentUserId: string | undefined;
@@ -6467,65 +6706,54 @@ export const dataProvider = {
       is_active: template.is_active ?? true,
       layout: template.layout || 'classic',
       file_path: template.file_path || null,
+      field_layout: Array.isArray(template.field_layout) ? template.field_layout : null,
       created_by: template.created_by || null,
       created_at: template.created_at || now,
       updated_at: now,
     };
 
     if (isSupabaseConfigured()) {
-      try {
-        const payload: any = {
-          id: completeTemplate.id,
-          template_name: completeTemplate.template_name,
-          signatory_name: completeTemplate.signatory_name,
-          signatory_title: completeTemplate.signatory_title,
-          signature_image_url: completeTemplate.signature_image_url,
-          badge_title: completeTemplate.badge_title,
-          min_course_progress_percentage: completeTemplate.min_course_progress_percentage,
-          min_exam_percentage: completeTemplate.min_exam_percentage,
-          require_all_assignments: completeTemplate.require_all_assignments,
-          require_project_approval: completeTemplate.require_project_approval,
-          is_active: completeTemplate.is_active,
-          layout: completeTemplate.layout,
-          file_path: completeTemplate.file_path,
-          created_by: completeTemplate.created_by,
-        };
+      const payload: any = {
+        id: completeTemplate.id,
+        template_name: completeTemplate.template_name,
+        signatory_name: completeTemplate.signatory_name,
+        signatory_title: completeTemplate.signatory_title,
+        signature_image_url: completeTemplate.signature_image_url,
+        badge_title: completeTemplate.badge_title,
+        min_course_progress_percentage: completeTemplate.min_course_progress_percentage,
+        min_exam_percentage: completeTemplate.min_exam_percentage,
+        require_all_assignments: completeTemplate.require_all_assignments,
+        require_project_approval: completeTemplate.require_project_approval,
+        is_active: completeTemplate.is_active,
+        layout: completeTemplate.layout,
+        file_path: completeTemplate.file_path,
+        field_layout: completeTemplate.field_layout,
+        created_by: completeTemplate.created_by,
+      };
 
-        let { data, error } = await supabase
-          .from('certificate_templates')
-          .upsert(payload)
-          .select('*')
-          .maybeSingle();
+      const { data, error } = await supabase
+        .from('certificate_templates')
+        .upsert(payload)
+        .select('*')
+        .maybeSingle();
 
-        if (error && (error.message.includes('column') || error.message.includes('file_path') || error.message.includes('created_by') || error.message.includes('layout'))) {
-          delete payload.file_path;
-          delete payload.created_by;
-          delete payload.layout;
-          const retry = await supabase
-            .from('certificate_templates')
-            .upsert(payload)
-            .select('*')
-            .maybeSingle();
-          data = retry.data;
-          error = retry.error;
-        }
-
-        if (!error && data) {
-          const merged = { ...completeTemplate, ...data, layout: completeTemplate.layout, file_path: completeTemplate.file_path };
-          const localList = getLocalStore<CertificateTemplate[]>('certificate_templates', DEFAULT_TEMPLATES);
-          const filtered = localList.filter((t) => t.id !== id);
-          setLocalStore('certificate_templates', [merged, ...filtered]);
-          return merged;
-        }
-      } catch (err) {
-        console.warn('Error saving certificate template to Supabase:', err);
+      if (error) {
+        throw new Error(`Failed to save certificate template to Supabase: ${error.message}`);
       }
+      if (!data) {
+        throw new Error('Failed to save certificate template to Supabase: no record was returned.');
+      }
+
+      return {
+        ...completeTemplate,
+        ...data,
+        layout: data.layout || completeTemplate.layout,
+        file_path: data.file_path ?? completeTemplate.file_path ?? null,
+        field_layout: Array.isArray(data.field_layout) ? data.field_layout : null,
+      };
     }
 
-    const localList = getLocalStore<CertificateTemplate[]>('certificate_templates', DEFAULT_TEMPLATES);
-    const filtered = localList.filter((t) => t.id !== id);
-    setLocalStore('certificate_templates', [completeTemplate, ...filtered]);
-    return completeTemplate;
+    throw new Error('Supabase is not configured. Cannot save certificate template.');
   },
 
   async getCertificateTemplateUsage(templateId: string): Promise<{
@@ -6574,9 +6802,16 @@ export const dataProvider = {
 
   async deleteCertificateTemplate(id: string): Promise<void> {
     if (isSupabaseConfigured()) {
-      const { error } = await supabase.from('certificate_templates').delete().eq('id', id);
+      const { data, error } = await supabase
+        .from('certificate_templates')
+        .delete()
+        .eq('id', id)
+        .select('id');
       if (error) {
         throw new Error(error.message || 'Failed to delete certificate template from database.');
+      }
+      if (!data || data.length === 0) {
+        throw new Error('Template could not be deleted (missing permission or record already removed).');
       }
     }
     const localList = getLocalStore<CertificateTemplate[]>('certificate_templates', []);
@@ -6704,9 +6939,9 @@ export const dataProvider = {
         .select('*, student:profiles!feedback_student_id_fkey(*), course:courses(*)')
         .single();
 
-      if (error && (error.message.includes('column') || error.message.includes('attachments') || error.message.includes('course_id') || error.message.includes('courses'))) {
-        delete payload.attachments;
-        delete payload.course_id;
+      if (error && (error.message.includes('attachments') || error.message.includes('course_id') || error.message.includes('courses'))) {
+        if (error.message.includes('attachments')) delete payload.attachments;
+        if (error.message.includes('course_id') || error.message.includes('courses')) delete payload.course_id;
         const retry = await supabase
           .from('feedback')
           .insert(payload)
@@ -7672,8 +7907,9 @@ export const dataProvider = {
 
     const studentCerts = certs.filter((c) => c.student_id === studentId && c.status === 'issued');
 
-    const overallProgress = courseEnrs.length > 0
-      ? Math.round(courseEnrs.reduce((sum, c) => sum + (c.progress_percentage || 0), 0) / courseEnrs.length)
+    const coursesWithModules = courseEnrs.filter((c) => courseHasModules(c.course, c));
+    const overallProgress = coursesWithModules.length > 0
+      ? Math.round(coursesWithModules.reduce((sum, c) => sum + (c.progress_percentage || 0), 0) / coursesWithModules.length)
       : (workshopEnrs.length > 0 ? 75 : 0);
 
     const totalCompletedSessions = courseEnrs.reduce((sum, c: any) => sum + (c.completed_sessions || 0), 0);
@@ -8284,27 +8520,62 @@ export const dataProvider = {
           p_student_id: studentId || null,
         });
         if (!error && Array.isArray(data)) {
-          return data.map((row: any) => ({
-            course_id: row.course_id,
-            course_title: row.course_title,
-            student_id: row.student_id,
-            student_name: row.student_name,
-            student_email: row.student_email || '',
-            progress_percentage: Number(row.progress_percentage ?? 0),
-            is_completed: Boolean(row.is_completed),
-            completed_at: row.completed_at ?? null,
-            courses_completed_count: Number(row.courses_completed_count ?? 0),
-            assignment_pct: row.assignment_pct !== null && row.assignment_pct !== undefined ? Number(row.assignment_pct) : null,
-            quiz_pct: row.quiz_pct !== null && row.quiz_pct !== undefined ? Number(row.quiz_pct) : null,
-            exam_pct: row.exam_pct !== null && row.exam_pct !== undefined ? Number(row.exam_pct) : null,
-            attendance_pct: row.attendance_pct !== null && row.attendance_pct !== undefined ? Number(row.attendance_pct) : null,
-            final_score: Number(row.final_score ?? 0),
-            grade_letter: String(row.grade_letter || 'F'),
-            passed: Boolean(row.passed),
-            is_provisional: Boolean(row.is_provisional),
-            pass_mark: Number(row.pass_mark ?? 50),
-            effective_weights: row.effective_weights || { exams: 0, assignments: 0, quizzes: 0, attendance: 0 },
-          }));
+          const mappedRows = data.map((row: any) => {
+            const mapped: CourseStudentGrade = {
+              course_id: row.course_id,
+              course_title: row.course_title,
+              student_id: row.student_id,
+              student_name: row.student_name,
+              student_email: row.student_email || '',
+              progress_percentage: Number(row.progress_percentage ?? 0),
+              is_completed: Boolean(row.is_completed),
+              completed_at: row.completed_at ?? null,
+              courses_completed_count: Number(row.courses_completed_count ?? 0),
+              assignment_pct: row.assignment_pct !== null && row.assignment_pct !== undefined ? Number(row.assignment_pct) : null,
+              quiz_pct: row.quiz_pct !== null && row.quiz_pct !== undefined ? Number(row.quiz_pct) : null,
+              exam_pct: row.exam_pct !== null && row.exam_pct !== undefined ? Number(row.exam_pct) : null,
+              attendance_pct: row.attendance_pct !== null && row.attendance_pct !== undefined ? Number(row.attendance_pct) : null,
+              final_score: Number(row.final_score ?? 0),
+              grade_letter: String(row.grade_letter || 'F'),
+              passed: Boolean(row.passed),
+              is_provisional: Boolean(row.is_provisional),
+              pass_mark: Number(row.pass_mark ?? 50),
+              effective_weights: row.effective_weights || { exams: 0, assignments: 0, quizzes: 0, attendance: 0 },
+            };
+            if (isCourseGradeNotStarted(mapped)) {
+              mapped.not_started = true;
+              mapped.grade_letter = 'Not Started';
+            }
+            return mapped;
+          });
+
+          const needsExamAttemptCheck = mappedRows.some(
+            (r) => r.exam_pct !== null && r.exam_pct <= 0
+          );
+          if (needsExamAttemptCheck) {
+            const [examsList, attemptsList] = await Promise.all([
+              this.getExaminations(courseId, undefined, false).catch(() => []),
+              this.getExamAttempts(studentId).catch(() => []),
+            ]);
+            for (const row of mappedRows) {
+              if (row.exam_pct === null || row.exam_pct > 0) continue;
+              const courseExams = examsList.filter(
+                (ex) => ex.course_id === row.course_id && ex.is_published !== false
+              );
+              const examIds = new Set(courseExams.map((ex) => ex.id));
+              const hasFinishedAttempt = attemptsList.some(
+                (at) =>
+                  at.student_id === row.student_id &&
+                  examIds.has(at.exam_id) &&
+                  (at.status === 'submitted' ||
+                    at.status === 'evaluated' ||
+                    at.status === 'timed_out')
+              );
+              applyPendingFinalExamStatus(row, courseExams.length > 0, hasFinishedAttempt);
+            }
+          }
+
+          return mappedRows;
         }
         if (error) {
           console.warn('course_student_grades RPC notice, using fallback calculation:', error.message);
@@ -8377,6 +8648,7 @@ export const dataProvider = {
 
       const courseExams = exams.filter((ex) => ex.course_id === cId && ex.is_published !== false);
       let examPct: number | null = null;
+      let hasFinishedExamAttempt = false;
       if (courseExams.length > 0) {
         const examIds = new Set(courseExams.map((ex) => ex.id));
         const stuAttempts = attempts.filter(
@@ -8385,8 +8657,9 @@ export const dataProvider = {
             examIds.has(at.exam_id) &&
             (at.status === 'submitted' || at.status === 'evaluated' || at.status === 'timed_out')
         );
+        hasFinishedExamAttempt = stuAttempts.length > 0;
         examPct =
-          stuAttempts.length > 0
+          hasFinishedExamAttempt
             ? Math.round(Math.max(...stuAttempts.map((a) => Number(a.percentage || 0))) * 100) / 100
             : 0;
       }
@@ -8430,10 +8703,8 @@ export const dataProvider = {
 
       const sortedBands = [...cfg.bands].sort((a, b) => b.min - a.min);
       const matchedBand = sortedBands.find((b) => finalScore >= b.min);
-      const gradeLetter = matchedBand?.label || 'F';
-      const passed = finalScore >= cfg.pass_mark && gradeLetter !== 'F';
-
-      return {
+      const baseGradeLetter = matchedBand?.label || 'F';
+      const fallbackRow: CourseStudentGrade = {
         course_id: cId,
         course_title: enr.course?.title || 'Course',
         student_id: enr.student_id,
@@ -8448,8 +8719,8 @@ export const dataProvider = {
         exam_pct: examPct,
         attendance_pct: attendancePct,
         final_score: finalScore,
-        grade_letter: gradeLetter,
-        passed,
+        grade_letter: baseGradeLetter,
+        passed: finalScore >= cfg.pass_mark && baseGradeLetter !== 'F',
         is_provisional: !enr.is_completed,
         pass_mark: cfg.pass_mark,
         effective_weights: {
@@ -8459,6 +8730,12 @@ export const dataProvider = {
           attendance: activeSum > 0 && attendancePct !== null ? Math.round((wAtt / activeSum) * 1000) / 10 : 0,
         },
       };
+      if (isCourseGradeNotStarted(fallbackRow)) {
+        fallbackRow.not_started = true;
+        fallbackRow.grade_letter = 'Not Started';
+      }
+      applyPendingFinalExamStatus(fallbackRow, courseExams.length > 0, hasFinishedExamAttempt);
+      return fallbackRow;
     });
   },
 
@@ -8554,7 +8831,7 @@ export const dataProvider = {
         return {
           studentId: e.student_id,
           score: Number(e.progress_percentage ?? 0),
-          grade_letter: e.is_completed ? 'A' : Number(e.progress_percentage ?? 0) >= 50 ? 'C' : 'F',
+          grade_letter: e.is_completed ? 'A' : Number(e.progress_percentage ?? 0) === 0 ? 'Not Started' : Number(e.progress_percentage ?? 0) >= 50 ? 'C' : 'In Progress',
           progress_percentage: Number(e.progress_percentage ?? 0),
           completed_at: e.completed_at,
           ...fmt,

@@ -205,6 +205,7 @@ export interface Course {
   is_published: boolean;
   is_paid?: boolean;
   price?: number;
+  place?: string | null;
   certificate_template_id?: string | null;
   created_by?: string | null;
   first_published_at?: string | null;
@@ -237,6 +238,7 @@ export interface CourseEnrollment {
   completed_at?: string | null;
   completed_sessions?: number;
   total_sessions?: number;
+  modules_count?: number;
   created_at?: string;
   updated_at?: string;
   course?: Course;
@@ -580,6 +582,43 @@ export interface Certificate {
   issuer?: Profile;
 }
 
+export type CertificateFieldType =
+  | 'student_name'
+  | 'course_name'
+  | 'organization'
+  | 'day'
+  | 'month'
+  | 'year'
+  | 'certificate_number'
+  | 'signatory_name'
+  | 'signatory_title'
+  | 'signature_image'
+  | 'custom_text';
+
+export type CertificateFieldAlign = 'left' | 'center' | 'right';
+
+export interface CertificateFieldBox {
+  id: string;
+  fieldType: CertificateFieldType;
+  /** X position from left edge as a percentage (0-100) of template width */
+  x: number;
+  /** Y position from top edge as a percentage (0-100) of template height */
+  y: number;
+  /** Box width as a percentage (0-100) of template width */
+  width: number;
+  /** Box height as a percentage (0-100) of template height */
+  height: number;
+  fontFamily: string;
+  /** Base font size in px at a 1000px reference template width */
+  fontSize: number;
+  color: string;
+  align: CertificateFieldAlign;
+  coverBackground?: boolean;
+  coverColor?: string;
+  /** Custom sentence template supporting {student}, {course}, {organization}, {day}, {month}, {year}, etc. */
+  customText?: string;
+}
+
 export interface CertificateTemplate {
   id: string;
   workshop_id?: string | null;
@@ -595,9 +634,35 @@ export interface CertificateTemplate {
   is_active: boolean;
   layout?: 'classic' | 'modern' | 'executive' | 'minimalist';
   file_path?: string | null;
+  field_layout?: CertificateFieldBox[] | null;
   created_by?: string | null;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface CertificateVerificationPublic {
+  certificate_number: string;
+  student_name: string;
+  college_name?: string | null;
+  department?: string | null;
+  workshop_title: string;
+  course_title?: string | null;
+  place?: string | null;
+  issue_date: string;
+  completion_date?: string | null;
+  status: string;
+  is_valid: boolean;
+  revoked_reason?: string | null;
+  overall_score?: number | null;
+  grade?: string | null;
+  is_force_issued?: boolean;
+  signatory_name?: string | null;
+  signatory_title?: string | null;
+  signature_image_url?: string | null;
+  badge_title?: string | null;
+  layout?: string | null;
+  file_path?: string | null;
+  field_layout?: CertificateFieldBox[] | null;
 }
 
 export interface CourseInstructor {
@@ -738,6 +803,8 @@ export interface CourseStudentGrade {
   attendance_pct: number | null;
   final_score: number;
   grade_letter: string;
+  not_started?: boolean;
+  awaiting_final_exam?: boolean;
   passed: boolean;
   is_provisional: boolean;
   pass_mark: number;

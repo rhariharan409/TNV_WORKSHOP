@@ -165,6 +165,8 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
     }
   };
 
+  const justSwipedRef = useRef(false);
+
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     const startX = touchStartXRef.current;
     const startY = touchStartYRef.current;
@@ -175,6 +177,10 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
       const dx = e.changedTouches[0].clientX - startX;
       const dy = e.changedTouches[0].clientY - startY;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+        justSwipedRef.current = true;
+        window.setTimeout(() => {
+          justSwipedRef.current = false;
+        }, 300);
         if (dx < 0) {
           handleNext();
         } else {
@@ -183,6 +189,16 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
       }
     }
     setIsPaused(false);
+  };
+
+  const handleLeafTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (justSwipedRef.current) {
+      justSwipedRef.current = false;
+      return;
+    }
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('a, button')) return;
+    handleNext();
   };
 
   const handleBlurCapture = (e: React.FocusEvent<HTMLDivElement>) => {
@@ -277,6 +293,7 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
                   <div className="pt-1.5">
                     <Link
                       to={page.ctaTo}
+                      onClick={(e) => e.stopPropagation()}
                       className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#F5C518] hover:bg-[#E6B800] text-[#261404] border border-[#5a340b]/45 font-extrabold text-xs sm:text-sm shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3a2208]"
                     >
                       <span>{page.ctaLabel}</span>
@@ -360,7 +377,11 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
           className="absolute inset-x-2 top-4 bottom-1 rounded-[24px] bg-[#04180c]/75 blur-md"
         />
 
-        <div className="relative w-full h-[242px] sm:h-[256px] md:h-[268px]">
+        <div
+          className="relative w-full h-[242px] sm:h-[256px] md:h-[268px] cursor-pointer"
+          onClick={handleLeafTap}
+          title="Tap palm leaf to turn to the next page"
+        >
           {/* 4 Stacked Underlying Leaf Edges */}
           <div
             aria-hidden="true"

@@ -6,7 +6,10 @@ import {
   CERTIFICATE_DEFAULT_SIGNATORY_NAME,
   CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
   downloadCertificate,
+  type CertificateData,
+  type CertificateLayout,
 } from '../lib/certificateGenerator';
+import { CertificateRenderer } from '../components/certificates/CertificateRenderer';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent } from '../components/ui/Card';
 import { Award, CheckCircle2, XCircle, Download, Search, ShieldCheck } from 'lucide-react';
@@ -17,11 +20,14 @@ export const VerifyCertificatePage: React.FC = () => {
   const [verifiedCert, setVerifiedCert] = useState<any>(null);
   const [searched, setSearched] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const performVerification = async (certId: string) => {
     if (!certId.trim()) return;
     setIsLoading(true);
     setSearched(true);
+    setDownloadError(null);
     try {
       const result = await dataProvider.verifyCertificate(certId.trim());
       setVerifiedCert(result);
@@ -47,28 +53,40 @@ export const VerifyCertificatePage: React.FC = () => {
     }
   };
 
+  const buildVerifiedCertificateData = (cert: any): CertificateData => ({
+    studentName: cert.student_name || 'Enrolled Student',
+    collegeName: cert.college_name || 'TNV Workshop Academy',
+    department: cert.department || '',
+    workshopTitle: cert.course_title || cert.workshop_title || 'TNV Workshop Program',
+    certificateNumber: cert.certificate_number,
+    completionDate: cert.completion_date || cert.issue_date,
+    issueDate: cert.issue_date,
+    overallScore:
+      cert.overall_score !== undefined && cert.overall_score !== null
+        ? cert.overall_score
+        : undefined,
+    grade: cert.grade || undefined,
+    signatoryName: cert.signatory_name || CERTIFICATE_DEFAULT_SIGNATORY_NAME,
+    signatoryTitle: cert.signatory_title || CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
+    signatureImageUrl: cert.signature_image_url || null,
+    badgeTitle: cert.badge_title || CERTIFICATE_DEFAULT_BADGE_TITLE,
+    layout: (cert.layout || 'classic') as CertificateLayout,
+    place: cert.place ?? null,
+    isForceIssued: Boolean(cert.is_force_issued),
+    templateFilePath: cert.file_path ?? null,
+  });
+
   const handleDownloadPDF = async () => {
     if (!verifiedCert) return;
-    await downloadCertificate({
-      studentName: verifiedCert.student_name || 'Enrolled Student',
-      collegeName: verifiedCert.college_name || 'TNV Workshop Academy',
-      department: verifiedCert.department || '',
-      workshopTitle: verifiedCert.course_title || verifiedCert.workshop_title || 'TNV Workshop Program',
-      certificateNumber: verifiedCert.certificate_number,
-      completionDate: verifiedCert.completion_date || verifiedCert.issue_date,
-      issueDate: verifiedCert.issue_date,
-      overallScore:
-        verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null
-          ? verifiedCert.overall_score
-          : undefined,
-      grade: verifiedCert.grade || undefined,
-      signatoryName: verifiedCert.signatory_name || CERTIFICATE_DEFAULT_SIGNATORY_NAME,
-      signatoryTitle: verifiedCert.signatory_title || CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
-      signatureImageUrl: verifiedCert.signature_image_url || null,
-      badgeTitle: verifiedCert.badge_title || CERTIFICATE_DEFAULT_BADGE_TITLE,
-      layout: verifiedCert.layout || 'classic',
-      isForceIssued: Boolean(verifiedCert.is_force_issued),
-    });
+    setDownloadError(null);
+    setIsDownloading(true);
+    try {
+      await downloadCertificate(buildVerifiedCertificateData(verifiedCert));
+    } catch (err: any) {
+      setDownloadError(err?.message || 'Failed to generate certificate PDF.');
+    } finally {
+      setIsDownloading(false);
+    }
   };
 
   return (
@@ -172,10 +190,22 @@ export const VerifyCertificatePage: React.FC = () => {
                   </div>
                 </div>
 
+                <div className="pt-2">
+                  <CertificateRenderer data={buildVerifiedCertificateData(verifiedCert)} compact />
+                </div>
+
+                {downloadError && (
+                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 font-semibold">
+                    {downloadError}
+                  </div>
+                )}
+
                 <div className="pt-2 flex gap-3">
                   <Button
                     variant="primary"
                     size="md"
+                    isLoading={isDownloading}
+                    disabled={isDownloading}
                     onClick={() => void handleDownloadPDF()}
                     className="w-full"
                     leftIcon={<Download className="w-4 h-4" />}

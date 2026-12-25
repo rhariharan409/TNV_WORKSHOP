@@ -14,9 +14,23 @@ import {
   validateThumbnailFile,
 } from '../../lib/courseUtils';
 import {
+  downloadQuestionCSVTemplate,
   isPlaceholderQuestion,
   ParsedQuestionRow,
 } from '../../lib/csvQuestionParser';
+import {
+  CERTIFICATE_DEFAULT_ACADEMY_NAME,
+  CERTIFICATE_DEFAULT_SIGNATORY_NAME,
+  CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
+} from '../../lib/certificateBaseLayout.js';
+import type { CertificateData } from '../../lib/certificateGenerator';
+import { CertificateRenderer } from '../../components/certificates/CertificateRenderer';
+import { DateTimePicker } from '../../components/ui/DateTimePicker';
+import {
+  isoToLocalDateTime,
+  validateExamScheduleWindow,
+  type LocalDateTimeParts,
+} from '../../lib/examDateTime';
 import {
   QuizBuilderQuestion,
   QuizQuestionType,
@@ -73,6 +87,7 @@ import {
   Image as ImageIcon,
   X,
   Search,
+  Eye,
 } from 'lucide-react';
 
 // Feature flag: hide "What Will You Learn?" section without deleting its code/data
@@ -127,6 +142,7 @@ export const AdminCourseCreate: React.FC = () => {
   const [isPaid, setIsPaid] = useState(false);
   const [price, setPrice] = useState('0');
   const [courseCode, setCourseCode] = useState('');
+  const [place, setPlace] = useState('');
   const [whatYouWillLearnText, setWhatYouWillLearnText] = useState('');
 
   // Step 3: Examination Configuration
@@ -135,6 +151,13 @@ export const AdminCourseCreate: React.FC = () => {
   const [examTotalMarks, setExamTotalMarks] = useState('50');
   const [examPassingPercentage, setExamPassingPercentage] = useState('50');
   const [examPassingMarks, setExamPassingMarks] = useState('25');
+  const [examStartWindow, setExamStartWindow] = useState<LocalDateTimeParts>({ date: '', time24: '' });
+  const [examEndWindow, setExamEndWindow] = useState<LocalDateTimeParts>({ date: '', time24: '' });
+  const [initialExamStartIso, setInitialExamStartIso] = useState<string | null>(null);
+  const [initialExamEndIso, setInitialExamEndIso] = useState<string | null>(null);
+  const [examStartError, setExamStartError] = useState<string | undefined>(undefined);
+  const [examEndError, setExamEndError] = useState<string | undefined>(undefined);
+  const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
   const [examQuestions, setExamQuestions] = useState<
     Array<{
       id: string;
@@ -167,6 +190,7 @@ export const AdminCourseCreate: React.FC = () => {
   const [selectedCertificateTemplateId, setSelectedCertificateTemplateId] = useState<string>('');
   const [templateSearchQuery, setTemplateSearchQuery] = useState<string>('');
   const [isUploadingCertTemplate, setIsUploadingCertTemplate] = useState<boolean>(false);
+  const [previewTemplateTarget, setPreviewTemplateTarget] = useState<null | 'default' | CertificateTemplate>(null);
 
   // Step 2: Content Structure (Modules & Sessions)
   const [modules, setModules] = useState<
@@ -259,16 +283,6 @@ export const AdminCourseCreate: React.FC = () => {
 
     dataProvider.getCertificateTemplates().then((templates) => {
       setCertificateTemplates(templates);
-      if (editCourseId && typeof window !== 'undefined') {
-        const saved = localStorage.getItem(`tnv_course_cert_template_${editCourseId}`);
-        if (saved) {
-          setSelectedCertificateTemplateId((prev) => prev || saved);
-          return;
-        }
-      }
-      if (templates.length > 0) {
-        setSelectedCertificateTemplateId((prev) => prev || templates[0].id);
-      }
     });
   }, [editCourseId]);
 
@@ -327,12 +341,11 @@ export const AdminCourseCreate: React.FC = () => {
           setIsPaid(Boolean(c.is_paid));
           setPrice(String(c.price || 0));
           setCourseCode(c.course_code || '');
+          setPlace(c.place || '');
           setWhatYouWillLearnText(
             Array.isArray(c.what_you_will_learn) ? c.what_you_will_learn.join('\n') : ''
           );
-          if (c.certificate_template_id) {
-            setSelectedCertificateTemplateId(c.certificate_template_id);
-          }
+          setSelectedCertificateTemplateId(c.certificate_template_id || '');
 
           if (c.modules) {
             setModules(
@@ -380,6 +393,12 @@ export const AdminCourseCreate: React.FC = () => {
           setExamTotalMarks(String(ex.total_marks || 50));
           setExamPassingPercentage(String(ex.passing_percentage || 50));
           setExamPassingMarks(String(ex.passing_marks || 25));
+          setInitialExamStartIso(ex.start_time || null);
+          setInitialExamEndIso(ex.end_time || null);
+          setExamStartWindow(isoToLocalDateTime(ex.start_time));
+          setExamEndWindow(isoToLocalDateTime(ex.end_time));
+          setExamStartError(undefined);
+          setExamEndError(undefined);
           try {
             const fullQuestions = await dataProvider.getExamQuestionsAdmin(ex.id);
             if (fullQuestions && fullQuestions.length > 0) {
@@ -434,6 +453,25 @@ export const AdminCourseCreate: React.FC = () => {
     examTitle,
     examQuestionsCount: examQuestions.length,
   });
+
+  const markTouched = (field: string) => {
+    setTouchedFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  };
+
+  const getVisibleFieldError = (
+    field: keyof typeof publishValidation.fieldErrors,
+    rawValue?: string
+  ): string | undefined => {
+    const err = publishValidation.fieldErrors[field];
+    if (!err) return undefined;
+    if (rawValue !== undefined && rawValue.trim().length > 0) {
+      return err;
+    }
+    if (touchedFields[field] || publishAttemptedOnFinalStep) {
+      return err;
+    }
+    return undefined;
+  };
 
   const handleAddCustomCategory = async () => {
     const trimmed = newCategoryName.trim().replace(/\s+/g, ' ');
@@ -733,33 +771,51 @@ export const AdminCourseCreate: React.FC = () => {
     if (!file) return;
     e.target.value = '';
 
-    const validExtensions = ['pdf', 'png', 'jpg', 'jpeg'];
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    if (!validExtensions.includes(ext)) {
-      alert('Invalid file format. Only PDF, PNG, and JPG files are supported.');
-      return;
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      alert('File size exceeds 10MB limit.');
-      return;
-    }
-
     setIsUploadingCertTemplate(true);
     try {
+      const { validateTemplateUploadFile } = await import('../../lib/certificateOverlay');
+      await validateTemplateUploadFile(file);
       const uploaded = await dataProvider.uploadCertificateTemplateFile(file);
       setCertificateTemplates((prev) => [uploaded, ...prev.filter((t) => t.id !== uploaded.id)]);
       setSelectedCertificateTemplateId(uploaded.id);
       showSuccessBanner(`Template "${uploaded.template_name}" uploaded and selected!`);
     } catch (err: any) {
-      alert(err.message || 'Failed to upload certificate template.');
+      const msg = err?.message || 'Failed to upload certificate template.';
+      setSaveErrorMsg(msg);
+      alert(msg);
     } finally {
       setIsUploadingCertTemplate(false);
     }
   };
 
   const handleSaveExamForCourse = async (targetCourseId: string) => {
-    if (!examTitle.trim() && examQuestions.length === 0) return;
+    const hasScheduleInput = Boolean(
+      examStartWindow.date ||
+        examStartWindow.time24 ||
+        examEndWindow.date ||
+        examEndWindow.time24
+    );
+
+    // 1. Check if an examination already exists for this course
+    let existingExams = await dataProvider.getExaminations(targetCourseId);
+    let examRecord = existingExams.find((e) => e.course_id === targetCourseId);
+
+    setExamStartError(undefined);
+    setExamEndError(undefined);
+    const windowValidation = validateExamScheduleWindow(examStartWindow, examEndWindow, {
+      isEdit: Boolean(examRecord),
+      initialStartIso: initialExamStartIso,
+      initialEndIso: initialExamEndIso,
+    });
+    if (!windowValidation.valid) {
+      setExamStartError(windowValidation.startError);
+      setExamEndError(windowValidation.endError);
+      throw new Error(windowValidation.generalError || 'Invalid examination date/time window.');
+    }
+
+    if (!examTitle.trim() && examQuestions.length === 0 && !hasScheduleInput && !examRecord) {
+      return;
+    }
 
     const totalMarksNum =
       parseInt(examTotalMarks, 10) ||
@@ -769,10 +825,6 @@ export const AdminCourseCreate: React.FC = () => {
     const passMarksNum =
       parseInt(examPassingMarks, 10) || Math.ceil((totalMarksNum * passPct) / 100);
 
-    // 1. Check if an examination already exists for this course
-    let existingExams = await dataProvider.getExaminations(targetCourseId);
-    let examRecord = existingExams.find((e) => e.course_id === targetCourseId);
-
     const examPayload: Partial<Examination> = {
       course_id: targetCourseId,
       title: examTitle.trim() || `${title} Final Examination`,
@@ -780,6 +832,8 @@ export const AdminCourseCreate: React.FC = () => {
       total_marks: totalMarksNum,
       passing_marks: passMarksNum,
       passing_percentage: passPct,
+      start_time: windowValidation.startIso,
+      end_time: windowValidation.endIso,
       max_attempts: 2,
       shuffle_questions: true,
       show_answer_review: false,
@@ -864,20 +918,15 @@ export const AdminCourseCreate: React.FC = () => {
       }
     }
 
-    // 3. Save certificate template mapping
-    if (selectedCertificateTemplateId) {
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem(`tnv_course_cert_template_${targetCourseId}`, selectedCertificateTemplateId);
-        } catch {}
-      }
-      try {
-        await dataProvider.updateCourse(targetCourseId, {
-          certificate_template_id: selectedCertificateTemplateId,
-        });
-      } catch (tmplErr) {
-        console.warn('Could not save certificate_template_id directly to course:', tmplErr);
-      }
+    // 3. Save certificate template mapping (null = Default built-in certificate)
+    try {
+      await dataProvider.updateCourse(targetCourseId, {
+        certificate_template_id: selectedCertificateTemplateId || null,
+      });
+    } catch (tmplErr: any) {
+      throw new Error(
+        `Failed to save certificate template assignment on course: ${tmplErr?.message || 'Unknown database error'}`
+      );
     }
   };
 
@@ -903,6 +952,7 @@ export const AdminCourseCreate: React.FC = () => {
       is_paid: isPaid,
       price: isPaid ? (parseFloat(price) || 0) : 0,
       course_code: courseCode.trim() || null,
+      place: place.trim() || null,
       what_you_will_learn: whatYouWillLearnText
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -941,6 +991,7 @@ export const AdminCourseCreate: React.FC = () => {
   const executePublishCourse = async () => {
     if (saveInFlightRef.current) return;
     if (!publishValidation.valid) {
+      setPublishAttemptedOnFinalStep(true);
       const firstMissing = publishValidation.missingItems[0];
       setSaveErrorMsg(
         `Cannot publish yet — please complete all mandatory items (${publishValidation.missingItems.length} remaining).`
@@ -989,6 +1040,7 @@ export const AdminCourseCreate: React.FC = () => {
 
     // Incomplete drafts are allowed cleanly; require Course Name only if completely empty on Step Next
     if (proceedToNext && !title.trim()) {
+      markTouched('title');
       setSaveErrorMsg('Please enter a Course Name before moving to Step 2.');
       return;
     }
@@ -1835,7 +1887,8 @@ export const AdminCourseCreate: React.FC = () => {
               placeholder="e.g. Distributed Cloud Architecture & Microservices"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              error={publishValidation.fieldErrors.title}
+              onBlur={() => markTouched('title')}
+              error={getVisibleFieldError('title', title)}
               required
             />
 
@@ -1845,31 +1898,21 @@ export const AdminCourseCreate: React.FC = () => {
               placeholder="Describe what this course covers and what students will learn..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              error={publishValidation.fieldErrors.description}
+              onBlur={() => markTouched('description')}
+              error={getVisibleFieldError('description', description)}
               required
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="space-y-4">
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                    Category *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsAddingCategory((prev) => !prev);
-                      setCategoryFeedback(null);
-                    }}
-                    className="text-[11px] font-bold text-[#1b6b3a] dark:text-emerald-400 hover:underline"
-                  >
-                    {isAddingCategory ? 'Cancel' : '+ Add New'}
-                  </button>
-                </div>
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
+                  Category *
+                </label>
 
                 {!isAddingCategory ? (
                   <select
                     value={category}
+                    onBlur={() => markTouched('category')}
                     onChange={(e) => {
                       if (e.target.value === '__add_new__') {
                         setIsAddingCategory(true);
@@ -1879,7 +1922,7 @@ export const AdminCourseCreate: React.FC = () => {
                       }
                     }}
                     className={getFieldControlClasses(
-                      Boolean(publishValidation.fieldErrors.category),
+                      Boolean(getVisibleFieldError('category', category)),
                       'h-11 py-2'
                     )}
                   >
@@ -1888,10 +1931,15 @@ export const AdminCourseCreate: React.FC = () => {
                         {cat.name}
                       </option>
                     ))}
-                    <option value="__add_new__">+ Add new category...</option>
+                    <option
+                      value="__add_new__"
+                      className="font-bold text-[#1b6b3a] bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    >
+                      + Add New Category...
+                    </option>
                   </select>
                 ) : (
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="text"
                       value={newCategoryName}
@@ -1903,7 +1951,7 @@ export const AdminCourseCreate: React.FC = () => {
                         }
                       }}
                       placeholder="New category name..."
-                      className={getFieldControlClasses(false, 'flex-1 h-11 py-2.5')}
+                      className={getFieldControlClasses(false, 'flex-1 min-w-[180px] h-11 py-2.5')}
                     />
                     <Button
                       type="button"
@@ -1913,6 +1961,18 @@ export const AdminCourseCreate: React.FC = () => {
                       onClick={() => void handleAddCustomCategory()}
                     >
                       {isSavingCategory ? 'Saving...' : 'Add'}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setIsAddingCategory(false);
+                        setNewCategoryName('');
+                        setCategoryFeedback(null);
+                      }}
+                    >
+                      Cancel
                     </Button>
                   </div>
                 )}
@@ -1930,9 +1990,9 @@ export const AdminCourseCreate: React.FC = () => {
                     {categoryFeedback.message}
                   </p>
                 )}
-                {publishValidation.fieldErrors.category && (
+                {getVisibleFieldError('category', category) && (
                   <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
-                    {publishValidation.fieldErrors.category}
+                    {getVisibleFieldError('category', category)}
                   </p>
                 )}
               </div>
@@ -1941,7 +2001,8 @@ export const AdminCourseCreate: React.FC = () => {
                 label="Target Level *"
                 value={level}
                 onChange={(e) => setLevel(e.target.value)}
-                error={publishValidation.fieldErrors.level}
+                onBlur={() => markTouched('level')}
+                error={getVisibleFieldError('level', level)}
                 options={[
                   { value: 'beginner', label: 'Beginner' },
                   { value: 'intermediate', label: 'Intermediate' },
@@ -1960,7 +2021,8 @@ export const AdminCourseCreate: React.FC = () => {
                   setDurationHours(e.target.value);
                   if (legacyDurationText) setLegacyDurationText(null);
                 }}
-                error={publishValidation.fieldErrors.duration}
+                onBlur={() => markTouched('duration')}
+                error={getVisibleFieldError('duration', durationHours)}
                 helperText={
                   durationCheck.valid && durationCheck.hours
                     ? `Displays as: ${formatDuration(durationCheck.hours)}`
@@ -1971,19 +2033,26 @@ export const AdminCourseCreate: React.FC = () => {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-4">
               <Input
                 label="Instructor Name *"
                 placeholder="Instructor name"
                 value={instructorName}
                 onChange={(e) => setInstructorName(e.target.value)}
-                error={publishValidation.fieldErrors.instructorName}
+                onBlur={() => markTouched('instructorName')}
+                error={getVisibleFieldError('instructorName', instructorName)}
               />
               <Input
                 label="Course Code (Optional, used in UPI reference)"
                 placeholder="e.g. CLOUD101"
                 value={courseCode}
                 onChange={(e) => setCourseCode(e.target.value)}
+              />
+              <Input
+                label="Place (Optional, shown on certificate)"
+                placeholder="e.g. Chennai, India"
+                value={place}
+                onChange={(e) => setPlace(e.target.value)}
               />
             </div>
 
@@ -2113,7 +2182,8 @@ export const AdminCourseCreate: React.FC = () => {
                     placeholder="e.g. 1999"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
-                    error={publishValidation.fieldErrors.price}
+                    onBlur={() => markTouched('price')}
+                    error={getVisibleFieldError('price', price)}
                     required
                   />
                   <p className="text-[11px] text-slate-500 mt-1">
@@ -2705,7 +2775,7 @@ export const AdminCourseCreate: React.FC = () => {
                       {/* 2. LESSON BUILDER */}
                       {activeContentType === 'lesson' && (
                         <div className="space-y-4">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-4">
                             <Input
                               label="Lesson Title *"
                               placeholder="e.g. Session 1.1: Core Concepts & Principles"
@@ -2741,13 +2811,12 @@ export const AdminCourseCreate: React.FC = () => {
                       {/* 3. ASSIGNMENT BUILDER */}
                       {activeContentType === 'assignment' && (
                         <div className="space-y-4">
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="space-y-4">
                             <Input
                               label="Assignment Title *"
                               placeholder="e.g. Practical Lab 1: Cloud Architecture Deployment"
                               value={newSessionTitle}
                               onChange={(e) => setNewSessionTitle(e.target.value)}
-                              className="sm:col-span-2"
                             />
                             <Input
                               label="Estimated Duration (Minutes)"
@@ -2765,7 +2834,7 @@ export const AdminCourseCreate: React.FC = () => {
                             placeholder="Describe the task, deliverables, submission format, and grading rubric..."
                           />
 
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="space-y-4">
                             <Input
                               label="Starter Template / Drive Resource URL"
                               placeholder="https://drive.google.com/file/d/..."
@@ -2791,7 +2860,7 @@ export const AdminCourseCreate: React.FC = () => {
                       {/* 4. DOCUMENT BUILDER */}
                       {activeContentType === 'document' && (
                         <div className="space-y-4">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-4">
                             <Input
                               label="Document Title *"
                               placeholder="e.g. Week 1 Lecture Slides & Reading Pack"
@@ -2826,7 +2895,7 @@ export const AdminCourseCreate: React.FC = () => {
                       {/* 5. VIDEO BUILDER (Supports Multiple Videos with + Add button) */}
                       {activeContentType === 'video' && (
                         <div className="space-y-4">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-4">
                             <Input
                               label="Session / Primary Video Title *"
                               placeholder="e.g. Lec 1: Introduction and Overview"
@@ -2881,7 +2950,7 @@ export const AdminCourseCreate: React.FC = () => {
                                       </button>
                                     )}
                                   </div>
-                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  <div className="space-y-2.5">
                                     <Input
                                       placeholder="Video Part Title (e.g. Part 1: Theory)"
                                       value={v.title}
@@ -2891,7 +2960,6 @@ export const AdminCourseCreate: React.FC = () => {
                                       placeholder="Google Drive Video URL / YouTube URL *"
                                       value={v.url}
                                       onChange={(e) => handleUpdateVideoLink(vIdx, 'url', e.target.value)}
-                                      className="sm:col-span-2"
                                     />
                                   </div>
                                 </div>
@@ -3167,10 +3235,15 @@ export const AdminCourseCreate: React.FC = () => {
                   variant="primary"
                   size="sm"
                   onClick={async () => {
-                    if (courseId) {
-                      await handleSaveExamForCourse(courseId);
+                    setSaveErrorMsg('');
+                    try {
+                      if (courseId) {
+                        await handleSaveExamForCourse(courseId);
+                      }
+                      setStep(4);
+                    } catch (err: any) {
+                      setSaveErrorMsg(err?.message || 'Please fix examination errors before proceeding.');
                     }
-                    setStep(4);
                   }}
                   rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
                 >
@@ -3180,7 +3253,7 @@ export const AdminCourseCreate: React.FC = () => {
             </div>
 
             {/* Exam Details Inputs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-4">
               <Input
                 label="Examination Title *"
                 placeholder="e.g. Final Course Exam"
@@ -3196,9 +3269,6 @@ export const AdminCourseCreate: React.FC = () => {
                 onChange={(e) => setExamDuration(e.target.value)}
                 required
               />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Input
                 label="Total Marks *"
                 type="number"
@@ -3232,6 +3302,27 @@ export const AdminCourseCreate: React.FC = () => {
                 value={examPassingMarks}
                 onChange={(e) => setExamPassingMarks(e.target.value)}
                 required
+              />
+              <DateTimePicker
+                label="Exam Start Date & Time (Optional)"
+                value={examStartWindow}
+                onChange={(next) => {
+                  setExamStartWindow(next);
+                  setExamStartError(undefined);
+                }}
+                error={examStartError}
+                placeholder="No start restriction — open immediately"
+              />
+              <DateTimePicker
+                label="Exam End Date & Time (Optional)"
+                value={examEndWindow}
+                onChange={(next) => {
+                  setExamEndWindow(next);
+                  setExamEndError(undefined);
+                }}
+                minDate={examStartWindow.date || undefined}
+                error={examEndError}
+                placeholder="No end restriction — open anytime"
               />
             </div>
 
@@ -3274,6 +3365,16 @@ export const AdminCourseCreate: React.FC = () => {
                       Clear All
                     </Button>
                   )}
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadQuestionCSVTemplate('TNV_Course_Questions_Template.csv')}
+                    leftIcon={<Download className="w-3.5 h-3.5" />}
+                  >
+                    Download CSV Template
+                  </Button>
 
                   <Button
                     type="button"
@@ -3423,16 +3524,6 @@ export const AdminCourseCreate: React.FC = () => {
                     * Paid courses require an examination with at least 1 question to publish.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      onClick={() => setIsCsvModalOpen(true)}
-                      leftIcon={<Upload className="w-3.5 h-3.5" />}
-                      className="font-bold bg-[#1b6b3a] hover:bg-[#15532d] text-white"
-                    >
-                      Upload Excel / CSV
-                    </Button>
                     <Button
                       type="button"
                       variant="outline"
@@ -3617,7 +3708,7 @@ export const AdminCourseCreate: React.FC = () => {
                   type="file"
                   ref={certTemplateInputRef}
                   onChange={handleUploadNewTemplate}
-                  accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                  accept=".png,.jpg,.jpeg,image/png,image/jpeg"
                   className="hidden"
                 />
                 <Button
@@ -3629,97 +3720,152 @@ export const AdminCourseCreate: React.FC = () => {
                   className="font-bold border-emerald-600/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                   disabled={isUploadingCertTemplate}
                 >
-                  {isUploadingCertTemplate ? 'Uploading Template...' : 'Upload New Template (PDF/Image)'}
+                  {isUploadingCertTemplate ? 'Uploading Template...' : 'Upload PNG/JPG Template (3:2)'}
                 </Button>
               </div>
             </div>
 
-            {/* Certificate Template Selection Cards */}
+            {/* Per-course Two Options Only: Default vs Uploaded Template */}
             {(() => {
+              const uploadedTemplates = certificateTemplates.filter((tpl) => Boolean(tpl.file_path));
               const q = templateSearchQuery.trim().toLowerCase();
               const filteredTemplates = q
-                ? certificateTemplates.filter((tpl) =>
-                    [tpl.template_name, tpl.badge_title, tpl.layout, tpl.signatory_name, tpl.signatory_title]
-                      .filter(Boolean)
-                      .some((v) => String(v).toLowerCase().includes(q))
+                ? uploadedTemplates.filter((tpl) =>
+                    (tpl.template_name || '').toLowerCase().includes(q)
                   )
-                : certificateTemplates;
+                : uploadedTemplates;
+              const isDefaultSelected = !selectedCertificateTemplateId;
 
               return (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {certificateTemplates.length === 0 ? (
-                    <div className="p-6 col-span-2 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-center space-y-2">
-                      <Award className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
-                      <p className="text-xs text-slate-500 font-semibold">
-                        Using system standard Academy Certificate template.
-                      </p>
-                    </div>
-                  ) : filteredTemplates.length === 0 ? (
-                    <div className="p-6 col-span-2 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-center space-y-2">
-                      <Search className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
-                      <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold">
-                        No certificate templates matched &ldquo;{templateSearchQuery}&rdquo;.
-                      </p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setTemplateSearchQuery('')}
-                      >
-                        Clear Search
-                      </Button>
-                    </div>
-                  ) : (
-                    filteredTemplates.map((template) => {
-                      const isSelected = selectedCertificateTemplateId === template.id;
-                      return (
-                        <div
-                          key={template.id}
-                          onClick={() => setSelectedCertificateTemplateId(template.id)}
-                          className={`p-5 rounded-2xl border cursor-pointer transition-all ${
-                            isSelected
-                              ? 'border-brand-600 bg-brand-50/30 dark:bg-brand-950/20 ring-2 ring-brand-500 shadow-sm'
-                              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#1b6b3a]/50'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="space-y-1.5 flex-1">
-                              <div className="flex items-center gap-2">
-                                <Award className="w-4 h-4 text-brand-600" />
-                                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                                  {template.template_name}
-                                </h4>
-                              </div>
-                              <p className="text-xs font-semibold text-slate-500">
-                                {template.badge_title || 'Certificate of Technical Achievement'}
-                              </p>
-                              <div className="flex flex-wrap items-center gap-2 pt-2 text-[11px] text-slate-500">
-                                <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-medium capitalize">
-                                  Layout: {template.layout || 'classic'}
-                                </span>
-                                <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-medium">
-                                  Signatory: {template.signatory_name}
-                                </span>
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-medium">
-                                  Min Progress: {template.min_course_progress_percentage || 100}%
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="shrink-0 pt-0.5">
-                              <input
-                                type="radio"
-                                name="certTemplateRadio"
-                                checked={isSelected}
-                                onChange={() => setSelectedCertificateTemplateId(template.id)}
-                                className="w-4 h-4 text-brand-600 focus:ring-brand-500 cursor-pointer"
-                              />
-                            </div>
-                          </div>
+                <div className="space-y-4">
+                  {/* Option 1: Default Built-in Certificate */}
+                  <div
+                    onClick={() => setSelectedCertificateTemplateId('')}
+                    className={`p-5 rounded-2xl border cursor-pointer transition-all ${
+                      isDefaultSelected
+                        ? 'border-brand-600 bg-brand-50/30 dark:bg-brand-950/20 ring-2 ring-brand-500 shadow-sm'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#1b6b3a]/50'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Award className="w-4 h-4 text-brand-600" />
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                            1. Default — Built-in TNV Certificate
+                          </h4>
                         </div>
-                      );
-                    })
-                  )}
+                        <p className="text-xs text-slate-500">
+                          Uses the standard built-in TNV certificate design (unchanged).
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewTemplateTarget('default');
+                          }}
+                          leftIcon={<Eye className="w-3.5 h-3.5" />}
+                        >
+                          Preview
+                        </Button>
+                        <input
+                          type="radio"
+                          name="certTemplateRadio"
+                          checked={isDefaultSelected}
+                          onChange={() => setSelectedCertificateTemplateId('')}
+                          className="w-4 h-4 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Option 2: Choose an Uploaded Template */}
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      2. Choose Uploaded Template (PNG/JPG 3:2)
+                    </div>
+
+                    {uploadedTemplates.length === 0 ? (
+                      <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-center space-y-1">
+                        <Award className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
+                        <p className="text-xs text-slate-500 font-semibold">
+                          No uploaded templates available yet. Upload a 3:2 PNG/JPG template above or under Certificate Templates.
+                        </p>
+                      </div>
+                    ) : filteredTemplates.length === 0 ? (
+                      <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-center space-y-2">
+                        <Search className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
+                        <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold">
+                          No uploaded templates matched &ldquo;{templateSearchQuery}&rdquo;.
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setTemplateSearchQuery('')}
+                        >
+                          Clear Search
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {filteredTemplates.map((template) => {
+                          const isSelected = selectedCertificateTemplateId === template.id;
+                          return (
+                            <div
+                              key={template.id}
+                              onClick={() => setSelectedCertificateTemplateId(template.id)}
+                              className={`p-5 rounded-2xl border cursor-pointer transition-all ${
+                                isSelected
+                                  ? 'border-brand-600 bg-brand-50/30 dark:bg-brand-950/20 ring-2 ring-brand-500 shadow-sm'
+                                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#1b6b3a]/50'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="space-y-1 flex-1 min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <Award className="w-4 h-4 text-brand-600 shrink-0" />
+                                    <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                                      {template.template_name}
+                                    </h4>
+                                  </div>
+                                  <p className="text-[11px] text-slate-500">
+                                    Uploaded PNG/JPG (3:2 base layout)
+                                  </p>
+                                </div>
+
+                                <div className="flex items-center gap-2.5 shrink-0 pt-0.5">
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setPreviewTemplateTarget(template);
+                                    }}
+                                    leftIcon={<Eye className="w-3.5 h-3.5" />}
+                                  >
+                                    Preview
+                                  </Button>
+                                  <input
+                                    type="radio"
+                                    name="certTemplateRadio"
+                                    checked={isSelected}
+                                    onChange={() => setSelectedCertificateTemplateId(template.id)}
+                                    className="w-4 h-4 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })()}
@@ -3850,19 +3996,21 @@ export const AdminCourseCreate: React.FC = () => {
                 <span>Certificate Accreditation</span>
               </div>
               {(() => {
-                const tmpl = certificateTemplates.find((t) => t.id === selectedCertificateTemplateId) || certificateTemplates[0];
+                const tmpl = selectedCertificateTemplateId
+                  ? certificateTemplates.find((t) => t.id === selectedCertificateTemplateId)
+                  : null;
                 return (
                   <div>
                     <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                      {tmpl ? tmpl.template_name : 'Default Academy Certificate'}
+                      {tmpl ? tmpl.template_name : 'Default Built-in Certificate'}
                     </p>
                     <div className="flex flex-wrap gap-2 text-xs text-slate-500 pt-1">
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold capitalize">
-                        Layout: {tmpl?.layout || 'classic'}
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold">
+                        {tmpl?.file_path ? 'Uploaded 3:2 Template' : 'Default Built-in Layout'}
                       </span>
-                      {tmpl?.signatory_name && (
+                      {place.trim() && (
                         <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold">
-                          Signatory: {tmpl.signatory_name}
+                          Place: {place.trim()}
                         </span>
                       )}
                     </div>
@@ -4026,6 +4174,79 @@ export const AdminCourseCreate: React.FC = () => {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Step 4 Certificate Template Preview Modal */}
+      <Modal
+        isOpen={Boolean(previewTemplateTarget)}
+        onClose={() => setPreviewTemplateTarget(null)}
+        title={
+          previewTemplateTarget === 'default'
+            ? 'Preview: Default Built-in TNV Certificate'
+            : previewTemplateTarget
+            ? `Preview: ${previewTemplateTarget.template_name}`
+            : 'Certificate Preview'
+        }
+        description="Sample preview showing how student details will appear on this template before assigning it to the course."
+        maxWidth="3xl"
+      >
+        {previewTemplateTarget && (
+          <div className="space-y-4">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 p-3">
+              <CertificateRenderer
+                compact
+                data={
+                  (() => {
+                    const tpl = previewTemplateTarget === 'default' ? null : previewTemplateTarget;
+                    const sampleDateIso = new Date().toISOString().split('T')[0];
+                    const certPreviewData: CertificateData = {
+                      studentName: 'Arun Kumar S',
+                      workshopTitle: title.trim() || 'Sample Technical Workshop Course',
+                      certificateNumber: 'TNV-2026-SAMPLE',
+                      completionDate: sampleDateIso,
+                      issueDate: sampleDateIso,
+                      place: place.trim() || 'Chennai, Tamil Nadu',
+                      signatoryName: tpl?.signatory_name || CERTIFICATE_DEFAULT_SIGNATORY_NAME,
+                      signatoryTitle: tpl?.signatory_title || CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
+                      signatureImageUrl: tpl?.signature_image_url || undefined,
+                      badgeTitle: tpl?.badge_title || undefined,
+                      layout: tpl?.layout || 'classic',
+                      overallScore: 92,
+                      grade: 'A',
+                      organizationName: CERTIFICATE_DEFAULT_ACADEMY_NAME,
+                      templateFilePath: tpl?.file_path || null,
+                    };
+                    return certPreviewData;
+                  })()
+                }
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPreviewTemplateTarget(null)}
+              >
+                Close
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setSelectedCertificateTemplateId(
+                    previewTemplateTarget === 'default' ? '' : previewTemplateTarget.id
+                  );
+                  setPreviewTemplateTarget(null);
+                }}
+              >
+                Assign This Template
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

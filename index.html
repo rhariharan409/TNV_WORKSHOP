@@ -1,32 +1,38 @@
 <!doctype html>
 <html lang="en" class="h-full">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/tnv-logo.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#1B6B3A" />
-    <title>TNV Workshop | Tamil Nadu Volunteers</title>
-    <meta name="description" content="TNV Workshop | Tamil Nadu Volunteers" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Anek+Tamil:wdth,wght@75..125,500..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <script>
-      (function () {
-        try {
-          var saved = localStorage.getItem('tnv-theme');
-          if (saved === 'dark') {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-        } catch (e) {
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/png" href="/tnv-logo.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1B6B3A" />
+  <title>TNV Workshop | Tamil Nadu Volunteers</title>
+  <meta name="description" content="TNV Workshop | Tamil Nadu Volunteers" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Anek+Tamil:wdth,wght@75..125,500..800&family=Great+Vibes&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('tnv-theme');
+        if (saved === 'dark') {
+          document.documentElement.classList.add('dark');
+        } else {
           document.documentElement.classList.remove('dark');
         }
-      })();
-    </script>
-  </head>
-  <body class="h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased font-sans selection:bg-brand-green selection:text-white">
-    <div id="root" class="min-h-full flex flex-col"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+      } catch (e) {
+        document.documentElement.classList.remove('dark');
+      }
+    })();
+  </script>
+</head>
+
+<body
+  class="h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased font-sans selection:bg-brand-green selection:text-white">
+  <div id="root" class="min-h-full flex flex-col"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+
 </html>

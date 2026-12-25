@@ -4,6 +4,7 @@ import {
   evaluateCertificateEligibility,
   type CertificateEligibilityStatusLabel,
 } from './certificateEligibilityRule.js';
+import { resolveCourseTemplateWithFallback } from './certificateBaseLayout.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -74,6 +75,8 @@ export interface BulkBatchItemResult {
   status: 'success' | 'failed';
   reason: string;
   attempts: number;
+  resolvedTemplateId?: string | null;
+  resolvedTemplateName?: string | null;
 }
 
 export interface BulkBatchReport {
@@ -122,6 +125,7 @@ export interface BulkExecutionDeps {
     cert: Certificate,
     options: {
       explicitTemplate: CertificateTemplate | null;
+      fallbackTemplate?: CertificateTemplate | null;
       templates?: CertificateTemplate[];
       adminSettings?: Partial<AdminSettings> | null;
       fallbackStudent?: Partial<Profile> | null;
@@ -290,6 +294,17 @@ export async function runBulkCertificateBatch(params: {
       }
     }
 
+    const effectiveCourseTemplateId =
+      certRecord?.course?.certificate_template_id ??
+      candidate.course?.certificate_template_id ??
+      null;
+
+    const studentTemplate = resolveCourseTemplateWithFallback(
+      templates,
+      effectiveCourseTemplateId,
+      template
+    );
+
     if (!sendEmails) {
       updatedResults.push({
         key: candidate.key,
@@ -311,6 +326,8 @@ export async function runBulkCertificateBatch(params: {
             ? `Existing certificate kept (${certRecord.certificate_number})`
             : `Certificate issued (${certRecord.certificate_number})`,
         attempts,
+        resolvedTemplateId: studentTemplate?.id ?? null,
+        resolvedTemplateName: studentTemplate?.template_name ?? null,
       });
       continue;
     }
@@ -335,19 +352,31 @@ export async function runBulkCertificateBatch(params: {
         status: 'failed',
         reason: `Invalid or missing email address${recipientEmail ? ` ("${recipientEmail}")` : ''}`,
         attempts,
+        resolvedTemplateId: studentTemplate?.id ?? null,
+        resolvedTemplateName: studentTemplate?.template_name ?? null,
       });
       continue;
     }
 
-    // Step 3: Render PDF using the single shared batch template
+    // Step 3: Render PDF using the single template resolved once for this student
     try {
+      const mergedCourse: Partial<Course> | undefined =
+        certRecord.course || candidate.course
+          ? {
+              ...(candidate.course as Course | undefined),
+              ...(certRecord.course as Course | undefined),
+              certificate_template_id: effectiveCourseTemplateId,
+            }
+          : undefined;
+
       const enrichedCert: Certificate = {
         ...certRecord,
         student: certRecord.student || (candidate.student as Profile | undefined),
-        course: certRecord.course || (candidate.course as Course | undefined),
+        course: mergedCourse as Course | undefined,
       };
       const payload = deps.buildCertificatePayload(enrichedCert, {
-        explicitTemplate: template,
+        explicitTemplate: studentTemplate,
+        fallbackTemplate: template,
         templates,
         adminSettings,
         fallbackStudent: {
@@ -367,7 +396,7 @@ export async function runBulkCertificateBatch(params: {
         certificateNumber: certRecord.certificate_number,
         studentId: candidate.studentId,
         courseId: candidate.courseId,
-        templateId: template?.id || null,
+        templateId: studentTemplate?.id || null,
         toEmail: recipientEmail,
         studentName: payload.studentName,
         courseTitle: payload.workshopTitle,
@@ -399,9 +428,11 @@ export async function runBulkCertificateBatch(params: {
         reason: emailRes.alreadySent
           ? `Already delivered (${certRecord.certificate_number})`
           : certStatus === 'existing'
-          ? `Email sent using ${template?.template_name || 'batch template'} (${certRecord.certificate_number})`
-          : `Issued & emailed (${certRecord.certificate_number})`,
+          ? `Email sent using ${studentTemplate?.template_name || 'default template'} (${certRecord.certificate_number})`
+          : `Issued & emailed using ${studentTemplate?.template_name || 'default template'} (${certRecord.certificate_number})`,
         attempts,
+        resolvedTemplateId: studentTemplate?.id ?? null,
+        resolvedTemplateName: studentTemplate?.template_name ?? null,
       });
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : 'Email delivery failed';
@@ -422,6 +453,8 @@ export async function runBulkCertificateBatch(params: {
         status: 'failed',
         reason: errMsg,
         attempts,
+        resolvedTemplateId: studentTemplate?.id ?? null,
+        resolvedTemplateName: studentTemplate?.template_name ?? null,
       });
     }
   }
@@ -432,12 +465,33 @@ export async function runBulkCertificateBatch(params: {
       ? priorResults.map((orig) => updatedResults.find((u) => u.key === orig.key) || orig)
       : updatedResults;
 
+  const uniqueTemplates = new Map<string, string>();
+  finalDetails.forEach((item) => {
+    if (item.resolvedTemplateId) {
+      uniqueTemplates.set(
+        item.resolvedTemplateId,
+        item.resolvedTemplateName || 'Certificate Template'
+      );
+    }
+  });
+
+  let reportTemplateId = template?.id || '';
+  let reportTemplateName = template?.template_name || 'Default Certificate Template';
+  if (uniqueTemplates.size > 1) {
+    reportTemplateId = '';
+    reportTemplateName = 'Multiple templates';
+  } else if (uniqueTemplates.size === 1) {
+    const [onlyEntry] = Array.from(uniqueTemplates.entries());
+    reportTemplateId = onlyEntry[0];
+    reportTemplateName = onlyEntry[1];
+  }
+
   const succeeded = finalDetails.filter((d) => d.status === 'success').length;
   return {
     batchKey,
     action,
-    templateId: template?.id || '',
-    templateName: template?.template_name || 'Default Certificate Template',
+    templateId: reportTemplateId,
+    templateName: reportTemplateName,
     total: finalDetails.length,
     succeeded,
     failed: finalDetails.length - succeeded,

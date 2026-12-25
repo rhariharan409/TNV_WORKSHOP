@@ -1,6 +1,5 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
-import { TopLeftWavyAccent, BottomRightWavyAccent } from './WavyDecorations';
 
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   wavy?: boolean;
@@ -27,16 +26,14 @@ export const Card: React.FC<CardProps> = ({
     <div
       className={cn(
         wavy
-          ? 'relative overflow-hidden rounded-[28px] sm:rounded-[32px] border border-slate-200/90 bg-white text-slate-900 shadow-xl transition-all dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100'
-          : 'rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-xs hover:shadow-md transition-all dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100',
+          ? 'relative overflow-hidden rounded-[28px] sm:rounded-[32px] border border-emerald-200/75 bg-emerald-50/45 text-slate-900 shadow-xl transition-all dark:border-emerald-800/45 dark:bg-emerald-950/25 dark:text-slate-100'
+          : 'rounded-2xl border border-emerald-200/75 bg-emerald-50/45 text-slate-900 shadow-xs hover:shadow-md transition-all dark:border-emerald-800/45 dark:bg-emerald-950/25 dark:text-slate-100',
         accentClasses[accent],
         className
       )}
       {...props}
     >
-      {wavy && <TopLeftWavyAccent className="w-28 h-28 sm:w-36 sm:h-36 opacity-90" />}
-      {wavy && <BottomRightWavyAccent className="w-28 h-28 sm:w-36 sm:h-36 opacity-90" />}
-      <div className={wavy ? 'relative z-10' : undefined}>{children}</div>
+      <div>{children}</div>
     </div>
   );
 };

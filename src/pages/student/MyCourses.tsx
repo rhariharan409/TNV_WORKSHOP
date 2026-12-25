@@ -10,6 +10,11 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Modal } from '../../components/ui/Modal';
 import { cn, getCardAccent } from '../../lib/utils';
 import {
+  courseHasModules,
+  isCourseGradeAwaitingFinalExam,
+  isCourseGradeNotStarted,
+} from '../../lib/gradingUtils.js';
+import {
   BookOpen,
   ArrowRight,
   CheckCircle2,
@@ -70,7 +75,7 @@ export const MyCourses: React.FC = () => {
   const totalEnrollments = courseEnrollments.length;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-6 max-w-6xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
@@ -89,13 +94,13 @@ export const MyCourses: React.FC = () => {
       </div>
 
       {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {[1, 2].map((n) => (
-            <div key={n} className="h-64 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse"></div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="h-56 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse"></div>
           ))}
         </div>
       ) : totalEnrollments === 0 ? (
-        <Card className="p-12 text-center space-y-4 border-slate-200 dark:border-slate-800">
+        <Card className="p-10 text-center space-y-4">
           <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
           <h3 className="font-bold text-base text-slate-900 dark:text-white">No Enrolled Courses Yet</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
@@ -108,7 +113,7 @@ export const MyCourses: React.FC = () => {
           </Link>
         </Card>
       ) : (
-        <div className="space-y-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {/* Direct Course Enrollments */}
           {courseEnrollments.map((enr) => {
             const course = (Array.isArray(enr.course) ? enr.course[0] : enr.course) || {};
@@ -128,23 +133,25 @@ export const MyCourses: React.FC = () => {
               <Card
                 key={enr.id}
                 className={cn(
-                  "overflow-hidden border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow",
+                  "overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between",
                   accent.topBorder
                 )}
               >
-                <div className="p-6 sm:p-8 space-y-6">
-                  {/* Header Row */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
-                    <div className="flex items-start gap-4">
+                <div className="p-4 sm:p-5 space-y-4 flex-1 flex flex-col justify-between">
+                  {/* Compact Header & Metadata */}
+                  <div className="space-y-3">
+                    <div className="flex items-start gap-3">
                       <img
                         src={course?.thumbnail_url || '/tnv-logo.png'}
                         alt={courseTitle}
-                        className="w-16 h-16 rounded-xl object-contain shrink-0 hidden sm:block p-1 bg-white border border-slate-100 dark:border-slate-800"
+                        className="w-12 h-12 rounded-xl object-contain shrink-0 p-1 bg-white dark:bg-slate-900 border border-emerald-200/70 dark:border-emerald-800/50"
                       />
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="brand">{course?.category || 'Technical Track'}</Badge>
-                          <Badge variant={course?.is_paid ? 'warning' : 'outline'}>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant="brand" className="text-[10px] px-2 py-0.5">
+                            {course?.category || 'Technical Track'}
+                          </Badge>
+                          <Badge variant={course?.is_paid ? 'warning' : 'outline'} className="text-[10px] px-2 py-0.5">
                             {course?.is_paid ? `Paid • ₹${course.price || 0}` : 'Free'}
                           </Badge>
                           <Badge
@@ -159,11 +166,12 @@ export const MyCourses: React.FC = () => {
                                 ? 'brand'
                                 : 'outline'
                             }
+                            className="text-[10px] px-2 py-0.5"
                           >
                             {isPaidPending
-                              ? 'VERIFICATION PENDING'
+                              ? 'PENDING'
                               : isPaidRejected
-                              ? 'PAYMENT REJECTED'
+                              ? 'REJECTED'
                               : isCompleted
                               ? 'COMPLETED'
                               : progress > 0
@@ -171,39 +179,92 @@ export const MyCourses: React.FC = () => {
                               : 'NOT STARTED'}
                           </Badge>
                           {courseGrade && (
-                            <Badge
-                              variant={
-                                !courseGrade.passed || courseGrade.grade_letter === 'F'
-                                  ? 'destructive'
-                                  : courseGrade.grade_letter === 'A+' || courseGrade.grade_letter === 'A'
-                                  ? 'success'
-                                  : 'warning'
-                              }
-                              className="gap-1"
-                            >
-                              <Award className="w-3 h-3" />
-                              Grade: {courseGrade.grade_letter} ({courseGrade.final_score}%)
-                              {courseGrade.is_provisional ? ' • Provisional' : ''}
-                            </Badge>
+                            isCourseGradeAwaitingFinalExam(courseGrade) ? (
+                              <Badge variant="warning" className="gap-1 text-[10px] px-2 py-0.5">
+                                <GraduationCap className="w-3 h-3" />
+                                Attend Final Exam for Grade
+                              </Badge>
+                            ) : isCourseGradeNotStarted(courseGrade) ? (
+                              <Badge variant="outline" className="gap-1 text-[10px] px-2 py-0.5">
+                                <Clock className="w-3 h-3" />
+                                Not Started
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant={
+                                  !courseGrade.passed || courseGrade.grade_letter === 'F'
+                                    ? 'destructive'
+                                    : courseGrade.grade_letter === 'A+' || courseGrade.grade_letter === 'A'
+                                    ? 'success'
+                                    : 'warning'
+                                }
+                                className="gap-1 text-[10px] px-2 py-0.5"
+                              >
+                                <Award className="w-3 h-3" />
+                                Grade: {courseGrade.grade_letter} ({courseGrade.final_score}%)
+                                {courseGrade.is_provisional ? ' • Prov.' : ''}
+                              </Badge>
+                            )
                           )}
                         </div>
-                        <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                        <h2 className="text-base font-bold text-slate-900 dark:text-white leading-snug line-clamp-2">
                           {courseTitle}
                         </h2>
                         {course?.description && (
-                          <p className="text-xs text-slate-500 line-clamp-1">{course.description}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                            {course.description}
+                          </p>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                    {/* Real Database Progress Statistics (hidden if course has 0 modules) */}
+                    {courseHasModules(course, enr) && (
+                      <div className="space-y-2.5 pt-2 border-t border-emerald-200/50 dark:border-emerald-800/40">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                            Progress ({enr.completed_sessions || 0}/{enr.total_sessions || 0} sessions)
+                          </span>
+                          <span className="font-extrabold text-brand-600 dark:text-brand-400">
+                            {progress}%
+                          </span>
+                        </div>
+                        <ProgressBar value={progress} size="sm" />
+
+                        <div className="grid grid-cols-2 gap-2 text-[11px]">
+                          <div className="p-2 rounded-lg bg-white/75 dark:bg-slate-900/60 border border-emerald-100/80 dark:border-emerald-900/40 min-w-0">
+                            <span className="text-slate-400 block truncate">Next Activity</span>
+                            <span className="font-semibold text-brand-600 dark:text-brand-400 truncate block">
+                              {enr.next_activity || 'All sessions completed'}
+                            </span>
+                          </div>
+
+                          <div className="p-2 rounded-lg bg-white/75 dark:bg-slate-900/60 border border-emerald-100/80 dark:border-emerald-900/40 min-w-0">
+                            <span className="text-slate-400 block">Enrolled</span>
+                            <span className="font-medium text-slate-700 dark:text-slate-300 truncate block">
+                              {new Date(enr.enrolled_at).toLocaleDateString('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                              })}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Compact Action Footer */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-emerald-200/50 dark:border-emerald-800/40">
+                    <div className="flex items-center gap-1.5">
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => setLeaderboardCourse({ id: courseId, title: courseTitle })}
                         leftIcon={<Trophy className="w-3.5 h-3.5 text-amber-500" />}
+                        title="Leaderboard"
                       >
-                        Leaderboard
+                        Ranks
                       </Button>
 
                       <Button
@@ -212,70 +273,31 @@ export const MyCourses: React.FC = () => {
                         onClick={() => setUnenrollTarget({ id: enr.id, courseId, title: courseTitle })}
                         className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 border-rose-200 dark:border-rose-900 text-xs font-semibold"
                         leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                        title="Unenroll from Course"
                       >
-                        Unenroll from Course
+                        Unenroll
                       </Button>
-
-                      {isPaidPending ? (
-                        <Link to={`/student/courses/${courseId}/enroll`}>
-                          <Button variant="outline" size="md" leftIcon={<Clock className="w-4 h-4 text-amber-500" />}>
-                            Verification Pending
-                          </Button>
-                        </Link>
-                      ) : isPaidRejected ? (
-                        <Link to={`/student/courses/${courseId}/pay`}>
-                          <Button variant="primary" size="md" className="bg-amber-600 hover:bg-amber-700 text-white" rightIcon={<ArrowRight className="w-4 h-4" />}>
-                            Resubmit Payment
-                          </Button>
-                        </Link>
-                      ) : (
-                        <Link to={`/student/courses/${courseId}`}>
-                          <Button variant="primary" size="md" rightIcon={<ArrowRight className="w-4 h-4" />}>
-                            Continue Learning
-                          </Button>
-                        </Link>
-                      )}
                     </div>
-                  </div>
 
-                  {/* Real Database Progress Statistics */}
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">
-                        Course Progress
-                      </span>
-                      <span className="font-extrabold text-brand-600 dark:text-brand-400 text-sm">
-                        {progress}%
-                      </span>
-                    </div>
-                    <ProgressBar value={progress} size="md" />
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                        <span className="text-slate-400 block mb-0.5">Sessions Completed:</span>
-                        <span className="font-bold text-slate-900 dark:text-white">
-                          {enr.completed_sessions || 0} / {enr.total_sessions || 0} Sessions
-                        </span>
-                      </div>
-
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                        <span className="text-slate-400 block mb-0.5">Next Activity:</span>
-                        <span className="font-semibold text-brand-600 dark:text-brand-400 truncate block">
-                          {enr.next_activity || 'All sessions completed'}
-                        </span>
-                      </div>
-
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                        <span className="text-slate-400 block mb-0.5">Enrolled Date:</span>
-                        <span className="font-medium text-slate-700 dark:text-slate-300">
-                          {new Date(enr.enrolled_at).toLocaleDateString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
-                        </span>
-                      </div>
-                    </div>
+                    {isPaidPending ? (
+                      <Link to={`/student/courses/${courseId}/enroll`}>
+                        <Button variant="outline" size="sm" leftIcon={<Clock className="w-3.5 h-3.5 text-amber-500" />}>
+                          Pending
+                        </Button>
+                      </Link>
+                    ) : isPaidRejected ? (
+                      <Link to={`/student/courses/${courseId}/pay`}>
+                        <Button variant="primary" size="sm" className="bg-amber-600 hover:bg-amber-700 text-white" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
+                          Resubmit
+                        </Button>
+                      </Link>
+                    ) : (
+                      <Link to={`/student/courses/${courseId}`}>
+                        <Button variant="primary" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
+                          Continue
+                        </Button>
+                      </Link>
+                    )}
                   </div>
                 </div>
               </Card>

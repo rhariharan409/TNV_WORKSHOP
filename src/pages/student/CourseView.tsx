@@ -10,6 +10,10 @@ import { RecordedSessionVideoPlayer } from '../../components/student/RecordedSes
 import { parseGoogleDriveLink } from '../../lib/utils';
 import { formatCourseDurationDisplay, isCourseDraft } from '../../lib/courseUtils';
 import {
+  isCourseGradeAwaitingFinalExam,
+  isCourseGradeNotStarted,
+} from '../../lib/gradingUtils.js';
+import {
   ALLOW_ANY_MODULE_ORDER as MODULE_ORDER_FLAG,
   computeCourseCompletionStatus,
   computeModuleCompletionSummary,
@@ -26,7 +30,6 @@ import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { ProgressBar } from '../../components/ui/ProgressBar';
-import { TopLeftWavyAccent, BottomRightWavyAccent } from '../../components/ui/WavyDecorations';
 import {
   Layers,
   Video,
@@ -813,10 +816,14 @@ export const CourseView: React.FC = () => {
               </div>
               <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-400 mt-0.5">
                 <span>Instructor: {course.instructor_name || 'Course Instructor'}</span>
-                <span>•</span>
-                <span className="font-semibold text-brand-600 dark:text-brand-400">
-                  {courseCompletion.completedModulesCount}/{courseCompletion.requiredModulesCount || modules.length} Modules • {progressPercent}% ({completedSessionsCount}/{totalSessionsCount} completed)
-                </span>
+                {modules.length > 0 && (
+                  <>
+                    <span>•</span>
+                    <span className="font-semibold text-brand-600 dark:text-brand-400">
+                      {courseCompletion.completedModulesCount}/{courseCompletion.requiredModulesCount || modules.length} Modules • {progressPercent}% ({completedSessionsCount}/{totalSessionsCount} completed)
+                    </span>
+                  </>
+                )}
                 {isCourseCompleted && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                     <CheckCircle2 className="w-3 h-3" /> Course Completed
@@ -842,7 +849,13 @@ export const CourseView: React.FC = () => {
                 { key: 'about', label: 'About Course', icon: Info },
                 {
                   key: 'grade',
-                  label: `My Grade${myGrade ? ` (${myGrade.grade_letter})` : ''}`,
+                  label: myGrade
+                    ? isCourseGradeAwaitingFinalExam(myGrade)
+                      ? 'My Grade (Exam Pending)'
+                      : isCourseGradeNotStarted(myGrade)
+                      ? 'My Grade'
+                      : `My Grade (${myGrade.grade_letter})`
+                    : 'My Grade',
                   icon: Award,
                 },
                 { key: 'announcements', label: 'Announcements', icon: Bell },
@@ -858,13 +871,15 @@ export const CourseView: React.FC = () => {
           </div>
         </div>
 
-        {/* Progress Bar under Top Header */}
-        <div className="w-full bg-slate-100 dark:bg-slate-800 h-1">
-          <div
-            className="bg-brand-600 h-1 transition-all duration-500 ease-out"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
+        {/* Progress Bar under Top Header (hidden when 0 modules) */}
+        {modules.length > 0 && (
+          <div className="w-full bg-slate-100 dark:bg-slate-800 h-1">
+            <div
+              className="bg-brand-600 h-1 transition-all duration-500 ease-out"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+        )}
 
         {/* Final Exam Status Banner (Shown ONLY if admin created exam for this course) */}
         {hasCourseExam && allSessionsDone && !isExamPassed && (
@@ -2076,10 +2091,8 @@ export const CourseView: React.FC = () => {
       {/* 3. SCORE VALIDATION POPUP MODAL (Dynamic Admin Pass Criteria) */}
       {/* ======================================================== */}
       {quizModalResult?.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in">
           <div className="relative w-full max-w-md rounded-[28px] sm:rounded-[32px] bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-2xl p-6 sm:p-8 space-y-6 text-center animate-in zoom-in-95 overflow-hidden">
-            <TopLeftWavyAccent className="w-28 h-28 sm:w-36 sm:h-36 opacity-90" />
-            <BottomRightWavyAccent className="w-28 h-28 sm:w-36 sm:h-36 opacity-90" />
             <div className="relative z-10 space-y-6">
             {quizModalResult.isPassed ? (
               /* PASSED MODAL (Score >= passBenchmark) */

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Award, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, Award, RefreshCw, ShieldCheck } from 'lucide-react';
 import { TopLeftWavyAccent, BottomRightWavyAccent } from '../ui/WavyDecorations';
 import {
   CERTIFICATE_DEFAULT_ACADEMY_NAME,
@@ -12,6 +12,9 @@ import {
   computeCertificateScoreAndGrade,
   normalizeCertificateLayout,
 } from '../../lib/certificateGenerator';
+import {
+  renderCertificateOverlayToCanvas,
+} from '../../lib/certificateOverlay';
 import { cn } from '../../lib/utils';
 
 export interface CertificateRendererProps {
@@ -40,10 +43,110 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
   const signatoryTitle = (data.signatoryTitle || CERTIFICATE_DEFAULT_SIGNATORY_TITLE).trim();
 
   const [signatureLoadFailed, setSignatureLoadFailed] = useState(false);
+  const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [overlayLoading, setOverlayLoading] = useState(false);
+  const [overlayError, setOverlayError] = useState<string | null>(null);
+  const usesUploadedOverlay = Boolean(data.requestedTemplateError || (data.templateFilePath && data.templateFilePath.trim()));
 
   useEffect(() => {
     setSignatureLoadFailed(false);
   }, [data.signatureImageUrl]);
+
+  useEffect(() => {
+    if (!usesUploadedOverlay) {
+      setOverlayError(null);
+      setOverlayLoading(false);
+      return;
+    }
+
+    if (data.requestedTemplateError) {
+      setOverlayError(data.requestedTemplateError);
+      setOverlayLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setOverlayLoading(true);
+    setOverlayError(null);
+
+    const canvasEl = overlayCanvasRef.current;
+    if (!canvasEl) {
+      setOverlayLoading(false);
+      return;
+    }
+
+    renderCertificateOverlayToCanvas(
+      {
+        studentName: data.studentName,
+        workshopTitle: data.workshopTitle,
+        certificateNumber: data.certificateNumber,
+        issueDate: data.issueDate,
+        completionDate: data.completionDate,
+        overallScore: score,
+        grade,
+        place: data.place ?? null,
+        templateFilePath: data.templateFilePath,
+      },
+      canvasEl
+    )
+      .catch((err: any) => {
+        if (!cancelled) {
+          setOverlayError(
+            err?.message || 'Uploaded certificate template failed to load.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setOverlayLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    usesUploadedOverlay,
+    data.requestedTemplateError,
+    data.studentName,
+    data.workshopTitle,
+    data.certificateNumber,
+    data.issueDate,
+    data.completionDate,
+    data.templateFilePath,
+    data.place,
+    score,
+    grade,
+  ]);
+
+  if (usesUploadedOverlay) {
+    return (
+      <div
+        className={cn(
+          'relative rounded-3xl shadow-2xl overflow-hidden print:shadow-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800',
+          className
+        )}
+      >
+        {overlayError ? (
+          <div className="p-6 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/30 flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Unable to load uploaded certificate template</p>
+              <p className="mt-1">{overlayError}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="relative w-full">
+            {overlayLoading && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-50/90 dark:bg-slate-950/80 text-xs font-semibold text-slate-500 gap-2">
+                <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
+                <span>Rendering certificate template...</span>
+              </div>
+            )}
+            <canvas ref={overlayCanvasRef} className="w-full h-auto block" />
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // Adaptive font classes for very long names / titles so text wraps/shrinks cleanly
   const studentNameClass =
@@ -243,6 +346,12 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
               <>
                 <span className="opacity-40">•</span>
                 <span>Score: {score}%</span>
+              </>
+            )}
+            {data.place && data.place.trim() && (
+              <>
+                <span className="opacity-40">•</span>
+                <span>Place: {data.place.trim()}</span>
               </>
             )}
             {grade !== null && (

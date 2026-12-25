@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Assignment, AssignmentSubmission } from '../../types/database';
 import { formatDate } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
+import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { StatusBadge } from '../../components/ui/StatusBadge';
-import { Clock, CheckCircle2 } from 'lucide-react';
+import { Clock, CheckCircle2, ArrowRight } from 'lucide-react';
 
 export const Assignments: React.FC = () => {
   const { user } = useAuth();
@@ -166,7 +168,14 @@ export const Assignments: React.FC = () => {
                       {sub ? <StatusBadge status={sub.status || 'submitted'} /> : <Badge variant="warning">Pending Submission</Badge>}
                     </div>
 
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">{a.title}</h3>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                      <Link
+                        to={`/student/assignments/${a.id}`}
+                        className="hover:text-[#1b6b3a] dark:hover:text-emerald-400 hover:underline transition-colors"
+                      >
+                        {a.title}
+                      </Link>
+                    </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl line-clamp-2">
                       {a.description}
                     </p>
@@ -183,8 +192,8 @@ export const Assignments: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Submission Status Indicator - No external submit button as requested */}
-                  <div className="shrink-0">
+                  {/* Direct Link & Submission Status */}
+                  <div className="shrink-0 flex flex-wrap items-center gap-2.5">
                     {sub ? (
                       <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs border border-emerald-200 dark:border-emerald-800 shadow-xs">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -193,9 +202,19 @@ export const Assignments: React.FC = () => {
                     ) : (
                       <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-bold text-xs border border-amber-200 dark:border-amber-800">
                         <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                        <span>Pending (Submit inside course)</span>
+                        <span>Pending</span>
                       </div>
                     )}
+
+                    <Link to={`/student/assignments/${a.id}`}>
+                      <Button
+                        variant={sub ? 'outline' : 'primary'}
+                        size="sm"
+                        rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
+                      >
+                        {sub ? 'View Assignment' : 'Open & Submit'}
+                      </Button>
+                    </Link>
                   </div>
                 </div>
               </Card>

@@ -38,6 +38,7 @@ export const InstructorAttendance: React.FC = () => {
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [attendanceMap, setAttendanceMap] = useState<Record<string, Attendance['status']>>({});
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [summaryRefreshCount, setSummaryRefreshCount] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
 
@@ -165,6 +166,7 @@ export const InstructorAttendance: React.FC = () => {
       });
       setAttendanceMap(map);
       setSavedSuccess(true);
+      setSummaryRefreshCount((c) => c + 1);
       setTimeout(() => setSavedSuccess(false), 3000);
     } catch (e) {
       console.warn('Attendance save sync:', e);
@@ -376,7 +378,9 @@ export const InstructorAttendance: React.FC = () => {
         selectedSession={selectedSession || null}
         courseFilter={courseFilter}
         sessionFilter={sessionFilter}
-        refreshTrigger={savedSuccess ? 1 : 0}
+        refreshTrigger={summaryRefreshCount}
+        liveSessionId={selectedSessionId}
+        liveAttendanceMap={attendanceMap}
         onSessionUpdated={(updated) =>
           setSessions((prev) => prev.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)))
         }
@@ -387,6 +391,7 @@ export const InstructorAttendance: React.FC = () => {
             map[r.student_id] = r.status;
           });
           setAttendanceMap(map);
+          setSummaryRefreshCount((c) => c + 1);
         }}
       />
 

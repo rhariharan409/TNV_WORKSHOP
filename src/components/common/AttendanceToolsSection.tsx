@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { Attendance, Course, LiveSession, Profile } from '../../types/database';
 import { dataProvider } from '../../lib/dataProvider';
+import { mergeLiveAttendanceRecords } from '../../lib/gradingUtils.js';
 import { LiveCheckInControlPanel } from './LiveCheckInControlPanel';
 import { AttendanceSummaryReportCard } from './AttendanceSummaryReportCard';
 import { MeetAttendanceImportModal } from './MeetAttendanceImportModal';
@@ -16,6 +17,8 @@ interface AttendanceToolsSectionProps {
   sessionFilter: string;
   adminId?: string;
   refreshTrigger?: number;
+  liveSessionId?: string;
+  liveAttendanceMap?: Record<string, Attendance['status']>;
   onSessionUpdated: (updated: Partial<LiveSession> & { id: string }) => void;
   onAttendanceImported: (sessionId: string) => Promise<void> | void;
 }
@@ -29,6 +32,8 @@ export const AttendanceToolsSection: React.FC<AttendanceToolsSectionProps> = ({
   sessionFilter,
   adminId,
   refreshTrigger = 0,
+  liveSessionId,
+  liveAttendanceMap,
   onSessionUpdated,
   onAttendanceImported,
 }) => {
@@ -47,6 +52,11 @@ export const AttendanceToolsSection: React.FC<AttendanceToolsSectionProps> = ({
   useEffect(() => {
     loadAllRecords();
   }, [adminId, refreshTrigger]);
+
+  const effectiveRecords = useMemo(
+    () => mergeLiveAttendanceRecords(allRecords, liveSessionId, liveAttendanceMap),
+    [allRecords, liveSessionId, liveAttendanceMap]
+  );
 
   return (
     <div className="space-y-4">
@@ -79,7 +89,7 @@ export const AttendanceToolsSection: React.FC<AttendanceToolsSectionProps> = ({
         courses={courses}
         sessions={sessions}
         students={students}
-        attendanceRecords={allRecords}
+        attendanceRecords={effectiveRecords}
         courseFilter={courseFilter}
         sessionFilter={sessionFilter}
       />

@@ -316,7 +316,7 @@ export const InstructorAssignments: React.FC<InstructorAssignmentsProps> = ({ co
         /* ========================================================== */
         <div className="space-y-8">
           {/* Back button & Course summary */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="bg-emerald-50/45 dark:bg-emerald-950/25 p-6 rounded-2xl border border-emerald-200/75 dark:border-emerald-800/45 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               {!propCourseId && (
                 <button

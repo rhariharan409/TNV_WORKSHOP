@@ -53,8 +53,6 @@ interface WavyFormCardProps {
 
 export const WavyFormCard: React.FC<WavyFormCardProps> = ({ children, className = '' }) => (
   <div className={`relative bg-white dark:bg-slate-900 rounded-[28px] sm:rounded-[32px] border border-slate-100 dark:border-slate-800 shadow-2xl overflow-hidden p-6 sm:p-10 ${className}`}>
-    <TopLeftWavyAccent />
-    <BottomRightWavyAccent />
     <div className="relative z-10">{children}</div>
   </div>
 );

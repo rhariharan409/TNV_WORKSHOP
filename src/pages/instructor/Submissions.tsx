@@ -262,7 +262,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
               className={`p-3 rounded-xl border text-left transition-all ${
                 selectedCourseId === null
                   ? 'bg-emerald-50/80 border-[#1b6b3a] dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 ring-2 ring-emerald-500/30'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                  : 'bg-emerald-50/45 dark:bg-emerald-950/25 border-emerald-200/75 dark:border-emerald-800/45 text-slate-700 dark:text-slate-300 hover:border-emerald-400'
               }`}
             >
               <span className="text-[10px] uppercase font-bold text-slate-400 block">Overview</span>
@@ -284,7 +284,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
                   className={`p-3 rounded-xl border text-left transition-all ${
                     isSel
                       ? 'bg-emerald-50/80 border-[#1b6b3a] dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 ring-2 ring-emerald-500/30'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                      : 'bg-emerald-50/45 dark:bg-emerald-950/25 border-emerald-200/75 dark:border-emerald-800/45 text-slate-700 dark:text-slate-300 hover:border-emerald-400'
                   }`}
                 >
                   <span className="text-[10px] uppercase font-bold text-slate-400 block truncate">
@@ -307,7 +307,7 @@ export const InstructorSubmissions: React.FC<InstructorSubmissionsProps> = ({ co
       {activeTab === 'audit' && (
         <div className="space-y-4">
           {/* Filter Bar */}
-          <div className="flex flex-col sm:flex-row gap-3 items-center justify-between bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="flex flex-col sm:flex-row gap-3 items-center justify-between bg-emerald-50/45 dark:bg-emerald-950/25 p-3.5 rounded-2xl border border-emerald-200/75 dark:border-emerald-800/45 shadow-sm">
             <div className="relative w-full sm:w-80">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input

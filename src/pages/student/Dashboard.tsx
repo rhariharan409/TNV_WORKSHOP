@@ -22,6 +22,7 @@ import {
 import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 import { formatCurrency, formatDate, cn, getCardAccent } from '../../lib/utils';
 import { formatCourseDurationDisplay } from '../../lib/courseUtils';
+import { courseHasModules } from '../../lib/gradingUtils.js';
 import { buildCertificateDataFromRecord, downloadCertificate } from '../../lib/certificateGenerator';
 import {
   evaluateCertificateEligibility,
@@ -197,19 +198,33 @@ export const StudentDashboard: React.FC = () => {
       cert.course ||
       courseEnrollments.find((e) => e.course_id === cert.course_id)?.course ||
       publishedCourses.find((c) => c.id === cert.course_id);
-    const enrichedCert = matchedCourse ? { ...cert, course: matchedCourse } : cert;
+    const enrichedCert = matchedCourse
+      ? {
+          ...cert,
+          course: {
+            ...matchedCourse,
+            ...cert.course,
+            certificate_template_id:
+              cert.course?.certificate_template_id ?? matchedCourse.certificate_template_id,
+          },
+        }
+      : cert;
     const payload = buildCertificateDataFromRecord(enrichedCert, {
       templates: certTemplates,
       adminSettings: settings,
       fallbackStudent: user,
     });
-    await downloadCertificate(payload);
+    try {
+      await downloadCertificate(payload);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to generate certificate PDF.', 'error', 6000);
+    }
   };
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-12">
       {/* 1. WELCOME & ACADEMIC HEADER (Matching Referral Image) */}
-      <div className="rounded-3xl border border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900 p-6 sm:p-8 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
+      <div className="rounded-3xl border border-emerald-200/75 bg-emerald-50/45 dark:border-emerald-800/45 dark:bg-emerald-950/25 p-6 sm:p-8 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
         <div className="flex items-start sm:items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-[#1b6b3a] text-white font-black text-2xl flex items-center justify-center shrink-0 shadow-md ring-4 ring-[#1b6b3a]/20">
             {user?.full_name?.charAt(0).toUpperCase() || 'S'}
@@ -263,7 +278,7 @@ export const StudentDashboard: React.FC = () => {
       </div>
 
       {/* 2. VERIFICATION & CURRICULUM MILESTONE STEPS (Matching Referral Image) */}
-      <Card className="p-6 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-sm">
+      <Card className="p-6 shadow-sm">
         <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-2">
             <span>Your Academic Milestone Progress</span>
@@ -466,32 +481,34 @@ export const StudentDashboard: React.FC = () => {
                       </Link>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 space-y-2">
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="font-semibold text-slate-600 dark:text-slate-400">Course Progress</span>
-                        <span className="font-bold text-brand-600 dark:text-brand-400">
-                          {progress}% • {enr.completed_sessions || 0}/{enr.total_sessions || 0} Sessions
-                        </span>
-                      </div>
-                      <ProgressBar value={progress} size="sm" />
-                      {courseEligibilityMap[courseId] && (
-                        <div className="flex items-center justify-between pt-1 text-[11px]">
-                          <span className="text-slate-500 font-medium">Certificate Status</span>
-                          <Badge
-                            variant={
-                              courseEligibilityMap[courseId].alreadyIssued ||
-                              courseEligibilityMap[courseId].eligible
-                                ? 'success'
-                                : 'warning'
-                            }
-                          >
-                            {courseEligibilityMap[courseId].alreadyIssued
-                              ? 'Certificate Issued'
-                              : courseEligibilityMap[courseId].statusLabel}
-                          </Badge>
+                    {courseHasModules(c, enr) && (
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 space-y-2">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="font-semibold text-slate-600 dark:text-slate-400">Course Progress</span>
+                          <span className="font-bold text-brand-600 dark:text-brand-400">
+                            {progress}% • {enr.completed_sessions || 0}/{enr.total_sessions || 0} Sessions
+                          </span>
                         </div>
-                      )}
-                    </div>
+                        <ProgressBar value={progress} size="sm" />
+                        {courseEligibilityMap[courseId] && (
+                          <div className="flex items-center justify-between pt-1 text-[11px]">
+                            <span className="text-slate-500 font-medium">Certificate Status</span>
+                            <Badge
+                              variant={
+                                courseEligibilityMap[courseId].alreadyIssued ||
+                                courseEligibilityMap[courseId].eligible
+                                  ? 'success'
+                                  : 'warning'
+                              }
+                            >
+                              {courseEligibilityMap[courseId].alreadyIssued
+                                ? 'Certificate Issued'
+                                : courseEligibilityMap[courseId].statusLabel}
+                            </Badge>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </Card>
                 );
               })}
@@ -579,7 +596,7 @@ export const StudentDashboard: React.FC = () => {
                       className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm transition-all ${
                         isLive
                           ? 'border-brand-500 bg-brand-50/20 dark:bg-brand-950/20'
-                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                          : 'border-emerald-200/75 dark:border-emerald-800/45 bg-emerald-50/45 dark:bg-emerald-950/25'
                       }`}
                     >
                       <div className="space-y-1">

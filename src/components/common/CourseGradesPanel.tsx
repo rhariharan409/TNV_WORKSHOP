@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { dataProvider } from '../../lib/dataProvider';
 import { exportToCSV } from '../../lib/csvExport';
+import {
+  isCourseGradeAwaitingFinalExam,
+  isCourseGradeNotStarted,
+} from '../../lib/gradingUtils.js';
 import { useToast } from '../../context/ToastContext';
 import {
   CourseStudentGrade,
@@ -35,7 +39,9 @@ interface CourseGradesPanelProps {
 export const getGradeBadgeVariant = (
   letter: string,
   passed: boolean
-): 'success' | 'brand' | 'warning' | 'destructive' => {
+): 'success' | 'brand' | 'warning' | 'destructive' | 'outline' => {
+  if (letter === 'Not Started') return 'outline';
+  if (letter === 'Attend Final Exam') return 'warning';
   if (!passed || letter === 'F') return 'destructive';
   if (letter === 'A+' || letter === 'A') return 'success';
   if (letter === 'B+' || letter === 'B') return 'brand';
@@ -174,7 +180,12 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
         return false;
       }
       if (statusFilter === 'passed' && !g.passed) return false;
-      if (statusFilter === 'failed' && g.passed) return false;
+      if (
+        statusFilter === 'failed' &&
+        (g.passed || isCourseGradeNotStarted(g) || isCourseGradeAwaitingFinalExam(g))
+      ) {
+        return false;
+      }
       if (statusFilter === 'provisional' && !g.is_provisional) return false;
       if (statusFilter === 'final' && g.is_provisional) return false;
       if (gradeFilter !== 'all' && g.grade_letter !== gradeFilter) return false;
@@ -388,6 +399,10 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                       <td className="p-3.5 text-center">
                         {row.exam_pct === null ? (
                           <span className="text-slate-400">—</span>
+                        ) : isCourseGradeAwaitingFinalExam(row) ? (
+                          <span className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold italic">
+                            Not attempted
+                          </span>
                         ) : (
                           <span className="font-semibold">{row.exam_pct}%</span>
                         )}
@@ -414,30 +429,46 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                         )}
                       </td>
                       <td className="p-3.5 text-center font-black text-slate-900 dark:text-white">
-                        {row.final_score}%
+                        {isCourseGradeAwaitingFinalExam(row) ? '—' : `${row.final_score}%`}
                       </td>
                       <td className="p-3.5 text-center">
-                        <Badge variant={getGradeBadgeVariant(row.grade_letter, row.passed)}>
-                          {row.grade_letter}
-                        </Badge>
+                        {isCourseGradeAwaitingFinalExam(row) ? (
+                          <Badge variant="warning">Attend Final Exam</Badge>
+                        ) : isCourseGradeNotStarted(row) ? (
+                          <Badge variant="outline">Not Started</Badge>
+                        ) : (
+                          <Badge variant={getGradeBadgeVariant(row.grade_letter, row.passed)}>
+                            {row.grade_letter}
+                          </Badge>
+                        )}
                       </td>
                       <td className="p-3.5 text-right">
                         <div className="inline-flex flex-col items-end gap-1">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              row.passed
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                            }`}
-                          >
-                            {row.passed ? (
-                              <CheckCircle2 className="w-3 h-3" />
-                            ) : (
-                              <XCircle className="w-3 h-3" />
-                            )}
-                            {row.passed ? 'Passed' : 'Failed'}
-                          </span>
-                          {row.is_provisional && (
+                          {isCourseGradeAwaitingFinalExam(row) ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                              <Clock className="w-3 h-3" /> Final Exam Pending
+                            </span>
+                          ) : isCourseGradeNotStarted(row) ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              <Clock className="w-3 h-3" /> Not Started
+                            </span>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                row.passed
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                              }`}
+                            >
+                              {row.passed ? (
+                                <CheckCircle2 className="w-3 h-3" />
+                              ) : (
+                                <XCircle className="w-3 h-3" />
+                              )}
+                              {row.passed ? 'Passed' : 'Failed'}
+                            </span>
+                          )}
+                          {row.is_provisional && !isCourseGradeNotStarted(row) && !isCourseGradeAwaitingFinalExam(row) && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                               <Clock className="w-2.5 h-2.5" /> Provisional
                             </span>
@@ -462,16 +493,28 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                       <p className="text-[11px] text-slate-500 truncate">{row.student_email}</p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <Badge variant={getGradeBadgeVariant(row.grade_letter, row.passed)}>
-                        {row.grade_letter} ({row.final_score}%)
-                      </Badge>
+                      {isCourseGradeAwaitingFinalExam(row) ? (
+                        <Badge variant="warning">Attend Final Exam</Badge>
+                      ) : isCourseGradeNotStarted(row) ? (
+                        <Badge variant="outline">Not Started</Badge>
+                      ) : (
+                        <Badge variant={getGradeBadgeVariant(row.grade_letter, row.passed)}>
+                          {row.grade_letter} ({row.final_score}%)
+                        </Badge>
+                      )}
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl">
                     <div>
                       <span className="text-slate-400">Exam:</span>{' '}
-                      <span className="font-bold">{row.exam_pct === null ? '—' : `${row.exam_pct}%`}</span>
+                      <span className="font-bold">
+                        {isCourseGradeAwaitingFinalExam(row)
+                          ? 'Pending'
+                          : row.exam_pct === null
+                          ? '—'
+                          : `${row.exam_pct}%`}
+                      </span>
                     </div>
                     <div>
                       <span className="text-slate-400">Assign:</span>{' '}
@@ -496,10 +539,18 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                       Progress: <strong>{Math.round(row.progress_percentage)}%</strong>
                     </span>
                     <div className="flex items-center gap-1.5">
-                      {row.is_provisional && <Badge variant="warning">Provisional</Badge>}
-                      <Badge variant={row.passed ? 'success' : 'destructive'}>
-                        {row.passed ? 'Passed' : 'Failed'}
-                      </Badge>
+                      {isCourseGradeAwaitingFinalExam(row) ? (
+                        <Badge variant="warning">Final Exam Pending</Badge>
+                      ) : isCourseGradeNotStarted(row) ? (
+                        <Badge variant="outline">Not Started</Badge>
+                      ) : (
+                        <>
+                          {row.is_provisional && <Badge variant="warning">Provisional</Badge>}
+                          <Badge variant={row.passed ? 'success' : 'destructive'}>
+                            {row.passed ? 'Passed' : 'Failed'}
+                          </Badge>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
