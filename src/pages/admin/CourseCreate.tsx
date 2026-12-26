@@ -3734,10 +3734,34 @@ export const AdminCourseCreate: React.FC = () => {
                     (tpl.template_name || '').toLowerCase().includes(q)
                   )
                 : uploadedTemplates;
+              const isOrphanedTemplate = Boolean(
+                selectedCertificateTemplateId &&
+                certificateTemplates.length > 0 &&
+                !certificateTemplates.some((tpl) => tpl.id === selectedCertificateTemplateId)
+              );
               const isDefaultSelected = !selectedCertificateTemplateId;
 
               return (
                 <div className="space-y-4">
+                  {isOrphanedTemplate && (
+                    <div className="p-4 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+                      <div className="space-y-0.5">
+                        <p className="font-bold">Assigned certificate template could not be found</p>
+                        <p>
+                          The template previously linked to this course was removed or missing from the database. Choose Default or select another uploaded template below.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setSelectedCertificateTemplateId('')}
+                        className="shrink-0 bg-white dark:bg-slate-900"
+                      >
+                        Switch to Default
+                      </Button>
+                    </div>
+                  )}
                   {/* Option 1: Default Built-in Certificate */}
                   <div
                     onClick={() => setSelectedCertificateTemplateId('')}
@@ -3999,14 +4023,27 @@ export const AdminCourseCreate: React.FC = () => {
                 const tmpl = selectedCertificateTemplateId
                   ? certificateTemplates.find((t) => t.id === selectedCertificateTemplateId)
                   : null;
+                const isOrphaned = Boolean(
+                  selectedCertificateTemplateId &&
+                  certificateTemplates.length > 0 &&
+                  !tmpl
+                );
                 return (
                   <div>
                     <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                      {tmpl ? tmpl.template_name : 'Default Built-in Certificate'}
+                      {isOrphaned
+                        ? 'Missing / Deleted Template (select a template in Step 4)'
+                        : tmpl
+                        ? tmpl.template_name
+                        : 'Default Built-in Certificate'}
                     </p>
                     <div className="flex flex-wrap gap-2 text-xs text-slate-500 pt-1">
                       <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold">
-                        {tmpl?.file_path ? 'Uploaded 3:2 Template' : 'Default Built-in Layout'}
+                        {isOrphaned
+                          ? 'Template Missing'
+                          : tmpl?.file_path
+                          ? 'Uploaded 3:2 Template'
+                          : 'Default Built-in Layout'}
                       </span>
                       {place.trim() && (
                         <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold">

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import { RETURN_TO_STORAGE_KEY, sanitizeReturnToPath } from '../../lib/courseBookUtils';
 import { Loader2, AlertCircle, ArrowLeft, RefreshCw } from 'lucide-react';
 
 export const AuthCallback: React.FC = () => {
@@ -104,14 +105,35 @@ export const AuthCallback: React.FC = () => {
           console.warn('log_login_event RPC notice:', e);
         }
 
-        // 5. Navigate directly to dashboard (no intermediate form)
+        // 5. Navigate to pending returnTo if permitted for user role, else dashboard
         if (isMounted) {
-          if (isAdmin) {
-            navigate('/admin/dashboard', { replace: true });
-          } else if (isInstructor) {
-            navigate('/instructor/dashboard', { replace: true });
+          let storedReturnTo: string | null = null;
+          try {
+            const urlReturnTo = new URLSearchParams(window.location.search).get('returnTo');
+            storedReturnTo =
+              sanitizeReturnToPath(urlReturnTo) ||
+              sanitizeReturnToPath(sessionStorage.getItem(RETURN_TO_STORAGE_KEY));
+            sessionStorage.removeItem(RETURN_TO_STORAGE_KEY);
+          } catch {
+            storedReturnTo = null;
+          }
+
+          if (isInstructor) {
+            const target =
+              storedReturnTo && storedReturnTo.startsWith('/instructor')
+                ? storedReturnTo
+                : '/instructor/dashboard';
+            navigate(target, { replace: true });
+          } else if (isAdmin) {
+            navigate(storedReturnTo || '/admin/dashboard', { replace: true });
           } else {
-            navigate('/student/dashboard', { replace: true });
+            const target =
+              storedReturnTo &&
+              !storedReturnTo.startsWith('/admin') &&
+              !storedReturnTo.startsWith('/instructor')
+                ? storedReturnTo
+                : '/student/dashboard';
+            navigate(target, { replace: true });
           }
         }
       } catch (err: any) {

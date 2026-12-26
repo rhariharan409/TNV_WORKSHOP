@@ -38,6 +38,7 @@ import {
   type AutoCertTriggerSource,
 } from './autoCertificateTrigger';
 import {
+  CourseBookModuleSummary,
   Workshop,
   WorkshopEnrollment,
   Payment,
@@ -882,6 +883,109 @@ export const dataProvider = {
       }) as Course[];
     }
     return [];
+  },
+
+  async getPublicCourseEnrollmentCounts(): Promise<Record<string, number>> {
+    const counts: Record<string, number> = {};
+    if (!isSupabaseConfigured()) return counts;
+
+    try {
+      const { data, error } = await supabase.rpc('get_public_course_enrollment_counts');
+      if (!error && Array.isArray(data)) {
+        data.forEach((row: any) => {
+          if (row?.course_id) {
+            counts[String(row.course_id)] = Number(row.enrolled_count ?? 0) || 0;
+          }
+        });
+      }
+    } catch (err) {
+      console.warn('getPublicCourseEnrollmentCounts fallback notice:', err);
+    }
+
+    return counts;
+  },
+
+  async getPublishedCourseBookModules(
+    courseIds: string[]
+  ): Promise<Record<string, CourseBookModuleSummary[]>> {
+    const cleanIds = Array.from(new Set((courseIds || []).filter(Boolean)));
+    const result: Record<string, CourseBookModuleSummary[]> = {};
+    cleanIds.forEach((id) => {
+      result[id] = [];
+    });
+    if (cleanIds.length === 0 || !isSupabaseConfigured()) {
+      return result;
+    }
+
+    try {
+      const { data, error } = await supabase.rpc('get_public_course_book_modules', {
+        p_course_ids: cleanIds,
+      });
+      if (!error && Array.isArray(data)) {
+        data.forEach((row: any) => {
+          const cId = String(row.course_id || '');
+          if (!cId) return;
+          if (!result[cId]) result[cId] = [];
+          result[cId].push({
+            id: String(row.module_id),
+            course_id: cId,
+            title: String(row.module_title || ''),
+            order_index: Number(row.order_index ?? 0),
+            session_count: Number(row.session_count ?? 0),
+          });
+        });
+        Object.keys(result).forEach((cId) => {
+          result[cId].sort((a, b) => a.order_index - b.order_index);
+        });
+        return result;
+      }
+    } catch {
+      // Fall back to direct published queries below if RPC is not deployed yet
+    }
+
+    try {
+      const { data: mods, error: modErr } = await supabase
+        .from('modules')
+        .select('id, course_id, title, order_index, is_published')
+        .in('course_id', cleanIds)
+        .eq('is_published', true)
+        .order('order_index');
+
+      if (modErr || !mods || mods.length === 0) {
+        return result;
+      }
+
+      const modIds = mods.map((m: any) => m.id);
+      const { data: sess } = await supabase
+        .from('sessions')
+        .select('id, module_id, is_published')
+        .in('module_id', modIds)
+        .eq('is_published', true);
+
+      const sessCountByMod: Record<string, number> = {};
+      (sess || []).forEach((s: any) => {
+        sessCountByMod[s.module_id] = (sessCountByMod[s.module_id] || 0) + 1;
+      });
+
+      mods.forEach((m: any) => {
+        if (!result[m.course_id]) result[m.course_id] = [];
+        result[m.course_id].push({
+          id: m.id,
+          course_id: m.course_id,
+          title: m.title,
+          order_index: Number(m.order_index ?? 0),
+          session_count: sessCountByMod[m.id] || 0,
+        });
+      });
+
+      Object.keys(result).forEach((cId) => {
+        result[cId].sort((a, b) => a.order_index - b.order_index);
+      });
+    } catch (err) {
+      console.warn('getPublishedCourseBookModules fallback notice:', err);
+    }
+
+    return result;
   },
 
   async getCourseById(courseId: string): Promise<Course | null> {
@@ -6802,6 +6906,13 @@ export const dataProvider = {
 
   async deleteCertificateTemplate(id: string): Promise<void> {
     if (isSupabaseConfigured()) {
+      // Explicitly revert any assigned courses back to Default (NULL) so courses never hold
+      // an orphaned template UUID if the database column was created without ON DELETE SET NULL.
+      await supabase
+        .from('courses')
+        .update({ certificate_template_id: null, updated_at: new Date().toISOString() })
+        .eq('certificate_template_id', id);
+
       const { data, error } = await supabase
         .from('certificate_templates')
         .delete()

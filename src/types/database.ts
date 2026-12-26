@@ -220,6 +220,14 @@ export interface Course {
   sessions_count?: number;
 }
 
+export interface CourseBookModuleSummary {
+  id: string;
+  course_id: string;
+  title: string;
+  order_index: number;
+  session_count: number;
+}
+
 export interface CourseCategory {
   id: string;
   name: string;

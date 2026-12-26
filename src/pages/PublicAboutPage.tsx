@@ -126,20 +126,20 @@ export const PublicAboutPage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
             {/* Left Column: Hero Copy */}
             <div className="lg:col-span-6 space-y-5 sm:space-y-6 text-left">
-              <div className="space-y-1.5">
-                <p className="font-tamil text-base sm:text-xl font-bold text-tnv-yellow tracking-wide">
+              <div className="space-y-1">
+                <p className="font-tamil text-base sm:text-xl font-semibold text-tnv-yellow tracking-normal">
                   இயன்றதை இணைந்து செய்வோம்!
                 </p>
-                <p className="text-xs sm:text-sm font-semibold uppercase tracking-[0.16em] text-white/90">
+                <p className="text-sm font-semibold text-white/95 tracking-normal">
                   Let&apos;s learn together, serve together
                 </p>
               </div>
 
-              <h1 className="font-display text-3xl sm:text-5xl lg:text-[54px] font-black text-white leading-[1.1] tracking-tight">
+              <h1 className="font-display text-3xl sm:text-5xl lg:text-[54px] font-black text-white leading-[1.1] tracking-[-0.02em]">
                 Learn with purpose. Serve with pride.
               </h1>
 
-              <p className="text-sm sm:text-base lg:text-lg text-emerald-50/90 leading-relaxed max-w-xl">
+              <p className="text-sm sm:text-base lg:text-lg text-emerald-50/90 leading-relaxed tracking-normal max-w-xl">
                 Join the TNV Workshop to learn practical skills from expert instructors, earn
                 certificates, and grow into a leader your community can count on. Every course you
                 complete prepares you to serve better, in your district, your campus, and beyond.
@@ -156,8 +156,8 @@ export const PublicAboutPage: React.FC = () => {
                 </Link>
 
                 <Link
-                  to="/login"
-                  className="inline-flex items-center justify-center px-6 sm:px-7 py-3.5 rounded-full border-2 border-white/80 text-white hover:bg-white/10 font-bold text-sm sm:text-base transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-tnv-yellow"
+                  to="/#courses"
+                  className="inline-flex items-center justify-center px-6 sm:px-7 py-3.5 rounded-full bg-transparent border-2 border-white/80 text-white hover:bg-white/10 font-bold text-sm sm:text-base transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-tnv-yellow"
                 >
                   Explore Courses
                 </Link>

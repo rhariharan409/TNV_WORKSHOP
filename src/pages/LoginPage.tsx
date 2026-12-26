@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { AuthCardLayout } from '../components/common/AuthCardLayout';
 import { Mail, Lock, Eye, EyeOff, CheckCircle2, ArrowRight, LogOut, UserCheck, ShieldCheck, GraduationCap } from 'lucide-react';
-import { EMAIL_REGEX, isValidEmail } from '../lib/utils';
+import { EMAIL_REGEX } from '../lib/utils';
+import { RETURN_TO_STORAGE_KEY, sanitizeReturnToPath } from '../lib/courseBookUtils';
 
 interface LoginPageProps {
   defaultMode?: 'signin' | 'signup';
@@ -24,7 +25,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const from = (location.state as any)?.from?.pathname || null;
+  const [searchParams] = useSearchParams();
+  const returnToParam = sanitizeReturnToPath(searchParams.get('returnTo'));
+  const stateFrom = sanitizeReturnToPath((location.state as any)?.from?.pathname);
+  const from = returnToParam || stateFrom;
 
   // Sync mode if defaultMode changes
   useEffect(() => {
@@ -34,6 +38,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
   const handleGoogleAuth = async () => {
     setError(null);
     setIsLoading(true);
+    try {
+      if (typeof window !== 'undefined') {
+        if (from) {
+          sessionStorage.setItem(RETURN_TO_STORAGE_KEY, from);
+        } else {
+          sessionStorage.removeItem(RETURN_TO_STORAGE_KEY);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
     const res = await signInWithGoogle();
     if (!res.success) {
       setIsLoading(false);
@@ -71,10 +86,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
 
       const isInstructor = res.role === 'instructor';
 
-      if (isAdmin) {
-        navigate('/admin/dashboard', { replace: true });
-      } else if (isInstructor) {
-        navigate('/instructor/dashboard', { replace: true });
+      if (isInstructor) {
+        if (from && from.startsWith('/instructor')) {
+          navigate(from, { replace: true });
+        } else {
+          navigate('/instructor/dashboard', { replace: true });
+        }
+      } else if (isAdmin) {
+        navigate(from || '/admin/dashboard', { replace: true });
       } else if (from && !from.startsWith('/admin') && !from.startsWith('/instructor')) {
         navigate(from, { replace: true });
       } else {
@@ -139,10 +158,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
             <button
               onClick={() =>
                 navigate(
-                  isUserAdmin
-                    ? '/admin/dashboard'
-                    : isUserInstructor
-                    ? '/instructor/dashboard'
+                  isUserInstructor
+                    ? from && from.startsWith('/instructor')
+                      ? from
+                      : '/instructor/dashboard'
+                    : isUserAdmin
+                    ? from || '/admin/dashboard'
+                    : from && !from.startsWith('/admin') && !from.startsWith('/instructor')
+                    ? from
                     : '/student/dashboard',
                   {
                     replace: true,

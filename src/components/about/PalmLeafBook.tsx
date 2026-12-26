@@ -23,22 +23,16 @@ export interface PalmLeafBookProps {
 }
 
 const ENGRAVED_TEXT_STYLE: React.CSSProperties = {
-  color: '#3a2208',
-  textShadow: '0 1px 0 rgba(255, 242, 204, 0.45), 0 -0.5px 0 rgba(38, 20, 4, 0.2)',
+  color: 'var(--leaf-ink)',
 };
 
 const LEAF_BASE_STYLE: React.CSSProperties = {
-  backgroundImage: [
-    'radial-gradient(ellipse at 78% 24%, rgba(92, 52, 12, 0.14) 0%, transparent 52%)',
-    'radial-gradient(ellipse at 26% 80%, rgba(84, 46, 10, 0.12) 0%, transparent 48%)',
-    'radial-gradient(ellipse at 54% 48%, rgba(255, 238, 190, 0.18) 0%, transparent 65%)',
-    'repeating-linear-gradient(1.1deg, transparent 0px, transparent 3px, rgba(88, 48, 12, 0.06) 3.5px, transparent 4px)',
-    'repeating-linear-gradient(-0.6deg, transparent 0px, transparent 7px, rgba(120, 72, 20, 0.04) 7.5px, transparent 8px)',
-    'linear-gradient(176deg, #e0bd74 0%, #d8b46a 32%, #cfa252 72%, #c99a4b 100%)',
-  ].join(', '),
-  borderRadius: '18px 26px 20px 28px / 10px 14px 12px 16px',
+  backgroundImage:
+    'repeating-linear-gradient(0deg, var(--leaf-vein) 0 1px, transparent 1px 7px), linear-gradient(100deg, var(--leaf-a), var(--leaf-b))',
+  borderRadius: '16px',
+  borderColor: 'var(--leaf-frame)',
   boxShadow:
-    'inset 0 0 18px rgba(72, 38, 8, 0.36), inset 0 1px 0 rgba(255, 244, 210, 0.45), 0 12px 24px -8px rgba(0, 0, 0, 0.45)',
+    'inset 0 0 38px var(--leaf-edge), 0 18px 34px -8px rgba(6, 33, 17, 0.45)',
 };
 
 export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '' }) => {
@@ -212,32 +206,48 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
 
     return (
       <div
-        className="relative w-full h-full border border-[#7c4d16]/75 select-none overflow-hidden"
+        className="relative w-full h-full border select-none overflow-hidden"
         style={LEAF_BASE_STYLE}
       >
         {/* Two punched holes near the left side */}
         <div
           aria-hidden="true"
-          className="absolute left-[18px] sm:left-[24px] top-[27%] -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-[#072613] shadow-[inset_0_2px_4px_rgba(0,0,0,0.9),0_1px_0_rgba(255,244,205,0.45)] border border-[#5d360c]/60 z-10"
+          className="absolute left-[18px] sm:left-[24px] top-[27%] -translate-y-1/2 w-3.5 h-3.5 rounded-full border z-10"
+          style={{
+            backgroundColor: 'var(--leaf-hole)',
+            borderColor: 'var(--leaf-frame)',
+            boxShadow: 'inset 0 2px 4px rgba(0, 0, 0, 0.65)',
+          }}
         />
         <div
           aria-hidden="true"
-          className="absolute left-[18px] sm:left-[24px] top-[73%] -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-[#072613] shadow-[inset_0_2px_4px_rgba(0,0,0,0.9),0_1px_0_rgba(255,244,205,0.45)] border border-[#5d360c]/60 z-10"
+          className="absolute left-[18px] sm:left-[24px] top-[73%] -translate-y-1/2 w-3.5 h-3.5 rounded-full border z-10"
+          style={{
+            backgroundColor: 'var(--leaf-hole)',
+            borderColor: 'var(--leaf-frame)',
+            boxShadow: 'inset 0 2px 4px rgba(0, 0, 0, 0.65)',
+          }}
         />
 
-        {/* Ornamental inner manuscript border & engraved content */}
+        {/* Inner manuscript border & high-contrast content */}
         <div className="relative z-10 h-full pl-11 sm:pl-14 pr-3 sm:pr-4 py-2.5 sm:py-3">
-          <div className="h-full w-full rounded-[12px] border border-[#5a340b]/35 px-3 sm:px-5 py-2 sm:py-3 flex flex-col justify-between">
+          <div
+            className="h-full w-full rounded-xl border px-3 sm:px-5 py-2.5 sm:py-3 flex flex-col justify-between"
+            style={{ borderColor: 'var(--leaf-frame)' }}
+          >
             {/* Top Row: Heading (left) + Leaf Number (right) */}
-            <div className="flex items-center justify-between gap-2 border-b border-[#5a340b]/20 pb-1.5">
+            <div
+              className="flex items-center justify-between gap-2 border-b pb-1.5"
+              style={{ borderColor: 'var(--leaf-frame)' }}
+            >
               <span
-                className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider truncate"
+                className="text-sm font-semibold uppercase tracking-normal truncate"
                 style={ENGRAVED_TEXT_STYLE}
               >
                 {page.heading}
               </span>
               <span
-                className="font-mono text-[11px] sm:text-xs font-extrabold shrink-0"
+                className="font-mono text-sm font-semibold shrink-0 tracking-normal"
                 style={ENGRAVED_TEXT_STYLE}
               >
                 {formattedNumber}
@@ -248,24 +258,27 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
             {page.isCover ? (
               <div className="my-auto flex items-center gap-3 sm:gap-4 py-1">
                 {page.logoSrc && (
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#fff8e7] p-1.5 border-2 border-[#5a340b]/50 shadow-sm shrink-0 flex items-center justify-center">
+                  <div
+                    className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-white p-1.5 border-2 shadow-xs shrink-0 flex items-center justify-center"
+                    style={{ borderColor: 'var(--leaf-frame)' }}
+                  >
                     <img
                       src={page.logoSrc}
-                      alt={page.logoAlt || 'TNV Workshop Logo'}
+                      alt={page.logoAlt || 'Tamil Nadu Volunteers Logo'}
                       className="w-full h-full object-contain rounded-full"
                     />
                   </div>
                 )}
                 <div className="min-w-0 space-y-1">
                   <h2
-                    className="font-display text-xl sm:text-2xl md:text-[28px] font-black tracking-tight leading-tight"
+                    className="font-sans text-xl sm:text-2xl font-extrabold tracking-normal leading-tight"
                     style={ENGRAVED_TEXT_STYLE}
                   >
                     {page.highlight}
                   </h2>
                   {page.description && (
                     <p
-                      className="text-xs sm:text-sm font-bold tracking-wide"
+                      className="text-sm font-normal tracking-normal leading-snug"
                       style={ENGRAVED_TEXT_STYLE}
                     >
                       {page.description}
@@ -276,14 +289,14 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
             ) : (
               <div className="my-auto space-y-1.5 py-1">
                 <div
-                  className="font-display text-xl sm:text-2xl md:text-[28px] font-black tracking-tight leading-tight break-words"
+                  className="font-sans text-xl sm:text-2xl font-extrabold tracking-normal leading-tight break-words"
                   style={ENGRAVED_TEXT_STYLE}
                 >
                   {page.highlight}
                 </div>
                 {page.description && (
                   <p
-                    className="text-[11px] sm:text-[13px] leading-snug font-semibold"
+                    className="text-sm leading-snug font-normal tracking-normal"
                     style={ENGRAVED_TEXT_STYLE}
                   >
                     {page.description}
@@ -294,23 +307,27 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
                     <Link
                       to={page.ctaTo}
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#F5C518] hover:bg-[#E6B800] text-[#261404] border border-[#5a340b]/45 font-extrabold text-xs sm:text-sm shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3a2208]"
+                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-brand-yellow hover:bg-tnv-yellow-hover border font-bold text-sm shadow-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
+                      style={{ color: 'var(--leaf-ink)', borderColor: 'var(--leaf-frame)' }}
                     >
                       <span>{page.ctaLabel}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Bottom Row: Tamil Nadu Volunteers + tnv workshop */}
-            <div className="flex items-center justify-between gap-2 border-t border-[#5a340b]/20 pt-1.5 text-[10px] sm:text-[11px] font-bold">
+            {/* Bottom Row: Tamil Nadu Volunteers + Service & Learning */}
+            <div
+              className="flex items-center justify-between gap-2 border-t pt-1.5 text-sm font-semibold tracking-normal"
+              style={{ borderColor: 'var(--leaf-frame)' }}
+            >
               <span className="truncate" style={ENGRAVED_TEXT_STYLE}>
                 Tamil Nadu Volunteers
               </span>
-              <span className="shrink-0 tracking-wide" style={ENGRAVED_TEXT_STYLE}>
-                tnv workshop
+              <span className="shrink-0 tracking-normal" style={ENGRAVED_TEXT_STYLE}>
+                Learn &middot; Serve
               </span>
             </div>
           </div>
@@ -370,41 +387,36 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
       onBlurCapture={handleBlurCapture}
     >
       {/* Manuscript Bundle Stage */}
-      <div className="relative w-full max-w-[330px] sm:max-w-[490px] lg:max-w-[500px] xl:max-w-[540px] pt-2 pb-4 pr-3">
-        {/* Soft dark-wood / deep-green backdrop cushion shadow */}
+      <div className="relative w-full max-w-[330px] sm:max-w-[490px] lg:max-w-[520px] pt-1 pb-2 pr-3">
         <div
-          aria-hidden="true"
-          className="absolute inset-x-2 top-4 bottom-1 rounded-[24px] bg-[#04180c]/75 blur-md"
-        />
-
-        <div
-          className="relative w-full h-[242px] sm:h-[256px] md:h-[268px] cursor-pointer"
+          className="relative w-full h-[250px] sm:h-[268px] md:h-[280px] cursor-pointer"
           onClick={handleLeafTap}
           title="Tap palm leaf to turn to the next page"
         >
-          {/* 4 Stacked Underlying Leaf Edges */}
+          {/* Underlying Stacked Leaf Edges */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 translate-x-[10px] translate-y-[9px] rotate-[1.2deg] border border-[#5f3a10]/70"
+            className="absolute inset-0 translate-x-[9px] translate-y-[8px] rotate-[1deg] border rounded-2xl"
             style={{
-              background: 'linear-gradient(176deg, #a67830 0%, #8f6222 100%)',
-              borderRadius: '18px 26px 20px 28px / 10px 14px 12px 16px',
+              backgroundColor: 'var(--leaf-stack-2)',
+              borderColor: 'var(--leaf-frame)',
+              boxShadow: '0 22px 42px -10px rgba(6, 33, 17, 0.5)',
             }}
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 translate-x-[7px] translate-y-[6px] rotate-[0.8deg] border border-[#684012]/70"
+            className="absolute inset-0 translate-x-[6px] translate-y-[5px] rotate-[0.6deg] border rounded-2xl"
             style={{
-              background: 'linear-gradient(176deg, #b58438 0%, #9f6f29 100%)',
-              borderRadius: '18px 26px 20px 28px / 10px 14px 12px 16px',
+              backgroundColor: 'var(--leaf-stack-2)',
+              borderColor: 'var(--leaf-frame)',
             }}
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 translate-x-[4px] translate-y-[3px] rotate-[0.4deg] border border-[#724715]/70"
+            className="absolute inset-0 translate-x-[3px] translate-y-[2.5px] rotate-[0.3deg] border rounded-2xl"
             style={{
-              background: 'linear-gradient(176deg, #c29244 0%, #b17f34 100%)',
-              borderRadius: '18px 26px 20px 28px / 10px 14px 12px 16px',
+              backgroundColor: 'var(--leaf-stack-1)',
+              borderColor: 'var(--leaf-frame)',
             }}
           />
 
@@ -440,14 +452,14 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
             {/* Cord wrapping around left edge above top hole */}
             <path
               d="M14 58 C6 58, 6 72, 24 74"
-              stroke="#C9A86A"
+              stroke="var(--leaf-cord)"
               strokeWidth="4.5"
               strokeLinecap="round"
             />
             <path
               d="M14 58 C6 58, 6 72, 24 74"
-              stroke="#EAD7AE"
-              strokeWidth="2.5"
+              stroke="var(--leaf-frame)"
+              strokeWidth="2.2"
               strokeDasharray="4 4"
               strokeLinecap="round"
             />
@@ -455,14 +467,14 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
             {/* Main twisted cord running vertically between the two holes */}
             <path
               d="M24 72 C27 110, 21 155, 24 196"
-              stroke="#B88E4A"
+              stroke="var(--leaf-cord)"
               strokeWidth="5"
               strokeLinecap="round"
             />
             <path
               d="M24 72 C27 110, 21 155, 24 196"
-              stroke="#EFE0BC"
-              strokeWidth="2.5"
+              stroke="var(--leaf-frame)"
+              strokeWidth="2.2"
               strokeDasharray="5 5"
               strokeLinecap="round"
             />
@@ -470,77 +482,58 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
             {/* Cord wrapping into bottom hole */}
             <path
               d="M24 196 C8 198, 8 212, 22 214"
-              stroke="#B88E4A"
+              stroke="var(--leaf-cord)"
               strokeWidth="4.5"
               strokeLinecap="round"
             />
             <path
               d="M24 196 C8 198, 8 212, 22 214"
-              stroke="#EAD7AE"
-              strokeWidth="2.2"
+              stroke="var(--leaf-frame)"
+              strokeWidth="2"
               strokeDasharray="4 4"
               strokeLinecap="round"
             />
 
             {/* Knot at bottom hole exit */}
-            <ellipse cx="23" cy="214" rx="6.5" ry="5" fill="#D9BD82" stroke="#7A531E" strokeWidth="1.5" />
-            <ellipse cx="23" cy="214" rx="3" ry="2.2" fill="#EFE0BC" />
+            <ellipse cx="23" cy="214" rx="6.5" ry="5" fill="var(--leaf-cord)" stroke="var(--leaf-ink)" strokeWidth="1.5" />
+            <ellipse cx="23" cy="214" rx="2.8" ry="2" fill="var(--leaf-frame)" />
 
             {/* Hanging tassel strands */}
-            <path d="M21 219 Q17 238 14 256" stroke="#D9BD82" strokeWidth="2.4" strokeLinecap="round" />
-            <path d="M23 219 Q23 240 22 260" stroke="#EFE0BC" strokeWidth="2.4" strokeLinecap="round" />
-            <path d="M25 219 Q29 238 31 255" stroke="#C59E59" strokeWidth="2.4" strokeLinecap="round" />
+            <path d="M21 219 Q17 238 14 256" stroke="var(--leaf-cord)" strokeWidth="2.4" strokeLinecap="round" />
+            <path d="M23 219 Q23 240 22 260" stroke="var(--leaf-cord)" strokeWidth="2.4" strokeLinecap="round" />
+            <path d="M25 219 Q29 238 31 255" stroke="var(--leaf-frame)" strokeWidth="2.4" strokeLinecap="round" />
           </svg>
         </div>
       </div>
 
-      {/* Navigation Controls: Large Accessible Arrows, Dots & Page Indicator */}
-      <div className="flex flex-col items-center gap-2.5 w-full">
-        <div className="flex items-center justify-center gap-3 sm:gap-4">
-          <button
-            type="button"
-            onClick={handlePrev}
-            disabled={isTurning}
-            aria-label="Previous leaf"
-            className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-[#F5C518] text-white hover:text-slate-950 border border-white/25 transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C518]"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
+      {/* Navigation Controls: High-Contrast Arrows & "1 / 8" Counter */}
+      <div className="flex items-center justify-center gap-4 w-full pt-1">
+        <button
+          type="button"
+          onClick={handlePrev}
+          disabled={isTurning}
+          aria-label="Previous leaf"
+          className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/15 hover:bg-brand-yellow text-white hover:text-slate-950 border border-white/50 transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
 
-          {/* Page Dots */}
-          <div className="flex items-center gap-1.5" role="tablist" aria-label="Manuscript leaves">
-            {pages.map((p, idx) => {
-              const active = idx === currentIndex;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-label={`Go to page ${idx + 1}`}
-                  onClick={() => goToPage(idx)}
-                  className={`h-2.5 rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-                    active ? 'w-7 bg-[#F5C518]' : 'w-2.5 bg-white/35 hover:bg-white/65'
-                  }`}
-                />
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleNext}
-            disabled={isTurning}
-            aria-label="Next leaf"
-            className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-[#F5C518] text-white hover:text-slate-950 border border-white/25 transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C518]"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </div>
-
-        <p className="text-xs font-bold tracking-wide text-emerald-100/90" aria-live="polite">
-          Page {currentIndex + 1} of {totalPages}
+        <p
+          className="text-sm font-semibold tracking-normal text-white min-w-[3.5rem] text-center"
+          aria-live="polite"
+        >
+          {currentIndex + 1} / {totalPages}
         </p>
+
+        <button
+          type="button"
+          onClick={handleNext}
+          disabled={isTurning}
+          aria-label="Next leaf"
+          className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/15 hover:bg-brand-yellow text-white hover:text-slate-950 border border-white/50 transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
       </div>
     </div>
   );

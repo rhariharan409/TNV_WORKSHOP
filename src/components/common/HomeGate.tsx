@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { PublicAboutPage } from '../../pages/PublicAboutPage';
+import { LandingPage } from '../../pages/LandingPage';
+import { PublicNavbar } from './PublicNavbar';
+import { Footer } from './Footer';
 
 export function getPostLoginRedirectPath(role?: string | null, email?: string | null): string {
   const cleanEmail = (email || '').trim().toLowerCase();
@@ -73,5 +75,13 @@ export const HomeGate: React.FC = () => {
     return <Navigate to={targetPath} replace />;
   }
 
-  return <PublicAboutPage />;
+  return (
+    <div className="min-h-screen flex flex-col bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
+      <PublicNavbar />
+      <main className="flex-1">
+        <LandingPage />
+      </main>
+      <Footer />
+    </div>
+  );
 };

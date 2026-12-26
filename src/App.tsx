@@ -99,6 +99,7 @@ export function App() {
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/auth/callback" element={<AuthCallback />} />
             <Route path="/complete-registration" element={<Navigate to="/student/dashboard" replace />} />
+            <Route path="/verify-certificate" element={<VerifyCertificatePage />} />
             <Route path="/verify-certificate/:id" element={<VerifyCertificatePage />} />
             <Route path="/about" element={<PublicAboutPage />} />
             <Route path="/contact" element={<Navigate to="/" replace />} />
