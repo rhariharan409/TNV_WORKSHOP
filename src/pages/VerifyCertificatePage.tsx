@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { dataProvider } from '../lib/dataProvider';
+import { useLanguage } from '../context/LanguageContext';
 import {
   CERTIFICATE_DEFAULT_BADGE_TITLE,
   CERTIFICATE_DEFAULT_SIGNATORY_NAME,
@@ -16,6 +17,7 @@ import { Award, CheckCircle2, XCircle, Download, Search, ShieldCheck } from 'luc
 
 export const VerifyCertificatePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const { t } = useLanguage();
   const [searchId, setSearchId] = useState(id || '');
   const [verifiedCert, setVerifiedCert] = useState<any>(null);
   const [searched, setSearched] = useState(false);
@@ -95,11 +97,11 @@ export const VerifyCertificatePage: React.FC = () => {
       <div className="text-center space-y-3 max-w-xl mx-auto">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 text-xs font-semibold">
           <Award className="w-4 h-4 text-amber-600" />
-          <span>Certificate Verification</span>
+          <span>{t('verify.badge')}</span>
         </div>
-        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white">Verify TNV Workshop Certificate</h1>
+        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white">{t('verify.title')}</h1>
         <p className="text-xs text-slate-500">
-          Enter the certificate ID printed on the document to check its validity.
+          {t('verify.subtitle')}
         </p>
       </div>
 
@@ -109,12 +111,12 @@ export const VerifyCertificatePage: React.FC = () => {
           type="text"
           value={searchId}
           onChange={(e) => setSearchId(e.target.value)}
-          placeholder="Enter certificate ID (e.g. TNV-2026-C123456)"
+          placeholder={t('verify.placeholder')}
           className="flex-1 h-11 px-4 rounded-xl border border-slate-300 bg-white text-sm uppercase font-mono tracking-wider focus:outline-none focus:ring-2 focus:ring-brand-500 dark:border-slate-800 dark:bg-slate-900 dark:text-white"
           required
         />
         <Button type="submit" variant="primary" size="md" isLoading={isLoading} leftIcon={<Search className="w-4 h-4" />}>
-          Verify
+          {t('verify.button')}
         </Button>
       </form>
 

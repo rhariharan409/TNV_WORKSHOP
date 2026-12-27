@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { AuthCardLayout } from '../components/common/AuthCardLayout';
 import { ShieldCheck, ArrowRight } from 'lucide-react';
 
 export const RegisterPage: React.FC = () => {
   const { signInWithGoogle } = useAuth();
+  const { t } = useLanguage();
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -40,16 +42,16 @@ export const RegisterPage: React.FC = () => {
 
   return (
     <AuthCardLayout
-      welcomeTitle="Join TNV Workshop!"
-      welcomeSubtitle="Sign up with your Google account to access courses, assignments, and certificates."
+      welcomeTitle={t('auth.joinTitle')}
+      welcomeSubtitle={t('auth.joinSubtitle')}
     >
       <div className="space-y-5">
         <div className="text-center space-y-1">
           <h1 className="font-display text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-            Student Registration
+            {t('auth.studentRegistration')}
           </h1>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 leading-relaxed">
-            Tamil Nadu Volunteers (தமிழ்நாடு தன்னார்வலர்கள்) • TNV Workshop Academy
+            {t('nav.brandName')} ({t('nav.brandSub')}) • {t('footer.academy')}
           </p>
         </div>
 
@@ -62,10 +64,10 @@ export const RegisterPage: React.FC = () => {
         <div className="p-4 rounded-2xl bg-tnv-green-tint/80 dark:bg-emerald-950/40 border border-tnv-border dark:border-emerald-800 text-tnv-green-hover dark:text-emerald-300 text-xs space-y-2">
           <p className="font-bold flex items-center gap-1.5 text-xs">
             <ShieldCheck className="w-4 h-4 shrink-0 text-tnv-green dark:text-emerald-400" />
-            Verified Google Sign-In Required
+            {t('auth.verifiedGoogleRequired')}
           </p>
           <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-            Sign in securely with your verified Google account to immediately access your learning modules, assignments, and certificates.
+            {t('auth.verifiedGoogleDesc')}
           </p>
         </div>
 
@@ -93,13 +95,13 @@ export const RegisterPage: React.FC = () => {
               d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
             />
           </svg>
-          <span>{isLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
+          <span>{isLoading ? t('auth.connectingGoogle') : t('auth.continueWithGoogle')}</span>
         </button>
 
         <div className="text-center text-xs text-slate-500 dark:text-slate-400 font-medium">
-          <span>Already registered? </span>
+          <span>{t('auth.alreadyRegistered')} </span>
           <Link to="/login" className="text-tnv-green dark:text-emerald-400 font-bold hover:underline inline-flex items-center gap-1">
-            Sign In <ArrowRight className="w-3 h-3" />
+            {t('nav.login')} <ArrowRight className="w-3 h-3" />
           </Link>
         </div>
       </div>

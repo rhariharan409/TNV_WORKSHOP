@@ -932,6 +932,7 @@ export const dataProvider = {
             title: String(row.module_title || ''),
             order_index: Number(row.order_index ?? 0),
             session_count: Number(row.session_count ?? 0),
+            translations: row.translations && typeof row.translations === 'object' ? row.translations : null,
           });
         });
         Object.keys(result).forEach((cId) => {
@@ -944,12 +945,23 @@ export const dataProvider = {
     }
 
     try {
-      const { data: mods, error: modErr } = await supabase
+      let { data: mods, error: modErr } = await supabase
         .from('modules')
-        .select('id, course_id, title, order_index, is_published')
+        .select('id, course_id, title, order_index, is_published, translations')
         .in('course_id', cleanIds)
         .eq('is_published', true)
         .order('order_index');
+
+      if (modErr && modErr.message.includes('translations')) {
+        const retryMods = await supabase
+          .from('modules')
+          .select('id, course_id, title, order_index, is_published')
+          .in('course_id', cleanIds)
+          .eq('is_published', true)
+          .order('order_index');
+        mods = retryMods.data as any;
+        modErr = retryMods.error;
+      }
 
       if (modErr || !mods || mods.length === 0) {
         return result;
@@ -975,6 +987,7 @@ export const dataProvider = {
           title: m.title,
           order_index: Number(m.order_index ?? 0),
           session_count: sessCountByMod[m.id] || 0,
+          translations: m.translations && typeof m.translations === 'object' ? m.translations : null,
         });
       });
 
@@ -1126,10 +1139,11 @@ export const dataProvider = {
         what_you_will_learn: course.what_you_will_learn || [],
         course_code: course.course_code || null,
         certificate_template_id: course.certificate_template_id || null,
+        translations: course.translations || {},
       };
 
       // 1. Attempt insert, stripping ONLY unmigrated optional metadata columns if schema cache lacks them
-      const optionalCourseCols = ['duration_hours', 'what_you_will_learn', 'course_code'];
+      const optionalCourseCols = ['duration_hours', 'what_you_will_learn', 'course_code', 'translations'];
       const insertPayload: Record<string, any> = { ...extendedPayload };
       let insertResult = await supabase
         .from('courses')
@@ -1219,7 +1233,7 @@ export const dataProvider = {
       delete payload.sessions_count;
       delete payload.first_published_at;
 
-      const optionalCourseCols = ['duration_hours', 'what_you_will_learn', 'course_code'];
+      const optionalCourseCols = ['duration_hours', 'what_you_will_learn', 'course_code', 'translations'];
       let updateResult = await supabase
         .from('courses')
         .update(payload)
@@ -1515,19 +1529,28 @@ export const dataProvider = {
     return urlData.publicUrl;
   },
 
-  async createModule(courseId: string, title: string, description?: string, orderIndex?: number): Promise<Module> {
+  async createModule(courseId: string, title: string, description?: string, orderIndex?: number, translations?: Record<string, any> | null): Promise<Module> {
     if (isSupabaseConfigured()) {
-      const { data, error } = await supabase
+      const insertRow: any = {
+        course_id: courseId,
+        title,
+        description: description || '',
+        order_index: orderIndex || 1,
+        is_published: true,
+        ...(translations ? { translations } : {}),
+      };
+      let { data, error } = await supabase
         .from('modules')
-        .insert({
-          course_id: courseId,
-          title,
-          description: description || '',
-          order_index: orderIndex || 1,
-          is_published: true,
-        })
+        .insert(insertRow)
         .select()
         .single();
+
+      if (error && error.message.includes('translations')) {
+        delete insertRow.translations;
+        const retry = await supabase.from('modules').insert(insertRow).select().single();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error) throw new Error(`Failed to create module: ${error.message}`);
       return data;
@@ -1537,10 +1560,16 @@ export const dataProvider = {
 
   async updateModule(id: string, updates: Partial<Module>): Promise<void> {
     if (isSupabaseConfigured()) {
-      const { error } = await supabase
+      const payload: any = { ...updates };
+      let { error } = await supabase
         .from('modules')
-        .update(updates)
+        .update(payload)
         .eq('id', id);
+      if (error && error.message.includes('translations')) {
+        delete payload.translations;
+        const retry = await supabase.from('modules').update(payload).eq('id', id);
+        error = retry.error;
+      }
       if (error) throw new Error(`Failed to update module: ${error.message}`);
       return;
     }
@@ -1558,21 +1587,30 @@ export const dataProvider = {
 
   async createSession(moduleId: string, data: Partial<Session>): Promise<Session> {
     if (isSupabaseConfigured()) {
-      const { data: created, error } = await supabase
+      const insertRow: any = {
+        module_id: moduleId,
+        title: data.title || 'Untitled Session',
+        description: data.description || '',
+        session_type: data.session_type || 'lecture',
+        order_index: data.order_index || 1,
+        duration_minutes: data.duration_minutes || 45,
+        drive_folder_url: data.drive_folder_url || null,
+        drive_folder_id: data.drive_folder_id || null,
+        is_published: true,
+        ...(data.translations ? { translations: data.translations } : {}),
+      };
+      let { data: created, error } = await supabase
         .from('sessions')
-        .insert({
-          module_id: moduleId,
-          title: data.title || 'Untitled Session',
-          description: data.description || '',
-          session_type: data.session_type || 'lecture',
-          order_index: data.order_index || 1,
-          duration_minutes: data.duration_minutes || 45,
-          drive_folder_url: data.drive_folder_url || null,
-          drive_folder_id: data.drive_folder_id || null,
-          is_published: true,
-        })
+        .insert(insertRow)
         .select()
         .single();
+
+      if (error && error.message.includes('translations')) {
+        delete insertRow.translations;
+        const retry = await supabase.from('sessions').insert(insertRow).select().single();
+        created = retry.data;
+        error = retry.error;
+      }
 
       if (error) throw new Error(`Failed to create session: ${error.message}`);
       return created;
@@ -1605,7 +1643,12 @@ export const dataProvider = {
       delete payload.video_links;
       delete payload.materials;
 
-      const { error } = await supabase.from('sessions').update(payload).eq('id', id);
+      let { error } = await supabase.from('sessions').update(payload).eq('id', id);
+      if (error && error.message.includes('translations')) {
+        delete payload.translations;
+        const retry = await supabase.from('sessions').update(payload).eq('id', id);
+        error = retry.error;
+      }
       if (error) throw new Error(`Failed to update session: ${error.message}`);
       return;
     }
@@ -3920,23 +3963,32 @@ export const dataProvider = {
       let questions: any[] | null = null;
       const { data: extQuestions, error: extQError } = await supabase
         .from('quiz_questions')
-        .select('id, quiz_id, question_text, question_type, options, correct_option_index, correct_option_indices, accepted_answers, expected_answer, marks, order_index, explanation')
+        .select('id, quiz_id, question_text, question_type, options, correct_option_index, correct_option_indices, accepted_answers, expected_answer, marks, order_index, explanation, translations')
         .in('quiz_id', quizIds)
         .order('order_index', { ascending: true });
 
       if (!extQError) {
         questions = extQuestions;
       } else {
-        const { data: legacyQuestions, error: qError } = await supabase
+        const { data: fallbackExtQuestions, error: fallbackExtErr } = await supabase
           .from('quiz_questions')
-          .select('id, quiz_id, question_text, options, correct_option_index, marks, order_index, explanation')
+          .select('id, quiz_id, question_text, question_type, options, correct_option_index, correct_option_indices, accepted_answers, expected_answer, marks, order_index, explanation')
           .in('quiz_id', quizIds)
           .order('order_index', { ascending: true });
+        if (!fallbackExtErr) {
+          questions = fallbackExtQuestions;
+        } else {
+          const { data: legacyQuestions, error: qError } = await supabase
+            .from('quiz_questions')
+            .select('id, quiz_id, question_text, options, correct_option_index, marks, order_index, explanation')
+            .in('quiz_id', quizIds)
+            .order('order_index', { ascending: true });
 
-        if (qError) {
-          console.error('Error fetching quiz questions:', qError);
+          if (qError) {
+            console.error('Error fetching quiz questions:', qError);
+          }
+          questions = legacyQuestions;
         }
-        questions = legacyQuestions;
       }
 
       // Fetch attempts for authenticated student
@@ -4237,6 +4289,7 @@ export const dataProvider = {
             max_attempts: exam.max_attempts !== undefined ? exam.max_attempts : 2,
             shuffle_questions: exam.shuffle_questions !== undefined ? exam.shuffle_questions : true,
             show_answer_review: exam.show_answer_review !== undefined ? exam.show_answer_review : false,
+            ...(exam.translations ? { translations: exam.translations } : {}),
           })
           .select('*, course:courses(*)')
           .single();
@@ -4315,6 +4368,7 @@ export const dataProvider = {
             max_attempts: exam.max_attempts,
             shuffle_questions: exam.shuffle_questions,
             show_answer_review: exam.show_answer_review,
+            ...(exam.translations !== undefined ? { translations: exam.translations } : {}),
           })
           .eq('id', examId)
           .select('*, course:courses(*)')
@@ -4594,17 +4648,38 @@ export const dataProvider = {
     options: string[];
     marks: number;
     order_index: number;
+    translations?: Record<string, any> | null;
   }>> {
     if (isSupabaseConfigured()) {
-      const { data, error } = await supabase.rpc('get_exam_questions', {
-        p_attempt_id: attemptId,
-      });
+      const [{ data, error }, { data: trData }] = await Promise.all([
+        supabase.rpc('get_exam_questions', {
+          p_attempt_id: attemptId,
+        }),
+        supabase
+          .rpc('get_exam_question_translations', {
+            p_attempt_id: attemptId,
+          })
+          .then((res) => res, () => ({ data: null, error: null })),
+      ]);
 
       if (error) {
         console.error('get_exam_questions error:', error);
         throw new Error(error.message || 'Failed to load exam questions.');
       }
-      return (data || []) as any;
+
+      const trMap = new Map<string, any>();
+      if (Array.isArray(trData)) {
+        trData.forEach((row: any) => {
+          if (row?.id && row?.translations) {
+            trMap.set(String(row.id), row.translations);
+          }
+        });
+      }
+
+      return ((data || []) as any[]).map((q) => ({
+        ...q,
+        translations: q.translations || trMap.get(String(q.id)) || null,
+      }));
     }
     throw new Error('Supabase is not configured');
   },
@@ -4923,18 +4998,27 @@ export const dataProvider = {
   async createExamQuestion(question: Partial<ExamQuestion>): Promise<ExamQuestion> {
     clearInstructorCache();
     if (isSupabaseConfigured()) {
-      const { data, error } = await supabase
+      const insertRow: any = {
+        exam_id: question.exam_id,
+        question_text: question.question_text,
+        options: question.options,
+        correct_option_index: question.correct_option_index ?? 0,
+        marks: question.marks ?? 2,
+        order_index: question.order_index ?? 1,
+        ...(question.translations ? { translations: question.translations } : {}),
+      };
+      let { data, error } = await supabase
         .from('exam_questions')
-        .insert({
-          exam_id: question.exam_id,
-          question_text: question.question_text,
-          options: question.options,
-          correct_option_index: question.correct_option_index ?? 0,
-          marks: question.marks ?? 2,
-          order_index: question.order_index ?? 1,
-        })
+        .insert(insertRow)
         .select('*')
         .single();
+
+      if (error && error.message.includes('translations')) {
+        delete insertRow.translations;
+        const retry = await supabase.from('exam_questions').insert(insertRow).select('*').single();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error) {
         console.error('Error creating exam question:', error);
@@ -4950,6 +5034,7 @@ export const dataProvider = {
       correct_option_index: question.correct_option_index ?? 0,
       marks: question.marks ?? 2,
       order_index: question.order_index ?? 1,
+      translations: question.translations || null,
     };
     const key = `tnv_exam_questions_${question.exam_id}`;
     const list = JSON.parse(localStorage.getItem(key) || '[]');
@@ -4967,13 +5052,26 @@ export const dataProvider = {
       if (question.correct_option_index !== undefined) updateData.correct_option_index = question.correct_option_index;
       if (question.marks !== undefined) updateData.marks = question.marks;
       if (question.order_index !== undefined) updateData.order_index = question.order_index;
+      if (question.translations !== undefined) updateData.translations = question.translations;
 
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('exam_questions')
         .update(updateData)
         .eq('id', questionId)
         .select('*')
         .single();
+
+      if (error && error.message.includes('translations')) {
+        delete updateData.translations;
+        const retry = await supabase
+          .from('exam_questions')
+          .update(updateData)
+          .eq('id', questionId)
+          .select('*')
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error) {
         console.error('Error updating exam question:', error);

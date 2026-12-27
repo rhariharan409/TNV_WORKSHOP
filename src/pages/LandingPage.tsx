@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { dataProvider } from '../lib/dataProvider';
+import { useLanguage } from '../context/LanguageContext';
+import { localizeCourse, localizeModule } from '../lib/localization';
 import { Course, CourseBookModuleSummary } from '../types/database';
 import { formatCourseDurationDisplay } from '../lib/courseUtils';
 import { getCardAccent, cn } from '../lib/utils';
@@ -98,12 +100,33 @@ const HERO_STATS = [
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
+  const { language, t } = useLanguage();
   const [courses, setCourses] = useState<Course[]>([]);
   const [modulesByCourse, setModulesByCourse] = useState<Record<string, CourseBookModuleSummary[]>>({});
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [verifyCertId, setVerifyCertId] = useState('');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const location = useLocation();
+
+  const heroStats = [
+    { value: '10,000+', label: t('landing.statVolunteers') },
+    { value: '1 lakh+', label: t('landing.statYouth') },
+    { value: '100', label: t('landing.statTuition') },
+    { value: '89,000', label: t('landing.statTrained') },
+  ];
+
+  const localizedCourses = React.useMemo(
+    () => courses.map((course) => localizeCourse(course, language)),
+    [courses, language]
+  );
+
+  const localizedModulesByCourse = React.useMemo(() => {
+    const out: Record<string, CourseBookModuleSummary[]> = {};
+    Object.entries(modulesByCourse).forEach(([cid, list]) => {
+      out[cid] = (list || []).map((mod) => localizeModule(mod, language));
+    });
+    return out;
+  }, [modulesByCourse, language]);
 
   useEffect(() => {
     document.title = 'TNV Workshop | Tamil Nadu Volunteers';
@@ -174,23 +197,23 @@ export const LandingPage: React.FC = () => {
   const howItWorksSteps = [
     {
       num: 1,
-      title: 'Register and enroll',
-      desc: 'Sign up with your college details and pick a course.',
+      title: t('how.step1Title'),
+      desc: t('how.step1Desc'),
     },
     {
       num: 2,
-      title: 'Learn at your own pace',
-      desc: 'Recorded lessons and notes, plus live sessions with the instructor.',
+      title: t('how.step2Title'),
+      desc: t('how.step2Desc'),
     },
     {
       num: 3,
-      title: 'Practice and get reviewed',
-      desc: 'Submit assignments for review. Take the exam if your course has one.',
+      title: t('how.step3Title'),
+      desc: t('how.step3Desc'),
     },
     {
       num: 4,
-      title: 'Get your certificate',
-      desc: 'Complete all modules and receive a certificate anyone can verify online.',
+      title: t('how.step4Title'),
+      desc: t('how.step4Desc'),
     },
   ];
 
@@ -204,22 +227,10 @@ export const LandingPage: React.FC = () => {
   ];
 
   const faqs = [
-    {
-      q: 'How does payment verification work?',
-      a: 'After selecting a paid course, pay via UPI and submit your payment proof. Our team verifies the transaction and unlocks your course access.',
-    },
-    {
-      q: 'Are the video lectures pre-recorded or live?',
-      a: 'TNV Workshop uses a hybrid model. Core lessons are pre-recorded so you can learn anytime, paired with scheduled live sessions with instructors for Q&A.',
-    },
-    {
-      q: 'What are the criteria for receiving the certificate?',
-      a: 'Students must complete all required course modules (100%) and pass the course examination if the course includes one.',
-    },
-    {
-      q: 'Can I access the workshop materials after completion?',
-      a: 'Yes, enrolled students keep access to course notes, slides, and reference files inside their portal.',
-    },
+    { q: t('faq.q1'), a: t('faq.a1') },
+    { q: t('faq.q2'), a: t('faq.a2') },
+    { q: t('faq.q3'), a: t('faq.a3') },
+    { q: t('faq.q4'), a: t('faq.a4') },
   ];
 
   return (
@@ -239,16 +250,16 @@ export const LandingPage: React.FC = () => {
                   இயன்றதை இணைந்து செய்வோம்!
                 </p>
                 <p className="text-sm font-semibold text-emerald-50 tracking-normal">
-                  Let&apos;s learn together, serve together
+                  {t('landing.heroSub')}
                 </p>
               </div>
 
               <h1 className="font-sans text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white leading-[1.12] tracking-[-0.02em]">
-                Learn with purpose. Serve with pride.
+                {t('landing.heroTitle')}
               </h1>
 
               <p className="text-sm sm:text-base text-emerald-50 font-normal leading-relaxed tracking-normal max-w-xl">
-                Learn practical skills from expert instructors, earn verified certificates, and grow into a leader your community can count on.
+                {t('landing.heroDesc')}
               </p>
 
               {/* CTA Buttons */}
@@ -260,7 +271,7 @@ export const LandingPage: React.FC = () => {
                     className="rounded-full"
                     rightIcon={<ArrowRight className="w-4 h-4" />}
                   >
-                    Start Learning
+                    {t('landing.startLearning')}
                   </Button>
                 </Link>
 
@@ -270,7 +281,7 @@ export const LandingPage: React.FC = () => {
                     size="lg"
                     className="rounded-full bg-transparent dark:bg-transparent border-2 border-white/80 dark:border-white/80 text-white dark:text-white font-bold hover:bg-white/10 dark:hover:bg-white/10 hover:text-white focus:ring-white focus:ring-offset-0"
                   >
-                    Explore Courses
+                    {t('landing.exploreCourses')}
                   </Button>
                 </a>
               </div>
@@ -288,7 +299,7 @@ export const LandingPage: React.FC = () => {
         <div className="bg-tnv-green-dark/90 border-t border-white/20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-2.5">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-              {HERO_STATS.map((stat) => (
+              {heroStats.map((stat) => (
                 <div key={stat.value} className="space-y-0.5">
                   <p className="font-sans text-lg sm:text-xl font-extrabold text-brand-yellow tracking-normal">
                     {stat.value}
@@ -300,7 +311,7 @@ export const LandingPage: React.FC = () => {
               ))}
             </div>
             <p className="text-sm text-emerald-50 font-normal tracking-normal pt-1 border-t border-white/15">
-              Figures sourced from tamilnaduvolunteers.org.
+              {t('landing.statSource')}
             </p>
           </div>
         </div>
@@ -314,25 +325,25 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-1.5">
-              <Badge variant="brand">Course Catalog</Badge>
+              <Badge variant="brand">{t('landing.catalogBadge')}</Badge>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-normal">
-                Available Courses
+                {t('landing.availableCourses')}
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-300 tracking-normal">
-                Structured modules, recorded lessons, and practical assessments.
+                {t('landing.catalogSubtitle')}
               </p>
             </div>
             <Link to="/student/available-courses">
               <Button variant="outline" size="sm" rightIcon={<ChevronRight className="w-4 h-4" />}>
-                View All Courses
+                {t('landing.viewAllCourses')}
               </Button>
             </Link>
           </div>
 
           {SHOW_COURSE_BOOK ? (
             <CourseBook
-              courses={courses}
-              modulesByCourse={modulesByCourse}
+              courses={localizedCourses}
+              modulesByCourse={localizedModulesByCourse}
               isLoading={isLoading}
             />
           ) : isLoading ? (
@@ -498,7 +509,7 @@ export const LandingPage: React.FC = () => {
           <div className="max-w-[1000px] mx-auto">
             <div className="flex flex-col items-center text-center">
               <p className="text-xs sm:text-[13px] font-bold uppercase tracking-[0.18em] text-[#14532d]">
-                ABOUT TNV WORKSHOP
+                {t('about.kicker')}
               </p>
 
               {/* Gold ornament line with center diamond */}
@@ -521,34 +532,34 @@ export const LandingPage: React.FC = () => {
                 <span className="block">நிற்க அதற்குத் தக.</span>
               </p>
               <p className="mt-4 text-[15px] md:text-[16px] italic text-slate-800 leading-relaxed tracking-normal">
-                Learn well what is worth learning, then live by it.
+                {t('about.translation')}
               </p>
               <footer className="mt-2 text-xs font-bold uppercase tracking-[0.16em] text-[#14532d]">
-                THIRUKKURAL 391
+                {t('about.kuralCitation')}
               </footer>
             </blockquote>
 
             <p className="mt-8 mx-auto max-w-[640px] text-center text-[16px] md:text-[18px] text-slate-800 leading-relaxed tracking-normal">
-              TNV Workshop is run by{' '}
+              {t('about.bodyPrefix')}
               <strong className="font-bold text-[#1b6b3a]">
-                Tamilnadu Volunteers Trust
+                {t('about.trustName')}
               </strong>
-              . College students across Tamil Nadu learn through short modules, reviewed assignments and live sessions, and finish with a certificate anyone can verify online.
+              {t('about.bodySuffix')}
             </p>
 
             <div className="mt-10 border-t-[3px] border-[#f5c518] grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#d8cca8]">
               {[
                 {
-                  title: 'Practical projects',
-                  desc: 'Build working web and software projects step by step, not just read slides.',
+                  title: t('about.pillar1Title'),
+                  desc: t('about.pillar1Desc'),
                 },
                 {
-                  title: 'Verified certificates',
-                  desc: 'Issued after you finish all modules, and pass the exam if the course has one.',
+                  title: t('about.pillar2Title'),
+                  desc: t('about.pillar2Desc'),
                 },
                 {
-                  title: 'Live sessions',
-                  desc: 'Ask the instructor your questions and learn with students from other colleges.',
+                  title: t('about.pillar3Title'),
+                  desc: t('about.pillar3Desc'),
                 },
               ].map((col) => (
                 <div
@@ -678,13 +689,13 @@ export const LandingPage: React.FC = () => {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
               <div className="max-w-2xl space-y-2">
                 <span className="inline-block text-xs sm:text-sm font-extrabold uppercase tracking-[0.16em] text-[#1b6b3a]">
-                  HOW IT WORKS
+                  {t('how.kicker')}
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0f3d22] tracking-normal">
-                  From sign-up to certificate
+                  {t('how.title')}
                 </h2>
                 <p className="text-[15px] sm:text-base text-slate-800 leading-relaxed tracking-normal">
-                  Four steps. Learn at your own pace and finish in any order.
+                  {t('how.subtitle')}
                 </p>
               </div>
 
@@ -730,26 +741,26 @@ export const LandingPage: React.FC = () => {
                           className="w-9 h-9 rounded-full object-contain border border-[#1b6b3a]/25 bg-white p-0.5"
                         />
                         <span className="text-[15px] font-bold text-[#0f3d22] tracking-normal">
-                          TNV Workshop Academy
+                          {t('how.sampleSubtitle')}
                         </span>
                       </div>
                       <span className="px-3 py-1 rounded-full bg-[#fff6d6] border border-[#f5c518] text-xs font-extrabold uppercase tracking-[0.14em] text-[#14532d]">
-                        SAMPLE
+                        {t('how.sampleBadge')}
                       </span>
                     </div>
 
                     <div className="space-y-2 py-2">
                       <p className="text-[15px] text-slate-700 tracking-normal">
-                        This certifies that
+                        {t('how.sampleTitle')}
                       </p>
                       <p className="text-2xl font-extrabold text-[#0f3d22] tracking-normal">
-                        Student Name
+                        {t('how.sampleStudent')}
                       </p>
                       <p className="text-[15px] text-slate-700 tracking-normal">
-                        has completed all requirements for
+                        {t('book.certificateOnCompletion')}
                       </p>
                       <p className="text-lg font-bold text-[#1b6b3a] tracking-normal">
-                        Course Title
+                        {t('how.sampleCourse')}
                       </p>
                     </div>
 
@@ -773,7 +784,7 @@ export const LandingPage: React.FC = () => {
                       htmlFor="landing-verify-cert-id"
                       className="block text-base font-extrabold text-[#0f3d22] tracking-normal"
                     >
-                      Verify a certificate
+                      {t('how.verifyBoxTitle')}
                     </label>
                     <div className="flex flex-col sm:flex-row gap-3">
                       <div className="relative flex-1">
@@ -783,7 +794,7 @@ export const LandingPage: React.FC = () => {
                           type="text"
                           value={verifyCertId}
                           onChange={(e) => setVerifyCertId(e.target.value)}
-                          placeholder="Enter certificate ID (e.g. TNV-2026-1042)"
+                          placeholder={t('how.verifyPlaceholder')}
                           className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-300 bg-white text-[15px] text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-[#1b6b3a] focus:ring-2 focus:ring-[#1b6b3a]/25"
                         />
                       </div>
@@ -793,7 +804,7 @@ export const LandingPage: React.FC = () => {
                         size="md"
                         className="h-11 px-6 text-[15px] w-full sm:w-auto"
                       >
-                        Verify
+                        {t('how.verifyButton')}
                       </Button>
                     </div>
                   </form>
@@ -809,10 +820,10 @@ export const LandingPage: React.FC = () => {
           >
             <div className="space-y-2">
               <span className="inline-block text-xs sm:text-sm font-extrabold uppercase tracking-[0.16em] text-[#1b6b3a]">
-                FAQ
+                {t('faq.kicker')}
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-normal">
-                Frequently Asked Questions
+                {t('faq.title')}
               </h2>
             </div>
 
@@ -858,10 +869,10 @@ export const LandingPage: React.FC = () => {
             <div className="rounded-3xl bg-gradient-to-r from-[#14532d] via-[#1b6b3a] to-[#0f3d22] p-8 sm:p-12 text-white shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border border-[#14532d]">
               <div className="space-y-2 max-w-xl">
                 <h2 className="text-2xl sm:text-3xl font-extrabold tracking-normal text-white">
-                  Ready to start?
+                  {t('closing.title')}
                 </h2>
                 <p className="text-[15px] sm:text-base text-emerald-50 leading-relaxed tracking-normal">
-                  Register, choose a course and begin with any module.
+                  {t('closing.subtitle')}
                 </p>
               </div>
 
@@ -872,7 +883,7 @@ export const LandingPage: React.FC = () => {
                     size="lg"
                     className="w-full sm:w-auto rounded-full text-[15px]"
                   >
-                    Register
+                    {t('nav.register')}
                   </Button>
                 </Link>
                 <Link to="/login" className="w-full sm:w-auto">
@@ -881,21 +892,21 @@ export const LandingPage: React.FC = () => {
                     size="lg"
                     className="w-full sm:w-auto rounded-full bg-transparent dark:bg-transparent border-2 border-white/80 dark:border-white/80 text-white dark:text-white font-bold hover:bg-white/10 dark:hover:bg-white/10 hover:text-white focus:ring-white focus:ring-offset-0 text-[15px]"
                   >
-                    Log in
+                    {t('nav.login')}
                   </Button>
                 </Link>
               </div>
             </div>
 
             <p className="text-center text-[15px] text-slate-700 dark:text-slate-300 tracking-normal">
-              Need help? Call{' '}
+              {t('closing.helpPrefix')}{' '}
               <a
                 href={`tel:${HELPLINE.replace(/\s+/g, '')}`}
                 className="font-semibold text-[#1b6b3a] dark:text-emerald-400 hover:underline"
               >
                 {HELPLINE}
               </a>{' '}
-              or write to{' '}
+              {t('closing.helpOr')}{' '}
               <a
                 href={`mailto:${SUPPORT_EMAIL}`}
                 className="font-semibold text-[#1b6b3a] dark:text-emerald-400 hover:underline"

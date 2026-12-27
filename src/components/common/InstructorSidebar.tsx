@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions, getRoleDisplayLabel } from '../../context/PermissionsContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { cn } from '../../lib/utils';
 
 export interface InstructorSidebarProps {
@@ -27,6 +28,7 @@ export interface InstructorSidebarProps {
 export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
   const { logout, user } = useAuth();
   const { can } = usePermissions();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -35,19 +37,19 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
   };
 
   const links = [
-    { name: 'Dashboard & Overview', href: '/instructor/dashboard', icon: LayoutDashboard },
-    { name: 'Assigned Courses', href: '/instructor/courses', icon: BookOpen },
-    { name: 'Student Management', href: '/instructor/students', icon: Users },
+    { name: t('sidebar.instructor.dashboard'), href: '/instructor/dashboard', icon: LayoutDashboard },
+    { name: t('sidebar.instructor.courses'), href: '/instructor/courses', icon: BookOpen },
+    { name: t('sidebar.instructor.students'), href: '/instructor/students', icon: Users },
     ...(can('enrollments.view')
-      ? [{ name: 'Paid Course Enrollments', href: '/instructor/paid-enrollments', icon: CreditCard }]
+      ? [{ name: t('sidebar.instructor.paidEnrollments'), href: '/instructor/paid-enrollments', icon: CreditCard }]
       : []),
-    { name: 'Assignment Manager', href: '/instructor/assignments', icon: FileText },
-    { name: 'Submissions & Grading', href: '/instructor/submissions', icon: FileCheck2 },
-    { name: 'Examination Center', href: '/instructor/examinations', icon: GraduationCap },
-    { name: 'Live Sessions', href: '/instructor/live-sessions', icon: Video },
-    { name: 'Attendance Records', href: '/instructor/attendance', icon: UserCheck },
-    { name: 'Learning Materials', href: '/instructor/materials', icon: FolderGit2 },
-    { name: 'Notifications', href: '/instructor/notifications', icon: Bell },
+    { name: t('sidebar.instructor.assignments'), href: '/instructor/assignments', icon: FileText },
+    { name: t('sidebar.instructor.submissions'), href: '/instructor/submissions', icon: FileCheck2 },
+    { name: t('sidebar.instructor.examinations'), href: '/instructor/examinations', icon: GraduationCap },
+    { name: t('sidebar.instructor.liveSessions'), href: '/instructor/live-sessions', icon: Video },
+    { name: t('sidebar.instructor.attendance'), href: '/instructor/attendance', icon: UserCheck },
+    { name: t('sidebar.instructor.materials'), href: '/instructor/materials', icon: FolderGit2 },
+    { name: t('sidebar.instructor.notifications'), href: '/instructor/notifications', icon: Bell },
   ];
 
   const rawName = user?.full_name || 'Instructor';
@@ -85,7 +87,7 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
             <div className="min-w-0">
               <h2 className="text-sm font-extrabold tracking-tight text-white truncate">TNV Workshop</h2>
               <span className="text-[10px] font-black tracking-wider text-[#f5c518] uppercase">
-                Instructor Console
+                {t('portal.instructorConsole')}
               </span>
             </div>
           </div>
@@ -103,7 +105,7 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
         {/* Navigation Section Title */}
         <div className="px-3 pt-3 pb-1">
           <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-300/70">
-            Main Navigation
+            {t('common.mainNavigation')}
           </span>
         </div>
 
@@ -113,7 +115,7 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
             const Icon = item.icon;
             return (
               <NavLink
-                key={item.name}
+                key={item.href}
                 to={item.href}
                 onClick={onCloseMobile}
                 className={({ isActive }) =>

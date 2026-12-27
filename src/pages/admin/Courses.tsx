@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse } from '../../lib/localization';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course } from '../../types/database';
@@ -25,6 +27,7 @@ import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboar
 
 export const AdminCourses: React.FC = () => {
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const { isFullAdmin, isRestrictedAdmin } = usePermissions();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -134,16 +137,16 @@ export const AdminCourses: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Course Management
+            {t('admin.courses.title')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Courses managed by {user?.full_name || 'Admin'}. Draft courses stay here until you publish them.
+            {t('admin.courses.subtitle')}
           </p>
         </div>
 
         <Link to="/admin/courses/create">
           <Button variant="primary" size="sm" leftIcon={<Plus className="w-4 h-4" />}>
-            Create New Course
+            {t('admin.courses.createCourse')}
           </Button>
         </Link>
       </div>
@@ -257,7 +260,8 @@ export const AdminCourses: React.FC = () => {
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {currentList.map((course, idx) => {
+          {currentList.map((rawCourse, idx) => {
+            const course = localizeCourse(rawCourse, language);
             const isPublished = Boolean(course.is_published);
             const isProcessing = actionLoading === course.id;
             const accent = getCardAccent(course.category || idx);

@@ -14,6 +14,8 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse, localizeModule } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, Payment } from '../../types/database';
 import { formatCourseDurationDisplay, isCourseDraft } from '../../lib/courseUtils';
@@ -26,9 +28,10 @@ const APPROVED_ENROLLMENT_STATUSES = new Set(['active', 'approved', 'completed',
 export const PaidCourseEnrollPage: React.FC = () => {
   const { id: courseId } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const navigate = useNavigate();
 
-  const [course, setCourse] = useState<Course | null>(null);
+  const [rawCourse, setCourse] = useState<Course | null>(null);
   const [enrollment, setEnrollment] = useState<CourseEnrollment | null>(null);
   const [latestPayment, setLatestPayment] = useState<Payment | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -111,7 +114,7 @@ export const PaidCourseEnrollPage: React.FC = () => {
     );
   }
 
-  if (errorMsg || !course) {
+  if (errorMsg || !rawCourse) {
     return (
       <div className="max-w-md mx-auto py-16 text-center space-y-4">
         <BookOpen className="w-10 h-10 text-slate-400 mx-auto" />
@@ -145,7 +148,8 @@ export const PaidCourseEnrollPage: React.FC = () => {
     !isPending &&
     (enrollment?.status === 'rejected' || latestPayment?.status === 'rejected');
 
-  const modules = course.modules || [];
+  const course = localizeCourse(rawCourse, language);
+  const modules = (course.modules || []).map((m) => localizeModule(m, language));
   const totalSessions = modules.reduce((sum, m) => sum + (m.sessions?.length || 0), 0);
 
   // Use admin-entered learning outcomes when provided; otherwise derive from published modules
@@ -162,7 +166,7 @@ export const PaidCourseEnrollPage: React.FC = () => {
           className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-[#1b6b3a] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Available Courses</span>
+          <span>{t('sidebar.student.availableCourses')}</span>
         </Link>
       </div>
 

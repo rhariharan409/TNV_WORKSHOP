@@ -1,8 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useLanguage } from '../../context/LanguageContext';
 import { Mail, Phone, MapPin, Twitter, Instagram, MessageCircle, ShieldCheck, ExternalLink, Award } from 'lucide-react';
 
 export const Footer: React.FC = () => {
+  const { t } = useLanguage();
   return (
     <footer className="border-t border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-16">
@@ -17,15 +19,15 @@ export const Footer: React.FC = () => {
               />
               <div>
                 <span className="font-display font-extrabold text-base text-brand-green-dark dark:text-white block leading-tight">
-                  Tamil Nadu Volunteers
+                  {t('nav.brandName')}
                 </span>
                 <span className="font-display text-xs text-brand-green dark:text-emerald-400 font-semibold block">
-                  Workshop Academy
+                  {t('footer.academy')}
                 </span>
               </div>
             </Link>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              An educational initiative of <strong>Tamilnadu Volunteers Trust</strong>, offering practical technical courses and verified certificates for students across Tamil Nadu.
+              {t('footer.tagline')}
             </p>
             <div className="flex items-center gap-3 pt-2 text-slate-400">
               <a
@@ -61,27 +63,27 @@ export const Footer: React.FC = () => {
           {/* Quick Links */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-4">
-              Academic Programs
+              {t('footer.programsHeading')}
             </h4>
             <ul className="space-y-2.5 text-xs">
               <li>
                 <Link to="/student/available-courses" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
-                  Technical Courses Catalog
+                  {t('footer.catalogLink')}
                 </Link>
               </li>
               <li>
                 <Link to="/about" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
-                  How It Works
+                  {t('footer.howItWorksLink')}
                 </Link>
               </li>
               <li>
                 <Link to="/register" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
-                  Student Cohort Enrollment
+                  {t('footer.enrollmentLink')}
                 </Link>
               </li>
               <li>
                 <Link to="/contact" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
-                  College Partnerships & MoUs
+                  {t('footer.partnershipsLink')}
                 </Link>
               </li>
             </ul>
@@ -90,27 +92,27 @@ export const Footer: React.FC = () => {
           {/* Verification & Trust */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-4">
-              Credentials & Verification
+              {t('footer.verificationHeading')}
             </h4>
             <ul className="space-y-2.5 text-xs">
               <li>
                 <Link to="/verify-certificate" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors flex items-center gap-1.5 font-semibold text-brand-green dark:text-emerald-400">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Public Certificate Verification
+                  <ShieldCheck className="w-3.5 h-3.5" /> {t('footer.verifyLink')}
                 </Link>
               </li>
               <li>
                 <Link to="/login" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
-                  Student LMS Portal
+                  {t('footer.studentPortalLink')}
                 </Link>
               </li>
               <li>
                 <Link to="/login" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
-                  Administrator Console
+                  {t('footer.adminPortalLink')}
                 </Link>
               </li>
               <li>
                 <a href="https://tnv-hub-client.vercel.app/" target="_blank" rel="noreferrer" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors flex items-center gap-1">
-                  <span>TNV Volunteer Hub Portal</span>
+                  <span>{t('footer.hubPortalLink')}</span>
                   <ExternalLink className="w-3 h-3 text-slate-400" />
                 </a>
               </li>
@@ -120,7 +122,7 @@ export const Footer: React.FC = () => {
           {/* Trust Details & Contact */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-4">
-              Trust & Contact
+              {t('footer.contactHeading')}
             </h4>
             <ul className="space-y-2.5 text-xs text-slate-500 dark:text-slate-400">
               <li className="flex items-start gap-2">

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { AuthCardLayout } from '../components/common/AuthCardLayout';
 import { Mail, Lock, Eye, EyeOff, CheckCircle2, ArrowRight, LogOut, UserCheck, ShieldCheck, GraduationCap } from 'lucide-react';
 import { EMAIL_REGEX } from '../lib/utils';
@@ -14,6 +15,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
   const navigate = useNavigate();
   const location = useLocation();
   const { user, login, signInWithGoogle, logout, clearJustLoggedOut } = useAuth();
+  const { t } = useLanguage();
 
   const [mode, setMode] = useState<'signin' | 'signup'>(defaultMode);
   const [showPassword, setShowPassword] = useState(false);
@@ -200,10 +202,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
         <div className="space-y-5">
           <div className="text-center space-y-1">
             <h1 className="font-display text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              Hello!
+              {t('auth.signInHeading')}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              Sign in to your account
+              {t('auth.signInSubtitle')}
             </p>
           </div>
 
@@ -238,7 +240,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
               />
             </svg>
-            <span>Continue with Google</span>
+            <span>{t('auth.continueWithGoogle')}</span>
           </button>
 
           {/* Divider */}
@@ -261,7 +263,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email Address"
+                placeholder={t('auth.emailLabel')}
                 required
                 className="w-full h-11 pl-11 pr-4 bg-tnv-input dark:bg-slate-800/90 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 text-xs font-semibold rounded-2xl border border-transparent focus:border-tnv-green/30 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-tnv-green transition-all"
               />
@@ -274,7 +276,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
+                placeholder={t('auth.passwordLabel')}
                 required
                 className="w-full h-11 pl-11 pr-11 bg-tnv-input dark:bg-slate-800/90 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 text-xs font-semibold rounded-2xl border border-transparent focus:border-tnv-green/30 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-tnv-green transition-all"
               />
@@ -304,13 +306,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
               disabled={isLoading}
               className="w-full py-3.5 px-6 rounded-full bg-tnv-green hover:bg-tnv-green-hover text-white font-bold text-sm shadow-md transition-all active:scale-[0.98] disabled:opacity-60"
             >
-              {isLoading ? 'Signing in...' : 'Sign in'}
+              {isLoading ? t('common.loading') : t('auth.signInButton')}
             </button>
           </form>
 
           {/* Footer Switch to Sign Up */}
           <div className="text-center text-xs text-slate-500 dark:text-slate-400 font-medium leading-relaxed">
-            <span>Don&apos;t have an account? </span>
+            <span>{t('auth.newToPortal')} </span>
             <button
               type="button"
               onClick={() => {
@@ -319,7 +321,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
               }}
               className="text-tnv-green dark:text-emerald-400 font-bold hover:underline"
             >
-              Create a student account
+              {t('auth.createStudentAccount')}
             </button>
           </div>
         </div>

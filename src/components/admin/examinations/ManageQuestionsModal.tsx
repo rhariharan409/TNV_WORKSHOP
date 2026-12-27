@@ -1,6 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { Examination, ExamQuestion } from '../../../types/database';
 import { dataProvider } from '../../../lib/dataProvider';
+import { useLanguage } from '../../../context/LanguageContext';
+import { LanguageSwitcher } from '../../common/LanguageSwitcher';
+import {
+  SupportedLanguage,
+  TranslationMap,
+  getAvailableTranslationLanguages,
+  getLanguageMeta,
+  localizeExamQuestion,
+  setLocalizedFieldValue,
+} from '../../../lib/localization';
 import {
   isPlaceholderQuestion,
   ParsedQuestionRow,
@@ -42,12 +52,16 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
   onQuestionsUpdated,
   onDuplicate,
 }) => {
+  const { language: appLanguage, t } = useLanguage();
+  const [authoringLanguage, setAuthoringLanguage] = useState<SupportedLanguage>(appLanguage);
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'list' | 'add' | 'csv'>('list');
 
   // Form state
   const [editingQId, setEditingQId] = useState<string | null>(null);
+  const [editingQTranslations, setEditingQTranslations] = useState<TranslationMap | null>(null);
+  const [editingBaseQ, setEditingBaseQ] = useState<ExamQuestion | null>(null);
   const [qText, setQText] = useState('');
   const [qOptA, setQOptA] = useState('');
   const [qOptB, setQOptB] = useState('');
@@ -106,6 +120,8 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
   const resetForm = () => {
     setEditingQId(null);
+    setEditingQTranslations(null);
+    setEditingBaseQ(null);
     setQText('');
     setQOptA('');
     setQOptB('');
@@ -116,13 +132,29 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
     setFormError(null);
   };
 
+  const loadQuestionIntoForm = (q: ExamQuestion, lang: SupportedLanguage) => {
+    const localizedText =
+      lang === 'en'
+        ? q.question_text
+        : ((q.translations?.[lang]?.question_text as string) ?? '');
+    const localizedOpts =
+      lang === 'en'
+        ? q.options
+        : Array.isArray(q.translations?.[lang]?.options)
+        ? (q.translations![lang]!.options as string[])
+        : [];
+    setQText(localizedText);
+    setQOptA(localizedOpts[0] || '');
+    setQOptB(localizedOpts[1] || '');
+    setQOptC(localizedOpts[2] || '');
+    setQOptD(localizedOpts[3] || '');
+  };
+
   const handleEditClick = (q: ExamQuestion) => {
     setEditingQId(q.id);
-    setQText(q.question_text);
-    setQOptA(q.options[0] || '');
-    setQOptB(q.options[1] || '');
-    setQOptC(q.options[2] || '');
-    setQOptD(q.options[3] || '');
+    setEditingQTranslations(q.translations || null);
+    setEditingBaseQ(q);
+    loadQuestionIntoForm(q, authoringLanguage);
     setQCorrect(q.correct_option_index ?? 0);
     setQMarks((q.marks || 2).toString());
     setActiveTab('add');
@@ -208,13 +240,29 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
     setIsSavingQ(true);
     try {
+      let nextTranslations = setLocalizedFieldValue(
+        editingQTranslations,
+        authoringLanguage,
+        'question_text',
+        txt
+      );
+      nextTranslations = setLocalizedFieldValue(
+        nextTranslations,
+        authoringLanguage,
+        'options',
+        options
+      );
+
       if (editingQId) {
-        await dataProvider.updateExamQuestion(editingQId, {
-          question_text: txt,
-          options,
+        const updatePayload: Partial<ExamQuestion> = {
           correct_option_index: resolvedCorrectIdx,
           marks: marksNum,
-        });
+          translations: nextTranslations,
+          ...(authoringLanguage === 'en' || !editingBaseQ?.question_text?.trim()
+            ? { question_text: txt, options }
+            : {}),
+        };
+        await dataProvider.updateExamQuestion(editingQId, updatePayload);
       } else {
         await dataProvider.createExamQuestion({
           exam_id: exam.id,
@@ -223,6 +271,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
           correct_option_index: resolvedCorrectIdx,
           marks: marksNum,
           order_index: questions.length + 1,
+          translations: nextTranslations,
         });
       }
 
@@ -312,7 +361,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
               }`}
             >
-              Questions List ({qCount})
+              {t('admin.exams.questionBank')} ({qCount})
             </button>
             <button
               disabled={isLocked}
@@ -326,7 +375,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
               } ${isLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              <Plus className="w-3.5 h-3.5" /> Add Question
+              <Plus className="w-3.5 h-3.5" /> {t('admin.exams.addQuestionTab')}
             </button>
             <button
               disabled={isLocked}
@@ -337,9 +386,27 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
               } ${isLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              <Upload className="w-3.5 h-3.5" /> Excel / CSV Import
+              <Upload className="w-3.5 h-3.5" /> {t('admin.exams.csvImportTab')}
             </button>
           </div>
+        </div>
+
+        {/* Authoring Language Selector Bar */}
+        <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#14532d] dark:text-emerald-300">
+            {t('common.contentLanguage')}: {getLanguageMeta(authoringLanguage).nativeName}
+          </span>
+          <LanguageSwitcher
+            variant="authoring"
+            value={authoringLanguage}
+            onChange={(nextLang) => {
+              setAuthoringLanguage(nextLang);
+              if (editingBaseQ) {
+                loadQuestionIntoForm(editingBaseQ, nextLang);
+              }
+            }}
+            availableLanguages={getAvailableTranslationLanguages(editingQTranslations)}
+          />
         </div>
 
         {/* Lock Notice if attempts exist */}
@@ -412,19 +479,30 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                 )}
               </div>
             ) : (
-              questions.map((q, idx) => (
+              questions.map((rawQ, idx) => {
+                const q = localizeExamQuestion(rawQ, authoringLanguage);
+                const savedLangs = getAvailableTranslationLanguages(rawQ.translations);
+                return (
                 <div
-                  key={q.id}
+                  key={rawQ.id}
                   className="p-4 rounded-2xl bg-white dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 shadow-xs space-y-2.5"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-400">
                           Q{idx + 1}
                         </span>
                         <span className="text-[10px] text-slate-400 font-bold">• {q.marks || 2} Marks</span>
                         <span className="text-[10px] text-slate-400 font-mono">Order #{q.order_index}</span>
+                        {savedLangs.map((lc) => (
+                          <span
+                            key={lc}
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                          >
+                            {getLanguageMeta(lc).shortLabel}
+                          </span>
+                        ))}
                       </div>
                       <p className="text-xs font-bold text-slate-900 dark:text-white pt-0.5">{q.question_text}</p>
                     </div>
@@ -451,7 +529,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleEditClick(q)}
+                          onClick={() => handleEditClick(rawQ)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
                           title="Edit question"
                         >
@@ -459,7 +537,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDeleteClick(q.id)}
+                          onClick={() => handleDeleteClick(rawQ.id)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                           title="Delete question"
                         >
@@ -495,7 +573,8 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                     })}
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         )}
@@ -528,16 +607,21 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
             <div className="space-y-1">
               <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                Question Text *
+                {t('admin.courseCreate.questionPromptLabel')} ({getLanguageMeta(authoringLanguage).nativeName}) *
               </label>
               <textarea
                 rows={2}
                 value={qText}
                 onChange={(e) => setQText(e.target.value)}
-                placeholder="State the technical question clearly..."
+                placeholder={`State the question in ${getLanguageMeta(authoringLanguage).englishName}...`}
                 className="w-full rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 p-3 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                 required
               ></textarea>
+              {editingBaseQ && authoringLanguage !== 'en' && editingBaseQ.question_text && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  English: {editingBaseQ.question_text}
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

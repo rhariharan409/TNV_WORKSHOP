@@ -3,6 +3,8 @@
 // Comprehensive TypeScript Definitions for all 32 Database Entities
 // ==============================================================================
 
+import type { TranslationMap } from '../lib/localization';
+
 export type UserRole =
   | 'student'
   | 'instructor'
@@ -213,6 +215,7 @@ export interface Course {
   published_by?: string | null;
   created_at: string;
   updated_at?: string;
+  translations?: TranslationMap | null;
   workshop?: Workshop;
   modules?: Module[];
   enrolled_count?: number;
@@ -226,6 +229,7 @@ export interface CourseBookModuleSummary {
   title: string;
   order_index: number;
   session_count: number;
+  translations?: TranslationMap | null;
 }
 
 export interface CourseCategory {
@@ -261,6 +265,7 @@ export interface Module {
   order_index: number;
   is_published: boolean;
   created_at: string;
+  translations?: TranslationMap | null;
   sessions?: Session[];
 }
 
@@ -277,6 +282,7 @@ export interface Session {
   drive_folder_id?: string | null;
   drive_url?: string | null;
   created_at: string;
+  translations?: TranslationMap | null;
   video_lecture?: VideoLecture | null;
   video_lectures?: VideoLecture[];
   learning_materials?: LearningMaterial[];
@@ -403,6 +409,7 @@ export interface QuizQuestion {
   explanation?: string | null;
   marks: number;
   order_index: number;
+  translations?: TranslationMap | null;
 }
 
 export interface QuizAttempt {
@@ -469,6 +476,7 @@ export interface Examination {
   end_time?: string | null;
   is_published: boolean;
   created_at: string;
+  translations?: TranslationMap | null;
   course?: Course;
   questions?: ExamQuestion[];
   latest_attempt?: ExamAttempt | null;
@@ -483,6 +491,7 @@ export interface ExamQuestion {
   correct_option_index?: number; // Admin only or post evaluation
   marks: number;
   order_index: number;
+  translations?: TranslationMap | null;
 }
 
 export interface ExamAttempt {

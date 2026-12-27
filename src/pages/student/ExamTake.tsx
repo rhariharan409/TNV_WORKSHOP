@@ -2,6 +2,13 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import {
+  localizeCourse,
+  localizeExamQuestion,
+  localizeExamination,
+  type TranslationMap,
+} from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Examination } from '../../types/database';
 import { Card } from '../../components/ui/Card';
@@ -34,6 +41,7 @@ interface QuestionPayload {
   options: string[];
   marks: number;
   order_index: number;
+  translations?: TranslationMap | null;
 }
 
 interface SubmitResult {
@@ -79,6 +87,7 @@ function seededShuffle<T>(array: T[], seedStr: string): T[] {
 export const ExamTake: React.FC = () => {
   const { id: examId } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const navigate = useNavigate();
 
   // Session & Proctored State
@@ -454,7 +463,8 @@ export const ExamTake: React.FC = () => {
 
             <div className="space-y-3">
               {examResult.review.map((item, idx) => {
-                const q = questions.find((quest) => quest.id === item.question_id);
+                const rawQ = questions.find((quest) => quest.id === item.question_id);
+                const q = rawQ ? localizeExamQuestion(rawQ, language) : null;
                 const qText = q?.question_text || item.question_text || `Question #${idx + 1}`;
                 const options = q?.options || item.options || [];
                 const selected_option_index = item.selected ?? item.selected_option_index;
@@ -523,7 +533,10 @@ export const ExamTake: React.FC = () => {
   // =========================================================================
   // VIEW 2: ACTIVE PROCTORED EXAMINATION INTERACTION
   // =========================================================================
-  const currentQ = questions[currentIdx];
+  const localizedExam = localizeExamination(exam, language);
+  const localizedExamCourse = exam.course ? localizeCourse(exam.course, language) : null;
+  const rawCurrentQ = questions[currentIdx];
+  const currentQ = rawCurrentQ ? localizeExamQuestion(rawCurrentQ, language) : undefined;
   const isLastQuestion = currentIdx === questions.length - 1;
   const isFirstQuestion = currentIdx === 0;
   const answeredCount = Object.keys(answers).length;
@@ -539,10 +552,10 @@ export const ExamTake: React.FC = () => {
             <GraduationCap className="w-5 h-5 text-brand-600 shrink-0" />
             <div className="truncate">
               <h1 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                {exam.title}
+                {localizedExam.title}
               </h1>
               <span className="text-[10px] text-slate-400 block truncate">
-                {exam.course?.title || 'Course Exam'} • Timed Exam
+                {localizedExamCourse?.title || 'Course Exam'} • {t('student.exams.timeRemaining')}
               </span>
             </div>
           </div>
@@ -566,7 +579,7 @@ export const ExamTake: React.FC = () => {
               onClick={() => setShowConfirmModal(true)}
               className="font-bold shadow-md shadow-brand-600/20"
             >
-              Submit Exam
+              {t('student.exams.submitExam')}
             </Button>
 
             {/* Mobile Palette Toggle Button */}
@@ -606,7 +619,7 @@ export const ExamTake: React.FC = () => {
               <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
                 <div className="flex items-center gap-2">
                   <span className="px-2.5 py-1 rounded-lg text-xs font-extrabold uppercase bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-400">
-                    Question {currentIdx + 1} of {totalCount}
+                    {t('student.exams.questionOf')} {currentIdx + 1} / {totalCount}
                   </span>
                   <span className="text-xs font-bold text-slate-400">
                     • {currentQ.marks || 2} Marks
@@ -623,7 +636,7 @@ export const ExamTake: React.FC = () => {
                     }`}
                 >
                   <Flag className="w-3.5 h-3.5" />
-                  <span>{flaggedQuestions.has(currentQ.id) ? 'Flagged for Review' : 'Flag Question'}</span>
+                  <span>{t('student.exams.flagReview')}</span>
                 </button>
               </div>
 
@@ -675,7 +688,7 @@ export const ExamTake: React.FC = () => {
                   onClick={() => setCurrentIdx((prev) => Math.max(0, prev - 1))}
                   leftIcon={<ArrowLeft className="w-4 h-4" />}
                 >
-                  Previous
+                  {t('student.exams.previous')}
                 </Button>
 
                 {answers[currentQ.id] !== undefined && (
@@ -701,7 +714,7 @@ export const ExamTake: React.FC = () => {
                     onClick={() => setShowConfirmModal(true)}
                     className="font-bold shadow-md shadow-brand-600/20"
                   >
-                    Review & Submit
+                    {t('student.exams.submitExam')}
                   </Button>
                 ) : (
                   <Button
@@ -712,7 +725,7 @@ export const ExamTake: React.FC = () => {
                     rightIcon={<ArrowRight className="w-4 h-4" />}
                     className="font-bold"
                   >
-                    Next Question
+                    {t('student.exams.nextQuestion')}
                   </Button>
                 )}
               </div>

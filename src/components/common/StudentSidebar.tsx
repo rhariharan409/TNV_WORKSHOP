@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getRoleDisplayLabel } from '../../context/PermissionsContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { cn } from '../../lib/utils';
 
 export interface StudentSidebarProps {
@@ -28,6 +29,7 @@ export interface StudentSidebarProps {
 
 export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
   const { logout, user } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -43,17 +45,17 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
     user?.email?.toLowerCase() === 'materadmin@gmail.com';
 
   const links = [
-    { name: 'Dashboard', href: '/student/dashboard', icon: LayoutDashboard },
-    { name: 'Available Courses', href: '/student/available-courses', icon: Compass },
-    { name: 'My Courses', href: '/student/my-courses', icon: BookOpen },
-    { name: 'Assignments', href: '/student/assignments', icon: FileCheck2 },
-    { name: 'Examinations', href: '/student/examinations', icon: GraduationCap },
-    { name: 'Live Sessions', href: '/student/live-sessions', icon: Video },
-    { name: 'Certificates', href: '/student/certificates', icon: Award },
-    { name: 'Doubts & Community', href: '/student/doubts', icon: HelpCircle },
-    { name: 'Feedback & Issues', href: '/student/feedback', icon: MessageSquareWarning },
-    { name: 'My Profile', href: '/student/profile', icon: User },
-    { name: 'Notifications', href: '/student/notifications', icon: Bell },
+    { name: t('sidebar.student.dashboard'), href: '/student/dashboard', icon: LayoutDashboard },
+    { name: t('sidebar.student.availableCourses'), href: '/student/available-courses', icon: Compass },
+    { name: t('sidebar.student.myCourses'), href: '/student/my-courses', icon: BookOpen },
+    { name: t('sidebar.student.assignments'), href: '/student/assignments', icon: FileCheck2 },
+    { name: t('sidebar.student.examinations'), href: '/student/examinations', icon: GraduationCap },
+    { name: t('sidebar.student.liveSessions'), href: '/student/live-sessions', icon: Video },
+    { name: t('sidebar.student.certificates'), href: '/student/certificates', icon: Award },
+    { name: t('sidebar.student.doubts'), href: '/student/doubts', icon: HelpCircle },
+    { name: t('sidebar.student.feedback'), href: '/student/feedback', icon: MessageSquareWarning },
+    { name: t('sidebar.student.profile'), href: '/student/profile', icon: User },
+    { name: t('sidebar.student.notifications'), href: '/student/notifications', icon: Bell },
   ];
 
   const rawName = user?.full_name || (isUserAdmin ? 'masteradmin' : 'Enrolled Student');
@@ -91,7 +93,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
             <div className="min-w-0">
               <h2 className="text-sm font-extrabold tracking-tight text-white truncate">TNV Workshop</h2>
               <span className="text-[10px] font-black tracking-wider text-[#f5c518] uppercase">
-                Student Portal
+                {t('portal.studentPortal')}
               </span>
             </div>
           </div>
@@ -116,7 +118,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
             >
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[#f5c518]" />
-                <span>Open Admin Console</span>
+                <span>{t('portal.openAdminConsole')}</span>
               </div>
               <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
             </Link>
@@ -126,7 +128,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
         {/* Navigation Section Header */}
         <div className="px-3 pt-3 pb-1">
           <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-300/70">
-            Main Navigation
+            {t('common.mainNavigation')}
           </span>
         </div>
 
@@ -135,7 +137,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
             const Icon = item.icon;
             return (
               <NavLink
-                key={item.name}
+                key={item.href}
                 to={item.href}
                 onClick={onCloseMobile}
                 className={({ isActive }) =>

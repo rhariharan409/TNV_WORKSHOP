@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import type { Course, CourseBookModuleSummary } from '../../types/database';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse, localizeModule } from '../../lib/localization';
 import { formatCourseDurationDisplay } from '../../lib/courseUtils';
 import {
   deriveCourseOutcomes,
@@ -57,6 +59,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
   isLoading = false,
 }) => {
   const { isAuthenticated, role, user } = useAuth();
+  const { language, t } = useLanguage();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMobileSinglePage, setIsMobileSinglePage] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -246,7 +249,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
         </div>
 
         <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#fff6d6] border border-[#f5c518]/75 text-xs font-extrabold uppercase tracking-[0.18em] text-[#14532d]">
-          EXPLORE COURSES
+          {t('book.exploreCourses')}
         </span>
 
         <h3 className="font-sans text-2xl sm:text-3xl font-extrabold text-[#0f3d22] tracking-normal">
@@ -255,10 +258,10 @@ export const CourseBook: React.FC<CourseBookProps> = ({
 
         <div className="pt-1 space-y-1.5">
           <p className="text-base font-bold text-[#14532d] tracking-normal">
-            Learn. Serve. Lead.
+            {t('book.tagline')}
           </p>
           <p className="text-sm text-slate-800 leading-relaxed tracking-normal max-w-xs mx-auto">
-            Pick a course from the index to inspect its curriculum, modules, and learning outcomes.
+            {t('book.intro')}
           </p>
         </div>
       </div>
@@ -294,10 +297,11 @@ export const CourseBook: React.FC<CourseBookProps> = ({
         className="hidden md:block pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-[#e3d5b7]/55 to-transparent"
       />
       <div className="relative z-10 space-y-4">
-        {renderPageHeader(isContinued ? 'Contents (continued)' : 'Contents', 'INDEX')}
+        {renderPageHeader(isContinued ? t('book.contentsContinued') : t('book.contents'), 'INDEX')}
 
         <ol className="space-y-2.5">
-          {tocChunk.items.map((course, localIdx) => {
+          {tocChunk.items.map((rawCourse, localIdx) => {
+            const course = localizeCourse(rawCourse, language);
             const globalIdx = tocChunk.startOffset + localIdx;
             const jumpTarget = getCourseJumpIndex(globalIdx);
             const jumpPageNum = getCourseDisplayPageNumber(globalIdx);
@@ -335,15 +339,16 @@ export const CourseBook: React.FC<CourseBookProps> = ({
           onClick={() => goToView(totalViews - 1)}
           className="text-[#1b6b3a] hover:underline font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1b6b3a] rounded"
         >
-          More courses &rarr;
+          {t('book.moreCourses')} &rarr;
         </button>
         <span className="font-mono">{pageNumberLabel}</span>
       </div>
     </div>
   );
 
-  const renderCourseLeftPage = (course: Course, pageLabel: string) => {
-    const courseModules = modulesByCourse[course.id] || [];
+  const renderCourseLeftPage = (rawCourse: Course, pageLabel: string) => {
+    const course = localizeCourse(rawCourse, language);
+    const courseModules = (modulesByCourse[course.id] || []).map((m) => localizeModule(m, language));
     const outcomes = deriveCourseOutcomes(course, courseModules).slice(0, 4);
     const shortDesc = truncateWords(course.description, 52);
     const durationText = formatCourseDurationDisplay(course, 'Self-paced');
@@ -359,7 +364,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
         />
 
         <div className="relative z-10 space-y-4">
-          {renderPageHeader(course.title, 'COURSE')}
+          {renderPageHeader(course.title, t('book.courseTag'))}
 
           {/* Chips: category, level, duration (NO price / Paid / Free badges) */}
           <div className="flex flex-wrap items-center gap-2">
@@ -379,7 +384,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
           {enrolledCount >= 10 && (
             <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#14532d]">
               <Users className="w-4 h-4 text-[#1b6b3a] shrink-0" />
-              <span>{enrolledCount} students enrolled</span>
+              <span>{enrolledCount} {t('book.studentsEnrolled')}</span>
             </div>
           )}
 
@@ -392,7 +397,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
           {outcomes.length > 0 && (
             <div className="space-y-2 pt-1">
               <h4 className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#14532d]">
-                WHAT YOU WILL GAIN
+                {t('book.whatYouGain')}
               </h4>
               <ul className="space-y-1.5 text-sm text-slate-800 tracking-normal">
                 {outcomes.map((item, idx) => (
@@ -414,7 +419,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
             </div>
             <div className="min-w-0">
               <span className="block text-[11px] font-bold uppercase tracking-[0.14em] text-[#1b6b3a]">
-                INSTRUCTOR
+                {t('book.instructor')}
               </span>
               <span className="block text-sm font-bold text-slate-900 truncate">
                 {instructorText}
@@ -430,10 +435,11 @@ export const CourseBook: React.FC<CourseBookProps> = ({
     );
   };
 
-  const renderCourseRightPage = (course: Course, pageLabel: string) => {
-    const orderedModules = [...(modulesByCourse[course.id] || [])].sort(
-      (a, b) => a.order_index - b.order_index
-    );
+  const renderCourseRightPage = (rawCourse: Course, pageLabel: string) => {
+    const course = localizeCourse(rawCourse, language);
+    const orderedModules = [...(modulesByCourse[course.id] || [])]
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((m) => localizeModule(m, language));
     const visibleModules = orderedModules.slice(0, 6);
     const hiddenModulesCount = Math.max(0, orderedModules.length - visibleModules.length);
 
@@ -442,13 +448,13 @@ export const CourseBook: React.FC<CourseBookProps> = ({
       role: role || user?.role,
       email: user?.email,
     });
+    const translatedEnrollLabel =
+      enrollAction.label === 'Open dashboard'
+        ? t('book.openDashboard')
+        : t('book.enroll');
     const levelLabel = formatCourseBookLevel(course.level).toLowerCase();
     const audienceLine =
-      orderedModules.length <= 4
-        ? `Who is this for: Ideal for ${levelLabel} learners exploring ${
-            course.category || 'practical technical training'
-          }.`
-        : null;
+      orderedModules.length <= 4 ? t('book.whoIsFor') : null;
 
     return (
       <div className="relative bg-[#fffaf0] text-slate-900 p-5 sm:p-7 flex flex-col justify-between min-h-[460px] md:min-h-[540px] rounded-xl md:rounded-r-xl md:rounded-l-none">
@@ -458,11 +464,11 @@ export const CourseBook: React.FC<CourseBookProps> = ({
         />
 
         <div className="relative z-10 space-y-4">
-          {renderPageHeader(course.title, "WHAT'S INSIDE")}
+          {renderPageHeader(course.title, t('book.insideTag'))}
 
           {visibleModules.length === 0 ? (
             <p className="text-sm text-slate-800 leading-relaxed tracking-normal">
-              Structured modules and guided curriculum resources are available inside the course workspace.
+              {t('landing.catalogSubtitle')}
             </p>
           ) : (
             <div className="space-y-2">
@@ -479,21 +485,21 @@ export const CourseBook: React.FC<CourseBookProps> = ({
                       {mod.title}
                     </span>
                     <span className="text-sm font-semibold text-[#14532d] shrink-0">
-                      {mod.session_count} {mod.session_count === 1 ? 'session' : 'sessions'}
+                      {mod.session_count} {mod.session_count === 1 ? t('book.session') : t('book.sessions')}
                     </span>
                   </li>
                 ))}
               </ol>
               {hiddenModulesCount > 0 && (
                 <p className="text-sm font-semibold text-[#1b6b3a]">
-                  + {hiddenModulesCount} more {hiddenModulesCount === 1 ? 'module' : 'modules'} inside
+                  + {hiddenModulesCount} {t('book.moreCourses')}
                 </p>
               )}
             </div>
           )}
 
           {audienceLine && (
-            <p className="text-sm text-slate-700 leading-relaxed tracking-normal pt-1">
+            <p className="text-sm text-slate-700 leading-relaxed tracking-normal pt-1" data-level={levelLabel}>
               {audienceLine}
             </p>
           )}
@@ -503,7 +509,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
         <div className="relative z-10 pt-5 mt-4 border-t border-[#e4d8b8] space-y-4">
           <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#fff6d6] border border-[#f5c518]/75 text-sm font-semibold text-[#1e1306]">
             <Award className="w-4 h-4 text-[#b45309] shrink-0" />
-            <span>Certificate on completion</span>
+            <span>{t('book.certificateOnCompletion')}</span>
           </div>
 
           <div className="flex items-center justify-between gap-3">
@@ -514,7 +520,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
                 className="w-full text-sm font-bold"
                 rightIcon={<ArrowRight className="w-4 h-4" />}
               >
-                {enrollAction.label}
+                {translatedEnrollLabel}
               </Button>
             </Link>
 
@@ -571,10 +577,10 @@ export const CourseBook: React.FC<CourseBookProps> = ({
             <div className="max-w-lg mx-auto rounded-2xl bg-[#fffaf0] border border-[#e4d8b8] p-10 text-center shadow-sm space-y-3">
               <BookOpen className="w-10 h-10 text-[#1b6b3a] mx-auto" />
               <h3 className="text-xl font-extrabold text-[#0f3d22] tracking-normal">
-                Courses are coming soon
+                {t('book.comingSoon')}
               </h3>
               <p className="text-sm text-slate-700 tracking-normal">
-                New technical workshops are being prepared and will open for enrollment shortly.
+                {t('book.moreCoursesDesc')}
               </p>
             </div>
           )}
@@ -679,10 +685,10 @@ export const CourseBook: React.FC<CourseBookProps> = ({
                       <BookOpen className="w-7 h-7" />
                     </div>
                     <h3 className="text-[21px] font-extrabold text-[#0f3d22] tracking-normal">
-                      More courses
+                      {t('book.moreCourses')}
                     </h3>
                     <p className="text-sm text-slate-800 leading-relaxed tracking-normal">
-                      Browse all published courses, inspect detailed syllabi, and start learning.
+                      {t('book.moreCoursesDesc')}
                     </p>
                     <Link to="/student/available-courses" className="inline-block pt-1">
                       <Button
@@ -691,7 +697,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
                         className="rounded-full"
                         rightIcon={<ArrowRight className="w-4 h-4" />}
                       >
-                        View all courses
+                        {t('book.viewAllLink')}
                       </Button>
                     </Link>
                   </div>
@@ -708,7 +714,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
             type="button"
             onClick={handlePrev}
             disabled={activeIndex === 0}
-            aria-label="Previous page"
+            aria-label={t('book.prevPage')}
             className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white hover:bg-[#1b6b3a] text-[#14532d] hover:text-white border border-[#1b6b3a]/35 shadow-xs transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1b6b3a]"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -725,7 +731,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
             type="button"
             onClick={handleNext}
             disabled={activeIndex >= totalViews - 1}
-            aria-label="Next page"
+            aria-label={t('book.nextPage')}
             className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white hover:bg-[#1b6b3a] text-[#14532d] hover:text-white border border-[#1b6b3a]/35 shadow-xs transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1b6b3a]"
           >
             <ChevronRight className="w-5 h-5" />

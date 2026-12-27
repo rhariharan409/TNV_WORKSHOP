@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse } from '../../lib/localization';
 import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { AdminSettings, Certificate, CertificateTemplate, CourseEnrollment, WorkshopEnrollment } from '../../types/database';
@@ -46,6 +48,7 @@ interface CourseEligibilityState {
 
 export const Certificates: React.FC = () => {
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const { showToast } = useToast();
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [courseEnrollments, setCourseEnrollments] = useState<CourseEnrollment[]>([]);
@@ -191,13 +194,13 @@ export const Certificates: React.FC = () => {
       {/* Page Header */}
       <div>
         <Badge variant="brand" className="bg-emerald-50 text-emerald-800 border-emerald-200">
-          Course Certificates
+          {t('sidebar.student.certificates')}
         </Badge>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1">
-          My Certificates
+          {t('student.certificates.title')}
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Download your issued course certificates or copy your verification link to share.
+          {t('student.certificates.subtitle')}
         </p>
       </div>
 
@@ -244,7 +247,7 @@ export const Certificates: React.FC = () => {
                         className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold shadow-sm"
                         leftIcon={<Download className="w-4 h-4" />}
                       >
-                        Download PDF
+                        {t('student.certificates.downloadPdf')}
                       </Button>
 
                       <Button
@@ -254,15 +257,15 @@ export const Certificates: React.FC = () => {
                         className="font-bold hidden sm:inline-flex"
                         leftIcon={<Printer className="w-4 h-4" />}
                       >
-                        Print
+                        {t('student.certificates.print')}
                       </Button>
 
                       <Link
                         to={`/verify-certificate/${cert.certificate_number}`}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors"
-                        title="Public Verification Link"
+                        title={t('student.certificates.verifyPublicly')}
                       >
-                        <span>Verify Publicly</span>
+                        <span>{t('student.certificates.verifyPublicly')}</span>
                         <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                       </Link>
                     </div>
@@ -311,7 +314,10 @@ export const Certificates: React.FC = () => {
                         Course Certification Track
                       </span>
                       <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
-                        {elig.courseTitle}
+                        {(() => {
+                          const matched = courseEnrollments.find((e) => e.course_id === elig.courseId)?.course;
+                          return matched ? localizeCourse(matched, language).title : elig.courseTitle;
+                        })()}
                       </h3>
                     </div>
 

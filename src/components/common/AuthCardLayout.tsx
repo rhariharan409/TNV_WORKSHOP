@@ -1,6 +1,8 @@
 import React from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface AuthCardLayoutProps {
   children: React.ReactNode;
@@ -10,23 +12,29 @@ interface AuthCardLayoutProps {
 
 export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
   children,
-  welcomeTitle = 'Welcome back!',
-  welcomeSubtitle = 'Sign in to access your courses, assignments, and certificates.',
+  welcomeTitle,
+  welcomeSubtitle,
 }) => {
   const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
+  const resolvedTitle = welcomeTitle ?? t('auth.welcomeBack');
+  const resolvedSubtitle = welcomeSubtitle ?? t('auth.signInSubtitle');
 
   return (
     <div className="relative min-h-screen w-full flex items-center justify-center bg-tnv-canvas dark:bg-slate-950 px-4 pt-16 pb-6 md:p-4 font-sans text-slate-800 dark:text-slate-100 selection:bg-tnv-green selection:text-white overflow-x-hidden transition-colors">
-      {/* Theme toggle */}
-      <button
-        type="button"
-        onClick={toggleTheme}
-        className="absolute top-4 right-4 z-30 p-2.5 rounded-full bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 shadow-sm hover:bg-white dark:hover:bg-slate-800 transition-colors"
-        title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-        aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-      >
-        {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-      </button>
+      {/* Top-right Language & Theme Controls */}
+      <div className="absolute top-4 right-4 z-30 flex items-center gap-2">
+        <LanguageSwitcher variant="floating" compact />
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="p-2.5 rounded-full bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 shadow-sm hover:bg-white dark:hover:bg-slate-800 transition-colors"
+          title={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
+          aria-label={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
+        >
+          {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+        </button>
+      </div>
 
       {/* Single centered card */}
       <div className="max-w-5xl w-full rounded-3xl overflow-hidden shadow-xl bg-white dark:bg-slate-900 grid grid-cols-1 md:grid-cols-2">
@@ -84,7 +92,7 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
             </div>
 
             <h2 className="font-display text-xl sm:text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              {welcomeTitle}
+              {resolvedTitle}
             </h2>
 
             <div className="inline-block px-3 py-1 rounded-full bg-tnv-green-tint text-tnv-green-hover dark:bg-emerald-950/70 dark:text-emerald-300 font-black text-[11px] tracking-wider uppercase">
@@ -92,7 +100,7 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-300 font-medium leading-relaxed max-w-sm mx-auto">
-              {welcomeSubtitle}
+              {resolvedSubtitle}
             </p>
           </div>
         </div>

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment } from '../../types/database';
 import { Card } from '../../components/ui/Card';
@@ -29,6 +31,7 @@ import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboar
 
 export const AvailableCourses: React.FC = () => {
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const navigate = useNavigate();
 
   const [courses, setCourses] = useState<Course[]>([]);
@@ -117,10 +120,10 @@ export const AvailableCourses: React.FC = () => {
     <div className="space-y-6 max-w-7xl mx-auto">
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-          Available Courses Directory
+          {t('student.courses.availableTitle')}
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Explore officially published technical courses. Enroll in multiple tracks to expand your engineering portfolio.
+          {t('student.courses.availableSubtitle')}
         </p>
       </div>
 
@@ -140,7 +143,8 @@ export const AvailableCourses: React.FC = () => {
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {courses.map((course, idx) => {
+          {courses.map((rawCourse, idx) => {
+            const course = localizeCourse(rawCourse, language);
             const enr = enrollmentsMap.get(course.id);
             const isPendingVerification =
               enr?.status === 'payment_verification_pending' || enr?.status === 'payment_pending';
@@ -251,7 +255,7 @@ export const AvailableCourses: React.FC = () => {
                     {isActiveEnrolled ? (
                       <Link to={`/student/courses/${course.id}`} className="w-full sm:w-auto sm:flex-1">
                         <Button variant="primary" size="sm" className="w-full bg-[#1b6b3a] hover:bg-[#15542d] text-white" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
-                          Continue
+                          {t('common.continue')}
                         </Button>
                       </Link>
                     ) : isPendingVerification ? (

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse, localizeExamination } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { StudentExamCardData } from '../../types/database';
 import { formatDateTime } from '../../lib/utils';
@@ -24,6 +26,7 @@ import {
 
 export const Examinations: React.FC = () => {
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const navigate = useNavigate();
 
   const [examCards, setExamCards] = useState<StudentExamCardData[]>([]);
@@ -131,10 +134,10 @@ export const Examinations: React.FC = () => {
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
           <GraduationCap className="w-8 h-8 text-brand-600 dark:text-brand-400" />
-          Technical Examination Center
+          {t('student.exams.title')}
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Complete all course modules and sessions to unlock the final exam and earn your certificate.
+          {t('student.exams.subtitle')}
         </p>
       </div>
 
@@ -157,7 +160,9 @@ export const Examinations: React.FC = () => {
       ) : (
         <div className="space-y-6">
           {examCards.map((item) => {
-            const { exam, status, progressPercent, completedSessions, totalSessions, attemptsLeft, latestAttempt, activeAttempt } = item;
+            const { exam: rawExam, status, progressPercent, completedSessions, totalSessions, attemptsLeft, latestAttempt, activeAttempt } = item;
+            const exam = localizeExamination(rawExam, language);
+            const localizedCourse = exam.course ? localizeCourse(exam.course, language) : null;
 
             return (
               <Card
@@ -168,7 +173,7 @@ export const Examinations: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="brand">{exam.course?.title || 'Workshop Course'}</Badge>
+                      <Badge variant="brand">{localizedCourse?.title || 'Workshop Course'}</Badge>
 
                       {status === 'locked' && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 flex items-center gap-1">

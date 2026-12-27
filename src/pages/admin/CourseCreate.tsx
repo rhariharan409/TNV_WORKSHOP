@@ -1,6 +1,19 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
+import {
+  SUPPORTED_LANGUAGES,
+  SupportedLanguage,
+  TranslationMap,
+  getAvailableTranslationLanguages,
+  getLanguageMeta,
+  localizeExamQuestion,
+  localizeModule,
+  localizeSession,
+  setLocalizedFieldValue,
+} from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, Module, Session, CertificateTemplate, Examination, CourseCategory } from '../../types/database';
 import { parseGoogleDriveLink, isValidGoogleDriveUrl } from '../../lib/utils';
@@ -95,12 +108,16 @@ const SHOW_WHAT_YOU_WILL_LEARN_SECTION = false;
 
 export const AdminCourseCreate: React.FC = () => {
   const { user } = useAuth();
+  const { language: appLanguage, t } = useLanguage();
   const navigate = useNavigate();
   const { courseId: routeCourseId } = useParams<{ courseId?: string }>();
   const [searchParams] = useSearchParams();
   const editCourseId = routeCourseId || searchParams.get('id');
 
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [authoringLanguage, setAuthoringLanguage] = useState<SupportedLanguage>(appLanguage);
+  const [courseTranslations, setCourseTranslations] = useState<TranslationMap>({});
+  const [examTranslations, setExamTranslations] = useState<TranslationMap>({});
   const [courseId, setCourseId] = useState<string | null>(editCourseId);
   const courseIdRef = useRef<string | null>(editCourseId);
   const loadedCourseIdRef = useRef<string | null>(null);
@@ -165,6 +182,7 @@ export const AdminCourseCreate: React.FC = () => {
       options: string[];
       correct_option_index: number;
       marks: number;
+      translations?: TranslationMap | null;
     }>
   >([]);
 
@@ -199,6 +217,7 @@ export const AdminCourseCreate: React.FC = () => {
       title: string;
       description?: string;
       order_index: number;
+      translations?: TranslationMap | null;
       sessions: Array<{
         id: string;
         title: string;
@@ -206,6 +225,7 @@ export const AdminCourseCreate: React.FC = () => {
         duration_minutes: number;
         session_type: 'lecture' | 'reading' | 'assignment' | 'quiz' | 'document' | 'video' | 'link' | 'lesson';
         order_index: number;
+        translations?: TranslationMap | null;
         drive_url?: string;
         drive_file_id?: string;
         materials?: Array<{ id: string; title: string; file_url: string; file_type: string }>;
@@ -342,6 +362,7 @@ export const AdminCourseCreate: React.FC = () => {
           setPrice(String(c.price || 0));
           setCourseCode(c.course_code || '');
           setPlace(c.place || '');
+          setCourseTranslations(c.translations || {});
           setWhatYouWillLearnText(
             Array.isArray(c.what_you_will_learn) ? c.what_you_will_learn.join('\n') : ''
           );
@@ -354,6 +375,7 @@ export const AdminCourseCreate: React.FC = () => {
                 title: m.title,
                 description: m.description || '',
                 order_index: m.order_index,
+                translations: m.translations || null,
                 sessions: (m.sessions || []).map((s) => ({
                   id: s.id,
                   title: s.title,
@@ -361,6 +383,7 @@ export const AdminCourseCreate: React.FC = () => {
                   duration_minutes: s.duration_minutes || 45,
                   session_type: s.session_type || 'lecture',
                   order_index: s.order_index,
+                  translations: s.translations || null,
                   drive_url: s.video_lecture?.drive_url || s.drive_folder_url || '',
                   drive_file_id: s.video_lecture?.drive_file_id || s.drive_folder_id || '',
                   materials: (s.learning_materials || []).map((mat) => ({
@@ -389,6 +412,7 @@ export const AdminCourseCreate: React.FC = () => {
         const ex = eList.find((e) => e.course_id === editCourseId);
         if (ex) {
           setExamTitle(ex.title);
+          setExamTranslations(ex.translations || {});
           setExamDuration(String(ex.duration_minutes || 45));
           setExamTotalMarks(String(ex.total_marks || 50));
           setExamPassingPercentage(String(ex.passing_percentage || 50));
@@ -414,6 +438,7 @@ export const AdminCourseCreate: React.FC = () => {
                       : [],
                   correct_option_index: q.correct_option_index ?? 0,
                   marks: q.marks || 2,
+                  translations: q.translations || null,
                 }));
               setExamQuestions(validLoaded);
 
@@ -439,18 +464,64 @@ export const AdminCourseCreate: React.FC = () => {
     setTimeout(() => setSaveSuccessMsg(''), 4500);
   };
 
+  const firstTranslatedValue = (map: TranslationMap, field: string): string => {
+    for (const opt of SUPPORTED_LANGUAGES) {
+      const val = map?.[opt.code]?.[field];
+      if (typeof val === 'string' && val.trim().length > 0) return val.trim();
+    }
+    return '';
+  };
+
+  const getAuthoringCourseField = (field: string, baseVal: string): string => {
+    if (authoringLanguage === 'en') return baseVal;
+    const translated = courseTranslations?.[authoringLanguage]?.[field];
+    return typeof translated === 'string' ? translated : '';
+  };
+
+  const setAuthoringCourseField = (
+    field: string,
+    nextVal: string,
+    setBase: React.Dispatch<React.SetStateAction<string>>
+  ) => {
+    setCourseTranslations((prev) => setLocalizedFieldValue(prev, authoringLanguage, field, nextVal));
+    if (authoringLanguage === 'en') {
+      setBase(nextVal);
+    }
+  };
+
+  const activeExamTitleValue =
+    authoringLanguage === 'en'
+      ? examTitle
+      : ((examTranslations?.[authoringLanguage]?.title as string) ?? '');
+
+  const setActiveExamTitleValue = (nextVal: string) => {
+    setExamTranslations((prev) => setLocalizedFieldValue(prev, authoringLanguage, 'title', nextVal));
+    if (authoringLanguage === 'en') {
+      setExamTitle(nextVal);
+    }
+  };
+
+  const effectiveCourseTitle =
+    title.trim() || firstTranslatedValue(courseTranslations, 'title');
+  const effectiveCourseDesc =
+    description.trim() || firstTranslatedValue(courseTranslations, 'description');
+  const effectiveInstructorName =
+    instructorName.trim() || firstTranslatedValue(courseTranslations, 'instructor_name');
+  const effectiveExamTitle =
+    examTitle.trim() || firstTranslatedValue(examTranslations, 'title');
+
   const durationCheck = parseIntegerHoursInput(durationHours);
   const publishValidation = validateCourseForPublish({
-    title,
-    description,
+    title: effectiveCourseTitle,
+    description: effectiveCourseDesc,
     category,
     level,
     durationHoursInput: durationHours,
-    instructorName,
+    instructorName: effectiveInstructorName,
     isPaid,
     price,
     modules,
-    examTitle,
+    examTitle: effectiveExamTitle,
     examQuestionsCount: examQuestions.length,
   });
 
@@ -566,11 +637,21 @@ export const AdminCourseCreate: React.FC = () => {
     const q = examQuestions[index];
     if (!q) return;
     setEditingQIndex(index);
-    setQText(q.question_text);
-    setQOptA(q.options[0] || '');
-    setQOptB(q.options[1] || '');
-    setQOptC(q.options[2] || '');
-    setQOptD(q.options[3] || '');
+    const localizedText =
+      authoringLanguage === 'en'
+        ? q.question_text
+        : (q.translations?.[authoringLanguage]?.question_text as string) ?? '';
+    const localizedOpts =
+      authoringLanguage === 'en'
+        ? q.options
+        : Array.isArray(q.translations?.[authoringLanguage]?.options)
+        ? (q.translations![authoringLanguage]!.options as string[])
+        : [];
+    setQText(localizedText);
+    setQOptA(localizedOpts[0] || '');
+    setQOptB(localizedOpts[1] || '');
+    setQOptC(localizedOpts[2] || '');
+    setQOptD(localizedOpts[3] || '');
     setQCorrect(q.correct_option_index ?? 0);
     setQMarks(String(q.marks || 2));
     setQError(null);
@@ -635,25 +716,44 @@ export const AdminCourseCreate: React.FC = () => {
 
     let updatedQuestions: typeof examQuestions;
     if (editingQIndex !== null) {
-      updatedQuestions = examQuestions.map((q, idx) =>
-        idx === editingQIndex
-          ? {
-              ...q,
-              question_text: txt,
-              options,
-              correct_option_index: resolvedCorrectIdx,
-              marks: marksNum,
-            }
-          : q
-      );
+      updatedQuestions = examQuestions.map((q, idx) => {
+        if (idx !== editingQIndex) return q;
+        let nextTranslations = setLocalizedFieldValue(
+          q.translations,
+          authoringLanguage,
+          'question_text',
+          txt
+        );
+        nextTranslations = setLocalizedFieldValue(
+          nextTranslations,
+          authoringLanguage,
+          'options',
+          options
+        );
+        return {
+          ...q,
+          question_text:
+            authoringLanguage === 'en' || !q.question_text.trim() ? txt : q.question_text,
+          options:
+            authoringLanguage === 'en' || !Array.isArray(q.options) || q.options.length === 0
+              ? options
+              : q.options,
+          correct_option_index: resolvedCorrectIdx,
+          marks: marksNum,
+          translations: nextTranslations,
+        };
+      });
       showSuccessBanner('Exam question updated.');
     } else {
+      let newTranslations = setLocalizedFieldValue({}, authoringLanguage, 'question_text', txt);
+      newTranslations = setLocalizedFieldValue(newTranslations, authoringLanguage, 'options', options);
       const newQ = {
         id: `temp_${Date.now()}`,
         question_text: txt,
         options,
         correct_option_index: resolvedCorrectIdx,
         marks: marksNum,
+        translations: newTranslations,
       };
       updatedQuestions = [...examQuestions, newQ];
       showSuccessBanner('Exam question added to question bank.');
@@ -827,7 +927,7 @@ export const AdminCourseCreate: React.FC = () => {
 
     const examPayload: Partial<Examination> = {
       course_id: targetCourseId,
-      title: examTitle.trim() || `${title} Final Examination`,
+      title: effectiveExamTitle || `${effectiveCourseTitle} Final Examination`,
       duration_minutes: parseInt(examDuration, 10) || 45,
       total_marks: totalMarksNum,
       passing_marks: passMarksNum,
@@ -838,6 +938,7 @@ export const AdminCourseCreate: React.FC = () => {
       shuffle_questions: true,
       show_answer_review: false,
       is_published: false,
+      translations: examTranslations,
     };
 
     let savedExamId: string;
@@ -882,6 +983,7 @@ export const AdminCourseCreate: React.FC = () => {
             correct_option_index: q.correct_option_index,
             marks: q.marks,
             order_index: idx + 1,
+            translations: q.translations || {},
           });
         } else {
           const created = await dataProvider.createExamQuestion({
@@ -891,6 +993,7 @@ export const AdminCourseCreate: React.FC = () => {
             correct_option_index: q.correct_option_index,
             marks: q.marks,
             order_index: idx + 1,
+            translations: q.translations || {},
           });
           activeDbIds.add(created.id);
         }
@@ -939,25 +1042,26 @@ export const AdminCourseCreate: React.FC = () => {
     const formattedDuration = validHours ? formatDuration(validHours) : legacyDurationText || '';
 
     const payload: Partial<Course> = {
-      title: title.trim() || 'Untitled Draft Course',
-      description: description.trim(),
+      title: effectiveCourseTitle || 'Untitled Draft Course',
+      description: effectiveCourseDesc,
       category: category.trim() || 'Cloud Computing',
       level: level || 'intermediate',
       duration_hours: validHours,
       duration: formattedDuration,
-      instructor_name: instructorName.trim() || user?.full_name || 'Course Instructor',
+      instructor_name: effectiveInstructorName || user?.full_name || 'Course Instructor',
       thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
       ...(workshopId ? { workshop_id: workshopId } : {}),
       ...(courseIdRef.current ? {} : { created_by: user?.id }),
       is_paid: isPaid,
       price: isPaid ? (parseFloat(price) || 0) : 0,
       course_code: courseCode.trim() || null,
-      place: place.trim() || null,
+      place: place.trim() || firstTranslatedValue(courseTranslations, 'place') || null,
       what_you_will_learn: whatYouWillLearnText
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter(Boolean),
       certificate_template_id: selectedCertificateTemplateId || null,
+      translations: courseTranslations,
     };
 
     if (mode === 'draft') {
@@ -1039,7 +1143,7 @@ export const AdminCourseCreate: React.FC = () => {
     if (saveInFlightRef.current) return;
 
     // Incomplete drafts are allowed cleanly; require Course Name only if completely empty on Step Next
-    if (proceedToNext && !title.trim()) {
+    if (proceedToNext && !effectiveCourseTitle) {
       markTouched('title');
       setSaveErrorMsg('Please enter a Course Name before moving to Step 2.');
       return;
@@ -1110,7 +1214,14 @@ export const AdminCourseCreate: React.FC = () => {
     setIsSaving(true);
     try {
       const newOrder = modules.length + 1;
-      const created = await dataProvider.createModule(courseId, newModuleTitle, '', newOrder);
+      const modTranslations = setLocalizedFieldValue({}, authoringLanguage, 'title', newModuleTitle.trim());
+      const created = await dataProvider.createModule(
+        courseId,
+        newModuleTitle.trim(),
+        '',
+        newOrder,
+        modTranslations
+      );
       setModules((prev) => [
         ...prev,
         {
@@ -1118,6 +1229,7 @@ export const AdminCourseCreate: React.FC = () => {
           title: created.title,
           description: '',
           order_index: newOrder,
+          translations: created.translations || modTranslations,
           sessions: [],
         },
       ]);
@@ -1131,13 +1243,41 @@ export const AdminCourseCreate: React.FC = () => {
   };
 
   const handleRenameModule = async (moduleId: string, currentTitle: string) => {
-    const nextTitle = window.prompt('Edit Module Title:', currentTitle);
-    if (nextTitle === null || !nextTitle.trim() || nextTitle.trim() === currentTitle.trim()) return;
+    const existingMod = modules.find((m) => m.id === moduleId);
+    const activeCurrent = existingMod
+      ? localizeModule(existingMod, authoringLanguage).title
+      : currentTitle;
+    const langMeta = getLanguageMeta(authoringLanguage);
+    const nextTitle = window.prompt(
+      `Edit Module Title (${langMeta.nativeName}):`,
+      activeCurrent
+    );
+    if (nextTitle === null || !nextTitle.trim() || nextTitle.trim() === activeCurrent.trim()) return;
     setIsSaving(true);
     try {
-      await dataProvider.updateModule(moduleId, { title: nextTitle.trim() });
+      const updatedTranslations = setLocalizedFieldValue(
+        existingMod?.translations,
+        authoringLanguage,
+        'title',
+        nextTitle.trim()
+      );
+      const moduleUpdates: Partial<Module> = {
+        translations: updatedTranslations,
+        ...(authoringLanguage === 'en' || !existingMod?.title?.trim()
+          ? { title: nextTitle.trim() }
+          : {}),
+      };
+      await dataProvider.updateModule(moduleId, moduleUpdates);
       setModules((prev) =>
-        prev.map((m) => (m.id === moduleId ? { ...m, title: nextTitle.trim() } : m))
+        prev.map((m) =>
+          m.id === moduleId
+            ? {
+                ...m,
+                ...(moduleUpdates.title ? { title: moduleUpdates.title } : {}),
+                translations: updatedTranslations,
+              }
+            : m
+        )
       );
       showSuccessBanner(`Module renamed to "${nextTitle.trim()}".`);
     } catch (err: any) {
@@ -1843,6 +1983,35 @@ export const AdminCourseCreate: React.FC = () => {
         </div>
       </div>
 
+      {/* Content Authoring Language Selector Banner */}
+      <div className="p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <Globe className="w-4 h-4 text-[#1b6b3a] dark:text-emerald-400 shrink-0" />
+            <h2 className="text-xs sm:text-sm font-extrabold text-[#0f3d22] dark:text-emerald-200">
+              {t('admin.authoring.bannerTitle')}:{' '}
+              <span className="text-[#1b6b3a] dark:text-emerald-300">
+                {getLanguageMeta(authoringLanguage).nativeName}
+                {authoringLanguage !== 'en' ? ` (${getLanguageMeta(authoringLanguage).englishName})` : ''}
+              </span>
+            </h2>
+          </div>
+          <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+            {t('admin.authoring.bannerDesc')}
+          </p>
+        </div>
+
+        <LanguageSwitcher
+          variant="authoring"
+          value={authoringLanguage}
+          onChange={(nextLang) => {
+            setAuthoringLanguage(nextLang);
+            handleResetQForm();
+          }}
+          availableLanguages={getAvailableTranslationLanguages(courseTranslations)}
+        />
+      </div>
+
       {saveSuccessMsg && (
         <div className="p-3.5 rounded-xl bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1882,26 +2051,48 @@ export const AdminCourseCreate: React.FC = () => {
           </div>
 
           <div className="space-y-4">
-            <Input
-              label="Course Name *"
-              placeholder="e.g. Distributed Cloud Architecture & Microservices"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={() => markTouched('title')}
-              error={getVisibleFieldError('title', title)}
-              required
-            />
+            <div className="space-y-1">
+              <Input
+                label={t('admin.courseCreate.courseTitleLabel')}
+                placeholder={
+                  authoringLanguage !== 'en' && title.trim()
+                    ? `${title} (${getLanguageMeta(authoringLanguage).nativeName})`
+                    : 'e.g. Distributed Cloud Architecture & Microservices'
+                }
+                value={getAuthoringCourseField('title', title)}
+                onChange={(e) => setAuthoringCourseField('title', e.target.value, setTitle)}
+                onBlur={() => markTouched('title')}
+                error={getVisibleFieldError('title', effectiveCourseTitle)}
+                required
+              />
+              {authoringLanguage !== 'en' && title.trim() && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 pl-1">
+                  English: {title}
+                </p>
+              )}
+            </div>
 
-            <Textarea
-              label="Course Description *"
-              rows={4}
-              placeholder="Describe what this course covers and what students will learn..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              onBlur={() => markTouched('description')}
-              error={getVisibleFieldError('description', description)}
-              required
-            />
+            <div className="space-y-1">
+              <Textarea
+                label={t('admin.courseCreate.courseDescLabel')}
+                rows={4}
+                placeholder={
+                  authoringLanguage !== 'en' && description.trim()
+                    ? `${description.slice(0, 90)}...`
+                    : 'Describe what this course covers and what students will learn...'
+                }
+                value={getAuthoringCourseField('description', description)}
+                onChange={(e) => setAuthoringCourseField('description', e.target.value, setDescription)}
+                onBlur={() => markTouched('description')}
+                error={getVisibleFieldError('description', effectiveCourseDesc)}
+                required
+              />
+              {authoringLanguage !== 'en' && description.trim() && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 pl-1 line-clamp-2">
+                  English: {description}
+                </p>
+              )}
+            </div>
 
             <div className="space-y-4">
               <div className="space-y-1.5">
@@ -2035,12 +2226,18 @@ export const AdminCourseCreate: React.FC = () => {
 
             <div className="space-y-4">
               <Input
-                label="Instructor Name *"
-                placeholder="Instructor name"
-                value={instructorName}
-                onChange={(e) => setInstructorName(e.target.value)}
+                label={`${t('admin.courseCreate.instructorLabel')} *`}
+                placeholder={
+                  authoringLanguage !== 'en' && instructorName.trim()
+                    ? `${instructorName} (${getLanguageMeta(authoringLanguage).nativeName})`
+                    : 'Instructor name'
+                }
+                value={getAuthoringCourseField('instructor_name', instructorName)}
+                onChange={(e) =>
+                  setAuthoringCourseField('instructor_name', e.target.value, setInstructorName)
+                }
                 onBlur={() => markTouched('instructorName')}
-                error={getVisibleFieldError('instructorName', instructorName)}
+                error={getVisibleFieldError('instructorName', effectiveInstructorName)}
               />
               <Input
                 label="Course Code (Optional, used in UPI reference)"
@@ -2049,10 +2246,10 @@ export const AdminCourseCreate: React.FC = () => {
                 onChange={(e) => setCourseCode(e.target.value)}
               />
               <Input
-                label="Place (Optional, shown on certificate)"
+                label={t('admin.courseCreate.placeLabel')}
                 placeholder="e.g. Chennai, India"
-                value={place}
-                onChange={(e) => setPlace(e.target.value)}
+                value={getAuthoringCourseField('place', place)}
+                onChange={(e) => setAuthoringCourseField('place', e.target.value, setPlace)}
               />
             </div>
 
@@ -2305,7 +2502,9 @@ export const AdminCourseCreate: React.FC = () => {
                       <span className="h-6 w-6 rounded-lg bg-brand-100 dark:bg-brand-950 text-brand-600 font-bold text-xs flex items-center justify-center">
                         {modIdx + 1}
                       </span>
-                      <h3 className="font-bold text-base text-slate-900 dark:text-white">{mod.title}</h3>
+                      <h3 className="font-bold text-base text-slate-900 dark:text-white">
+                        {localizeModule(mod, authoringLanguage).title}
+                      </h3>
                       <button
                         type="button"
                         onClick={() => handleRenameModule(mod.id, mod.title)}
@@ -3254,13 +3453,24 @@ export const AdminCourseCreate: React.FC = () => {
 
             {/* Exam Details Inputs */}
             <div className="space-y-4">
-              <Input
-                label="Examination Title *"
-                placeholder="e.g. Final Course Exam"
-                value={examTitle}
-                onChange={(e) => setExamTitle(e.target.value)}
-                required
-              />
+              <div className="space-y-1">
+                <Input
+                  label={`${t('admin.courseCreate.examTitleLabel')} *`}
+                  placeholder={
+                    authoringLanguage !== 'en' && examTitle.trim()
+                      ? `${examTitle} (${getLanguageMeta(authoringLanguage).nativeName})`
+                      : 'e.g. Final Course Exam'
+                  }
+                  value={activeExamTitleValue}
+                  onChange={(e) => setActiveExamTitleValue(e.target.value)}
+                  required
+                />
+                {authoringLanguage !== 'en' && examTitle.trim() && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 pl-1">
+                    English: {examTitle}
+                  </p>
+                )}
+              </div>
               <Input
                 label="Duration (Minutes) *"
                 type="number"
@@ -3424,12 +3634,19 @@ export const AdminCourseCreate: React.FC = () => {
                 )}
 
                 <Textarea
-                  label="Question Prompt *"
+                  label={`${t('admin.courseCreate.questionPromptLabel')} (${getLanguageMeta(authoringLanguage).nativeName}) *`}
                   rows={2}
-                  placeholder="Enter multiple-choice question prompt..."
+                  placeholder={`Enter multiple-choice question prompt in ${getLanguageMeta(authoringLanguage).englishName}...`}
                   value={qText}
                   onChange={(e) => setQText(e.target.value)}
                 />
+                {editingQIndex !== null &&
+                  authoringLanguage !== 'en' &&
+                  examQuestions[editingQIndex]?.question_text && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-2">
+                      English: {examQuestions[editingQIndex].question_text}
+                    </p>
+                  )}
 
                 {/* 4 Options with Radio selection for correct option */}
                 <div className="space-y-2">
@@ -3537,13 +3754,16 @@ export const AdminCourseCreate: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {examQuestions.map((q, idx) => (
+                  {examQuestions.map((rawQ, idx) => {
+                    const q = localizeExamQuestion(rawQ, authoringLanguage);
+                    const savedLangs = getAvailableTranslationLanguages(rawQ.translations);
+                    return (
                     <div
                       key={q.id || idx}
                       className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-start justify-between gap-4 shadow-xs"
                     >
                       <div className="space-y-2 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="w-6 h-6 rounded-full bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 font-bold text-xs flex items-center justify-center shrink-0">
                             {idx + 1}
                           </span>
@@ -3553,6 +3773,14 @@ export const AdminCourseCreate: React.FC = () => {
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                             {q.marks} Marks
                           </span>
+                          {savedLangs.map((lc) => (
+                            <span
+                              key={lc}
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                            >
+                              {getLanguageMeta(lc).shortLabel}
+                            </span>
+                          ))}
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-8">
@@ -3596,7 +3824,8 @@ export const AdminCourseCreate: React.FC = () => {
                         </button>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               )}
             </div>

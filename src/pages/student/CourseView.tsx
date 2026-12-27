@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse, localizeModule, localizeSession } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseStudentGrade, Module, Session, SessionProgress, Quiz } from '../../types/database';
 import { StudentMyGradeCard } from '../../components/student/StudentMyGradeCard';
@@ -94,11 +96,27 @@ export const CourseView: React.FC = () => {
   const { id: routeId, moduleId: routeModuleId } = useParams<{ id: string; moduleId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const navigate = useNavigate();
 
-  const [course, setCourse] = useState<Course | null>(null);
-  const [modules, setModules] = useState<Module[]>([]);
-  const [sessionsMap, setSessionsMap] = useState<Record<string, Session[]>>({});
+  const [rawCourse, setCourse] = useState<Course | null>(null);
+  const [rawModules, setModules] = useState<Module[]>([]);
+  const [rawSessionsMap, setSessionsMap] = useState<Record<string, Session[]>>({});
+  const course = React.useMemo(
+    () => (rawCourse ? localizeCourse(rawCourse, language) : null),
+    [rawCourse, language]
+  );
+  const modules = React.useMemo(
+    () => rawModules.map((m) => localizeModule(m, language)),
+    [rawModules, language]
+  );
+  const sessionsMap = React.useMemo(() => {
+    const out: Record<string, Session[]> = {};
+    Object.entries(rawSessionsMap).forEach(([mId, list]) => {
+      out[mId] = (list || []).map((s) => localizeSession(s, language));
+    });
+    return out;
+  }, [rawSessionsMap, language]);
   const [progressList, setProgressList] = useState<SessionProgress[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -845,26 +863,26 @@ export const CourseView: React.FC = () => {
                 setActiveTab(key as any);
               }}
               items={[
-                { key: 'curriculum', label: 'Lectures', icon: BookOpen },
-                { key: 'about', label: 'About Course', icon: Info },
+                { key: 'curriculum', label: t('student.courseView.lectures'), icon: BookOpen },
+                { key: 'about', label: t('student.courseView.aboutCourse'), icon: Info },
                 {
                   key: 'grade',
                   label: myGrade
                     ? isCourseGradeAwaitingFinalExam(myGrade)
-                      ? 'My Grade (Exam Pending)'
+                      ? `${t('student.courseView.myGrade')}`
                       : isCourseGradeNotStarted(myGrade)
-                      ? 'My Grade'
-                      : `My Grade (${myGrade.grade_letter})`
-                    : 'My Grade',
+                      ? t('student.courseView.myGrade')
+                      : `${t('student.courseView.myGrade')} (${myGrade.grade_letter})`
+                    : t('student.courseView.myGrade'),
                   icon: Award,
                 },
-                { key: 'announcements', label: 'Announcements', icon: Bell },
+                { key: 'announcements', label: t('student.courseView.announcements'), icon: Bell },
                 {
                   key: 'bookmarks',
-                  label: `Bookmarks (${bookmarkedSessionIds.size})`,
+                  label: `${t('student.courseView.bookmarks')} (${bookmarkedSessionIds.size})`,
                   icon: Bookmark,
                 },
-                { key: 'qa', label: 'Q&A', icon: MessageSquare },
+                { key: 'qa', label: t('student.courseView.qa'), icon: MessageSquare },
                 { key: 'leaderboard', label: 'Leaderboard', icon: Trophy, variant: 'accent' },
               ]}
             />
@@ -890,7 +908,7 @@ export const CourseView: React.FC = () => {
             </div>
             <Link to="/student/examinations">
               <Button size="sm" variant="primary" leftIcon={<GraduationCap className="w-3.5 h-3.5" />} className="bg-amber-600 hover:bg-amber-700 text-white font-extrabold shadow-xs">
-                Final Exam
+                {t('student.courseView.finalExam')}
               </Button>
             </Link>
           </div>
@@ -1254,7 +1272,7 @@ export const CourseView: React.FC = () => {
                           </p>
                           <Link to="/student/examinations" className="block">
                             <Button variant="primary" size="sm" className="w-full text-xs font-bold" leftIcon={<GraduationCap className="w-3.5 h-3.5" />}>
-                              Final Exam
+                              {t('student.courseView.finalExam')}
                             </Button>
                           </Link>
                         </div>

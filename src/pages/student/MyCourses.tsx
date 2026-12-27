@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { CourseStudentGrade } from '../../types/database';
 import { Card } from '../../components/ui/Card';
@@ -31,6 +33,7 @@ import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboar
 
 export const MyCourses: React.FC = () => {
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const [courseEnrollments, setCourseEnrollments] = useState<any[]>([]);
   const [gradesMap, setGradesMap] = useState<Record<string, CourseStudentGrade>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -79,16 +82,16 @@ export const MyCourses: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            My Enrolled Courses & Tracks
+            {t('student.courses.myTitle')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Track individual progress across your enrolled technical courses. Each curriculum progress is calculated independently.
+            {t('student.courses.mySubtitle')}
           </p>
         </div>
 
         <Link to="/student/available-courses">
           <Button variant="outline" size="sm" leftIcon={<Compass className="w-4 h-4" />}>
-            Explore More Courses
+            {t('student.dashboard.exploreCatalog')}
           </Button>
         </Link>
       </div>
@@ -102,13 +105,13 @@ export const MyCourses: React.FC = () => {
       ) : totalEnrollments === 0 ? (
         <Card className="p-10 text-center space-y-4">
           <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
-          <h3 className="font-bold text-base text-slate-900 dark:text-white">No Enrolled Courses Yet</h3>
+          <h3 className="font-bold text-base text-slate-900 dark:text-white">{t('student.courses.noCourses')}</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            You haven&apos;t enrolled in any courses yet. Browse the catalog to get started.
+            {t('student.courses.mySubtitle')}
           </p>
           <Link to="/student/available-courses">
             <Button variant="primary" size="sm" leftIcon={<Compass className="w-4 h-4" />}>
-              Browse Available Courses
+              {t('student.courses.browseCourses')}
             </Button>
           </Link>
         </Card>
@@ -116,7 +119,8 @@ export const MyCourses: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {/* Direct Course Enrollments */}
           {courseEnrollments.map((enr) => {
-            const course = (Array.isArray(enr.course) ? enr.course[0] : enr.course) || {};
+            const rawCourse = (Array.isArray(enr.course) ? enr.course[0] : enr.course) || {};
+            const course = localizeCourse(rawCourse, language);
             const courseId = course?.id || enr.course_id;
             const courseTitle = course?.title || (enr as any).course_title || 'Enrolled Course';
             const progress = enr.progress_percentage || 0;

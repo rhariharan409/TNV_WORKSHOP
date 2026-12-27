@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider } from './context/ToastContext';
 import { PermissionsProvider } from './context/PermissionsContext';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
@@ -86,7 +87,8 @@ import { InstructorLiveSessions } from './pages/instructor/LiveSessions';
 export function App() {
   return (
     <ThemeProvider>
-      <GlobalErrorBoundary>
+      <LanguageProvider>
+        <GlobalErrorBoundary>
         <AuthProvider>
           <ToastProvider>
             <GlobalErrorToastListener />
@@ -241,6 +243,7 @@ export function App() {
           </ToastProvider>
         </AuthProvider>
       </GlobalErrorBoundary>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }

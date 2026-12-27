@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { Sun, Moon, Menu, X, ArrowRight } from 'lucide-react';
 import { Button } from '../ui/Button';
+import { useLanguage } from '../../context/LanguageContext';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface PublicNavLink {
   name: string;
@@ -14,16 +16,17 @@ interface PublicNavLink {
 export const PublicNavbar: React.FC = () => {
   const { isAuthenticated, role } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
   const navLinks: PublicNavLink[] = [
-    { name: 'About', href: '/#about', sectionId: 'about' },
-    { name: 'Courses', href: '/#courses', sectionId: 'courses' },
-    { name: 'How it works', href: '/#how-it-works', sectionId: 'how-it-works' },
-    { name: 'Verify Certificate', href: '/verify-certificate' },
-    { name: 'FAQ', href: '/#faq', sectionId: 'faq' },
+    { name: t('nav.about'), href: '/#about', sectionId: 'about' },
+    { name: t('nav.courses'), href: '/#courses', sectionId: 'courses' },
+    { name: t('nav.howItWorks'), href: '/#how-it-works', sectionId: 'how-it-works' },
+    { name: t('nav.verifyCertificate'), href: '/verify-certificate' },
+    { name: t('nav.faq'), href: '/#faq', sectionId: 'faq' },
   ];
 
   const isActive = (link: PublicNavLink) => {
@@ -74,14 +77,14 @@ export const PublicNavbar: React.FC = () => {
           />
           <div className="leading-tight min-w-0">
             <span className="block font-sans text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-normal truncate">
-              Tamil Nadu Volunteers
+              {t('nav.brandName')}
             </span>
             <span
               lang="ta"
               translate="no"
               className="notranslate block font-tamil text-xs sm:text-sm font-normal text-brand-green dark:text-emerald-400 tracking-normal truncate"
             >
-              தமிழ்நாடு தன்னார்வலர்கள்
+              {t('nav.brandSub')}
             </span>
           </div>
         </Link>
@@ -106,12 +109,14 @@ export const PublicNavbar: React.FC = () => {
 
         {/* Action Controls */}
         <div className="hidden lg:flex items-center gap-2.5 shrink-0">
+          <LanguageSwitcher variant="navbar" />
+
           <button
             type="button"
             onClick={toggleTheme}
             className="p-2 rounded-xl text-slate-600 hover:bg-brand-green-tint/70 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
-            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
+            aria-label={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-brand-yellow" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -119,19 +124,19 @@ export const PublicNavbar: React.FC = () => {
           {isAuthenticated ? (
             <Link to={portalPath}>
               <Button variant="primary" size="sm" rightIcon={<ArrowRight className="w-4 h-4" />}>
-                Go to Portal
+                {t('common.goToPortal')}
               </Button>
             </Link>
           ) : (
             <div className="flex items-center gap-2.5">
               <Link to="/login">
                 <Button variant="outline" size="sm">
-                  Log in
+                  {t('nav.login')}
                 </Button>
               </Link>
               <Link to="/register">
                 <Button variant="primary" size="sm">
-                  Register
+                  {t('nav.register')}
                 </Button>
               </Link>
             </div>
@@ -140,12 +145,13 @@ export const PublicNavbar: React.FC = () => {
 
         {/* Mobile / Tablet Menu Toggle */}
         <div className="flex items-center gap-1.5 lg:hidden shrink-0">
+          <LanguageSwitcher variant="navbar" compact />
           <button
             type="button"
             onClick={toggleTheme}
             className="p-2 rounded-xl text-slate-600 dark:text-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
-            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
+            aria-label={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-brand-yellow" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -153,7 +159,7 @@ export const PublicNavbar: React.FC = () => {
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-expanded={mobileMenuOpen}
-            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-label={mobileMenuOpen ? t('common.closeMenu') : t('common.openMenu')}
             className="p-2 rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -167,7 +173,7 @@ export const PublicNavbar: React.FC = () => {
           <nav aria-label="Mobile Navigation" className="space-y-1">
             {navLinks.map((link) => (
               <Link
-                key={link.name}
+                key={link.href}
                 to={link.href}
                 onClick={(e) => handleNavClick(e, link)}
                 className="block text-sm font-semibold tracking-normal py-2.5 px-3 rounded-xl text-slate-700 hover:bg-brand-green-tint/70 hover:text-brand-green dark:text-slate-200 dark:hover:bg-slate-800"
@@ -181,19 +187,19 @@ export const PublicNavbar: React.FC = () => {
             {isAuthenticated ? (
               <Link to={portalPath} onClick={() => setMobileMenuOpen(false)}>
                 <Button variant="primary" size="md" className="w-full">
-                  Go to Portal
+                  {t('common.goToPortal')}
                 </Button>
               </Link>
             ) : (
               <div className="grid grid-cols-2 gap-2.5">
                 <Link to="/login" onClick={() => setMobileMenuOpen(false)}>
                   <Button variant="outline" size="md" className="w-full">
-                    Log in
+                    {t('nav.login')}
                   </Button>
                 </Link>
                 <Link to="/register" onClick={() => setMobileMenuOpen(false)}>
                   <Button variant="primary" size="md" className="w-full">
-                    Register
+                    {t('nav.register')}
                   </Button>
                 </Link>
               </div>

@@ -1,6 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { Examination, Course } from '../../../types/database';
 import { dataProvider } from '../../../lib/dataProvider';
+import { useLanguage } from '../../../context/LanguageContext';
+import { LanguageSwitcher } from '../../common/LanguageSwitcher';
+import {
+  SUPPORTED_LANGUAGES,
+  SupportedLanguage,
+  TranslationMap,
+  getAvailableTranslationLanguages,
+  getLanguageMeta,
+  setLocalizedFieldValue,
+} from '../../../lib/localization';
 import { Modal } from '../../ui/Modal';
 import { Input } from '../../ui/Input';
 import { Select } from '../../ui/Select';
@@ -30,6 +40,9 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
   courses,
   onSuccess,
 }) => {
+  const { language: appLanguage, t } = useLanguage();
+  const [authoringLanguage, setAuthoringLanguage] = useState<SupportedLanguage>(appLanguage);
+  const [examTranslations, setExamTranslations] = useState<TranslationMap>({});
   const [courseId, setCourseId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -55,6 +68,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
       setTitle(exam.title || '');
       setDescription(exam.description || '');
       setInstructions(exam.instructions || '');
+      setExamTranslations(exam.translations || {});
       setDuration(Math.max(5, exam.duration_minutes || 45).toString());
       setPassingPercentage((exam.passing_percentage ?? 50).toString());
       setMaxAttempts((exam.max_attempts ?? 2).toString());
@@ -68,6 +82,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
       setTitle('');
       setDescription('');
       setInstructions('');
+      setExamTranslations({});
       setDuration('45');
       setPassingPercentage('50');
       setMaxAttempts('2');
@@ -125,9 +140,15 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
 
     setIsSubmitting(true);
     try {
+      const resolvedTitle =
+        title.trim() ||
+        SUPPORTED_LANGUAGES.map((l) => examTranslations?.[l.code]?.title)
+          .find((v) => typeof v === 'string' && v.trim().length > 0)
+          ?.trim() ||
+        '';
       const payload: Partial<Examination> = {
         course_id: courseId,
-        title: title.trim(),
+        title: resolvedTitle,
         description: description.trim(),
         instructions: instructions.trim(),
         duration_minutes: dur,
@@ -138,6 +159,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
         shuffle_questions: shuffleQuestions,
         show_answer_review: showAnswerReview,
         is_published: questionsCount > 0 ? isPublished : false,
+        translations: examTranslations,
       };
 
       let createdExam: Examination | null = null;
@@ -176,6 +198,20 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
           </div>
         )}
 
+        <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#14532d] dark:text-emerald-300">
+              {t('common.contentLanguage')} ({getLanguageMeta(authoringLanguage).nativeName})
+            </span>
+          </div>
+          <LanguageSwitcher
+            variant="authoring"
+            value={authoringLanguage}
+            onChange={setAuthoringLanguage}
+            availableLanguages={getAvailableTranslationLanguages(examTranslations)}
+          />
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Select
             label="Target Course *"
@@ -185,28 +221,66 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
           />
 
           <Input
-            label="Examination Title *"
-            placeholder="e.g. Final Course Exam"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
+            label={`Examination Title (${getLanguageMeta(authoringLanguage).nativeName}) *`}
+            placeholder={authoringLanguage !== 'en' && title.trim() ? title : 'e.g. Final Course Exam'}
+            value={
+              authoringLanguage === 'en'
+                ? title
+                : ((examTranslations?.[authoringLanguage]?.title as string) ?? '')
+            }
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              setExamTranslations((prev) =>
+                setLocalizedFieldValue(prev, authoringLanguage, 'title', nextVal)
+              );
+              if (authoringLanguage === 'en') setTitle(nextVal);
+            }}
+            required={authoringLanguage === 'en' && !Object.keys(examTranslations).length}
           />
         </div>
 
         <Textarea
-          label="Description"
+          label={`Description (${getLanguageMeta(authoringLanguage).nativeName})`}
           rows={2}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Short overview of what the exam assesses..."
+          value={
+            authoringLanguage === 'en'
+              ? description
+              : ((examTranslations?.[authoringLanguage]?.description as string) ?? '')
+          }
+          onChange={(e) => {
+            const nextVal = e.target.value;
+            setExamTranslations((prev) =>
+              setLocalizedFieldValue(prev, authoringLanguage, 'description', nextVal)
+            );
+            if (authoringLanguage === 'en') setDescription(nextVal);
+          }}
+          placeholder={
+            authoringLanguage !== 'en' && description.trim()
+              ? description
+              : 'Short overview of what the exam assesses...'
+          }
         />
 
         <Textarea
-          label="Candidate Instructions & Rules"
+          label={`Candidate Instructions & Rules (${getLanguageMeta(authoringLanguage).nativeName})`}
           rows={3}
-          value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
-          placeholder="Enter rules displayed to students before starting..."
+          value={
+            authoringLanguage === 'en'
+              ? instructions
+              : ((examTranslations?.[authoringLanguage]?.instructions as string) ?? '')
+          }
+          onChange={(e) => {
+            const nextVal = e.target.value;
+            setExamTranslations((prev) =>
+              setLocalizedFieldValue(prev, authoringLanguage, 'instructions', nextVal)
+            );
+            if (authoringLanguage === 'en') setInstructions(nextVal);
+          }}
+          placeholder={
+            authoringLanguage !== 'en' && instructions.trim()
+              ? instructions
+              : 'Enter rules displayed to students before starting...'
+          }
         />
 
         <div className="grid grid-cols-3 gap-3">

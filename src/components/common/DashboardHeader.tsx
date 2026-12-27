@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import { getRoleDisplayLabel } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
@@ -37,6 +39,7 @@ interface DashboardHeaderProps {
 export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSidebar }) => {
   const { user, role, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const [unreadCount, setUnreadCount] = useState<number>(0);
@@ -272,10 +275,10 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
             type="text"
             placeholder={
               isInAdminPortal
-                ? 'Search students, courses, submissions...'
+                ? t('header.searchAdmin')
                 : isInInstructorPortal
-                ? 'Search assigned courses, materials, students...'
-                : 'Search my modules, sessions, notes...'
+                ? t('header.searchInstructor')
+                : t('header.searchStudent')
             }
             className="w-full h-9 pl-9 pr-4 rounded-full bg-white border border-[#1b6b3a]/35 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1b6b3a] focus:ring-2 focus:ring-[#1b6b3a]/25 dark:bg-slate-900 dark:border-emerald-700/60 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
@@ -291,44 +294,47 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
               <Link
                 to="/admin/dashboard"
                 className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#1b6b3a] hover:bg-[#14532d] text-white text-xs font-bold shadow-sm transition-all active:scale-95 shrink-0"
-                title="Switch to Admin Console"
+                title={t('portal.openAdminConsole')}
               >
                 <ShieldCheck className="w-4 h-4 text-emerald-200 shrink-0" />
-                <span className="hidden xl:inline whitespace-nowrap">Switch to Admin Console</span>
-                <span className="xl:hidden text-[11px] whitespace-nowrap">Admin</span>
+                <span className="hidden xl:inline whitespace-nowrap">{t('portal.openAdminConsole')}</span>
+                <span className="xl:hidden text-[11px] whitespace-nowrap">{t('portal.admin')}</span>
               </Link>
             ) : (
               <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <Link
                   to="/student/dashboard"
                   className="flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shrink-0"
-                  title="Switch to Student View"
+                  title={t('portal.switchToStudent')}
                 >
                   <Eye className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span className="hidden xl:inline whitespace-nowrap">Student View</span>
-                  <span className="xl:hidden text-[11px] whitespace-nowrap">Student</span>
+                  <span className="hidden xl:inline whitespace-nowrap">{t('portal.studentView')}</span>
+                  <span className="xl:hidden text-[11px] whitespace-nowrap">{t('portal.studentView')}</span>
                 </Link>
                 <Link
                   to="/instructor/dashboard"
                   className="flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shrink-0"
-                  title="Switch to Instructor View"
+                  title={t('portal.switchToInstructor')}
                 >
                   <GraduationCap className="w-3.5 h-3.5 text-[#1b6b3a] shrink-0" />
-                  <span className="hidden xl:inline whitespace-nowrap">Instructor View</span>
-                  <span className="xl:hidden text-[11px] whitespace-nowrap">Instructor</span>
+                  <span className="hidden xl:inline whitespace-nowrap">{t('portal.instructorView')}</span>
+                  <span className="xl:hidden text-[11px] whitespace-nowrap">{t('portal.instructorView')}</span>
                 </Link>
               </div>
             )}
           </div>
         )}
 
+        {/* Language Switcher */}
+        <LanguageSwitcher variant="header" compact />
+
         {/* Theme toggle */}
         <button
           type="button"
           onClick={toggleTheme}
           className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
-          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
+          aria-label={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
         >
           {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
         </button>
@@ -356,10 +362,10 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
             <div className="fixed inset-x-3 top-[4.25rem] sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 w-auto sm:w-96 rounded-2xl border border-slate-100 bg-white p-3 shadow-2xl dark:border-slate-800 dark:bg-slate-900 z-50 animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-2">
-                  <span className="font-extrabold text-xs text-slate-900 dark:text-white">Notifications</span>
+                  <span className="font-extrabold text-xs text-slate-900 dark:text-white">{t('header.notifications')}</span>
                   {unreadCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                      {unreadCount} unread
+                      {unreadCount}
                     </span>
                   )}
                 </div>
@@ -370,7 +376,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                     className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
                   >
                     <CheckCheck className="w-3.5 h-3.5" />
-                    <span>{isMarkingAll ? 'Marking...' : 'Mark all as read'}</span>
+                    <span>{isMarkingAll ? t('common.loading') : t('header.markAllRead')}</span>
                   </button>
                 )}
               </div>
@@ -378,7 +384,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
               {recentNotifs.length === 0 ? (
                 <div className="py-8 text-center text-slate-400 dark:text-slate-500 text-xs">
                   <Bell className="w-6 h-6 mx-auto mb-2 opacity-30 text-slate-400" />
-                  <p className="font-semibold">No notifications right now</p>
+                  <p className="font-semibold">{t('header.noNotifications')}</p>
                 </div>
               ) : (
                 <div className="max-h-80 overflow-y-auto space-y-1 pr-0.5 divide-y divide-slate-50 dark:divide-slate-800/60">
@@ -435,7 +441,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                   onClick={() => setNotifsDropdownOpen(false)}
                   className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 block py-1"
                 >
-                  View all notifications →
+                  {t('header.viewAllNotifications')} →
                 </Link>
               </div>
             </div>
@@ -600,7 +606,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                     className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg dark:text-slate-200 dark:hover:bg-slate-800 font-semibold"
                   >
                     <User className="w-3.5 h-3.5" />
-                    <span>My Profile</span>
+                    <span>{t('header.myProfile')}</span>
                   </Link>
                 )}
               </div>
@@ -611,7 +617,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50 rounded-lg dark:text-rose-400 dark:hover:bg-rose-950/40 font-bold"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
+                  <span>{t('common.signOut')}</span>
                 </button>
               </div>
             </div>

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse, localizeExamination } from '../../lib/localization';
 import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
 import {
@@ -58,6 +60,7 @@ import {
 
 export const StudentDashboard: React.FC = () => {
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const { showToast } = useToast();
   const [courseEnrollments, setCourseEnrollments] = useState<CourseEnrollment[]>([]);
   const [publishedCourses, setPublishedCourses] = useState<Course[]>([]);
@@ -262,7 +265,7 @@ export const StudentDashboard: React.FC = () => {
               leftIcon={<Compass className="w-4 h-4 text-[#1b6b3a]" />}
               className="border-slate-300 hover:border-[#1b6b3a]"
             >
-              Explore Courses
+              {t('landing.exploreCourses')}
             </Button>
           </Link>
           <a
@@ -349,7 +352,7 @@ export const StudentDashboard: React.FC = () => {
         <Card accent="green" className="p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              Enrolled Courses
+              {t('student.dashboard.enrolledCourses')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#1b6b3a] flex items-center justify-center">
               <BookOpen className="w-4 h-4" />
@@ -433,7 +436,8 @@ export const StudentDashboard: React.FC = () => {
           {courseEnrollments.length > 0 ? (
             <div className="space-y-4">
               {courseEnrollments.slice(0, 3).map((enr) => {
-                const c = (Array.isArray(enr.course) ? enr.course[0] : enr.course) || {};
+                const rawC = (Array.isArray(enr.course) ? enr.course[0] : enr.course) || {};
+                const c = localizeCourse(rawC, language);
                 const courseId = c?.id || enr.course_id;
                 const courseTitle = c?.title || (enr as any).course_title || 'Enrolled Course';
                 const progress = enr.progress_percentage || 0;
@@ -535,7 +539,9 @@ export const StudentDashboard: React.FC = () => {
 
                 {publishedCourses.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {publishedCourses.map((c) => (
+                    {publishedCourses.map((rawCourse) => {
+                      const c = localizeCourse(rawCourse, language);
+                      return (
                       <div
                         key={c.id}
                         className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 hover:border-brand-green/60 bg-slate-50/50 dark:bg-slate-800/40 transition-all flex flex-col justify-between gap-3"
@@ -553,12 +559,13 @@ export const StudentDashboard: React.FC = () => {
                           <span className="text-[11px] text-slate-400 font-medium">{formatCourseDurationDisplay(c, 'Flexible')}</span>
                           <Link to={c.is_paid ? `/student/courses/${c.id}/enroll` : '/student/available-courses'}>
                             <Button variant="primary" size="sm" className="text-xs font-bold">
-                              {c.is_paid ? `Pay ₹${c.price || 0}` : 'Enroll Now'}
+                              {c.is_paid ? `Pay ₹${c.price || 0}` : t('student.courses.enrollNow')}
                             </Button>
                           </Link>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-xs text-slate-400 py-4 text-center">No published courses available at this moment.</p>
@@ -704,7 +711,8 @@ export const StudentDashboard: React.FC = () => {
 
             {(studentExamCards.length > 0 || exams.length > 0) ? (() => {
               const cardData = studentExamCards.length > 0 ? studentExamCards[0] : null;
-              const currentExam = cardData ? cardData.exam : exams[0];
+              const rawExam = cardData ? cardData.exam : exams[0];
+              const currentExam = localizeExamination(rawExam, language);
               const isPassed = cardData?.status === 'passed' || cardData?.latestAttempt?.is_passed;
               const isNoAttempts = cardData?.status === 'no_attempts_left';
               const isInProgress = cardData?.status === 'in_progress';

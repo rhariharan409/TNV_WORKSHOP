@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions, getRoleDisplayLabel } from '../../context/PermissionsContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { cn } from '../../lib/utils';
 
 export interface AdminSidebarProps {
@@ -33,6 +34,7 @@ export interface AdminSidebarProps {
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
   const { logout, user } = useAuth();
   const { can } = usePermissions();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -41,24 +43,24 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ mobileOpen = false, 
   };
 
   const links = [
-    { name: 'Dashboard & Analytics', href: '/admin/dashboard', icon: LayoutDashboard },
-    { name: 'Courses', href: '/admin/courses', icon: BookOpen },
-    { name: 'Assign', href: '/admin/assign', icon: ShieldCheck },
-    { name: 'Student Management', href: '/admin/students', icon: Users },
+    { name: t('sidebar.admin.dashboard'), href: '/admin/dashboard', icon: LayoutDashboard },
+    { name: t('sidebar.admin.courses'), href: '/admin/courses', icon: BookOpen },
+    { name: t('sidebar.admin.assign'), href: '/admin/assign', icon: ShieldCheck },
+    { name: t('sidebar.admin.students'), href: '/admin/students', icon: Users },
     ...(can('enrollments.view')
-      ? [{ name: 'Paid Course Enrollments', href: '/admin/paid-enrollments', icon: CreditCard }]
+      ? [{ name: t('sidebar.admin.paidEnrollments'), href: '/admin/paid-enrollments', icon: CreditCard }]
       : []),
-    { name: 'Assignment Manager', href: '/admin/assignments', icon: FileText },
-    { name: 'Submissions & Grading', href: '/admin/submissions', icon: FileCheck2 },
-    { name: 'Examination Center', href: '/admin/examinations', icon: GraduationCap },
-    { name: 'Live Sessions', href: '/admin/live-sessions', icon: Video },
-    { name: 'Attendance Records', href: '/admin/attendance', icon: UserCheck },
-    { name: 'Certificates Center', href: '/admin/certificates', icon: Award },
-    { name: 'Certificate Templates', href: '/admin/certificate-templates', icon: ScrollText },
-    { name: 'Student Feedback', href: '/admin/feedback', icon: MessageSquareWarning },
-    { name: 'Notifications', href: '/admin/notifications', icon: Bell },
-    { name: 'Reports & Export', href: '/admin/reports', icon: BarChart3 },
-    { name: 'Platform Settings', href: '/admin/settings', icon: Settings },
+    { name: t('sidebar.admin.assignments'), href: '/admin/assignments', icon: FileText },
+    { name: t('sidebar.admin.submissions'), href: '/admin/submissions', icon: FileCheck2 },
+    { name: t('sidebar.admin.examinations'), href: '/admin/examinations', icon: GraduationCap },
+    { name: t('sidebar.admin.liveSessions'), href: '/admin/live-sessions', icon: Video },
+    { name: t('sidebar.admin.attendance'), href: '/admin/attendance', icon: UserCheck },
+    { name: t('sidebar.admin.certificates'), href: '/admin/certificates', icon: Award },
+    { name: t('sidebar.admin.certificateTemplates'), href: '/admin/certificate-templates', icon: ScrollText },
+    { name: t('sidebar.admin.feedback'), href: '/admin/feedback', icon: MessageSquareWarning },
+    { name: t('sidebar.admin.notifications'), href: '/admin/notifications', icon: Bell },
+    { name: t('sidebar.admin.reports'), href: '/admin/reports', icon: BarChart3 },
+    { name: t('sidebar.admin.settings'), href: '/admin/settings', icon: Settings },
   ];
 
   const rawName = user?.full_name || 'masteradmin';
@@ -96,7 +98,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ mobileOpen = false, 
             <div className="min-w-0">
               <h2 className="text-sm font-extrabold tracking-tight text-white truncate">TNV Workshop</h2>
               <span className="text-[10px] font-black tracking-wider text-[#f5c518] uppercase">
-                Admin Console
+                {t('portal.adminConsole')}
               </span>
             </div>
           </div>
@@ -119,7 +121,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ mobileOpen = false, 
             className="w-full py-2 px-3 rounded-xl bg-[#0e4624] hover:bg-[#12532a] border border-emerald-700/60 text-emerald-100 hover:text-white text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-2 active:scale-95"
           >
             <Eye className="w-4 h-4 text-[#f5c518]" />
-            <span>Switch to Student View</span>
+            <span>{t('portal.switchToStudent')}</span>
           </Link>
           <Link
             to="/instructor/dashboard"
@@ -127,14 +129,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ mobileOpen = false, 
             className="w-full py-2 px-3 rounded-xl bg-[#0e4624] hover:bg-[#12532a] border border-emerald-700/60 text-emerald-100 hover:text-white text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-2 active:scale-95"
           >
             <GraduationCap className="w-4 h-4 text-[#f5c518]" />
-            <span>Switch to Instructor View</span>
+            <span>{t('portal.switchToInstructor')}</span>
           </Link>
         </div>
 
         {/* Navigation Links */}
         <div className="px-3 pt-3 pb-1">
           <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-300/70">
-            Main Navigation
+            {t('common.mainNavigation')}
           </span>
         </div>
 
@@ -143,7 +145,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ mobileOpen = false, 
             const Icon = item.icon;
             return (
               <NavLink
-                key={item.name}
+                key={item.href}
                 to={item.href}
                 onClick={onCloseMobile}
                 className={({ isActive }) =>
