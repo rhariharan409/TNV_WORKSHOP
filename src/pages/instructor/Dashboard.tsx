@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedEligibilityLabel } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, AssignmentSubmission, ExamAttempt, Examination, Assignment } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -42,6 +44,7 @@ interface CourseCardStats {
 
 export const InstructorDashboard: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [courses, setCourses] = useState<Course[]>([]);
   const [courseStats, setCourseStats] = useState<Record<string, CourseCardStats>>({});
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
@@ -240,22 +243,22 @@ export const InstructorDashboard: React.FC = () => {
 
           <div className="space-y-1">
             <p className="font-tamil font-bold text-sm text-[#1b6b3a] dark:text-emerald-400">
-              வணக்கம், {user?.full_name || 'Instructor'}!
+              {t('instructor.dashboard.greeting', { name: user?.full_name || t('role.instructor') })}
             </p>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              Welcome, {user?.full_name || 'Instructor'}!
+              {t('admin.dashboard.welcome', { name: user?.full_name || t('role.instructor') })}
             </h1>
             <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
-              {user?.email} • Faculty & Course Instructor
+              {user?.email} • {t('instructor.dashboard.facultyLabel')}
             </p>
 
             <div className="flex flex-wrap items-center gap-2 pt-1.5">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
                 <span className="w-2 h-2 rounded-full bg-[#1b6b3a]"></span>
-                Instructor Console
+                {t('instructor.dashboard.consoleBadge')}
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
-                Assigned Courses
+                {t('instructor.dashboard.assignedBadge')}
               </span>
             </div>
           </div>
@@ -264,7 +267,7 @@ export const InstructorDashboard: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           <Link to="/instructor/submissions">
             <Button variant="primary" size="sm" leftIcon={<FileCheck2 className="w-4 h-4" />}>
-              Grade Submissions
+              {t('instructor.dashboard.gradeSubmissionsBtn')}
             </Button>
           </Link>
           <Link to="/instructor/materials">
@@ -274,7 +277,7 @@ export const InstructorDashboard: React.FC = () => {
               leftIcon={<FolderGit2 className="w-4 h-4 text-[#1b6b3a]" />}
               className="border-slate-300 hover:border-[#1b6b3a]"
             >
-              Upload Materials
+              {t('instructor.dashboard.uploadMaterialsBtn')}
             </Button>
           </Link>
         </div>
@@ -293,7 +296,7 @@ export const InstructorDashboard: React.FC = () => {
           <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Published Courses
+                {t('admin.dashboard.publishedCourses')}
               </span>
               <BookOpen className="w-5 h-5 text-emerald-600" />
             </div>
@@ -301,7 +304,12 @@ export const InstructorDashboard: React.FC = () => {
               {metrics?.totalCourses ?? courses.length}
             </div>
             <p className="text-xs text-slate-500">
-              {metrics?.totalCourses ?? courses.length} Total Curricula Created
+              {t(
+                (metrics?.totalCourses ?? courses.length) === 1
+                  ? 'instructor.dashboard.totalCoursesCreatedSingular'
+                  : 'instructor.dashboard.totalCoursesCreatedPlural',
+                { count: metrics?.totalCourses ?? courses.length }
+              )}
             </p>
           </Card>
 
@@ -309,7 +317,7 @@ export const InstructorDashboard: React.FC = () => {
           <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Enrolled Students
+                {t('admin.dashboard.enrolledStudents')}
               </span>
               <Users className="w-5 h-5 text-emerald-600" />
             </div>
@@ -317,7 +325,12 @@ export const InstructorDashboard: React.FC = () => {
               {metrics?.totalStudents ?? 0}
             </div>
             <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-              {metrics?.totalEnrollments ?? metrics?.totalStudents ?? 0} Active Track Enrollments
+              {t(
+                (metrics?.totalEnrollments ?? metrics?.totalStudents ?? 0) === 1
+                  ? 'admin.dashboard.activeEnrollmentsSingular'
+                  : 'admin.dashboard.activeEnrollmentsPlural',
+                { count: metrics?.totalEnrollments ?? metrics?.totalStudents ?? 0 }
+              )}
             </p>
           </Card>
 
@@ -325,7 +338,7 @@ export const InstructorDashboard: React.FC = () => {
           <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Pending Evaluations
+                {t('admin.dashboard.pendingEvaluations')}
               </span>
               <Clock className="w-5 h-5 text-amber-500" />
             </div>
@@ -338,8 +351,13 @@ export const InstructorDashboard: React.FC = () => {
             >
               <span>
                 {metrics?.totalSubmissions && metrics.totalSubmissions > 0
-                  ? `${metrics.totalSubmissions} Submissions awaiting grade →`
-                  : 'No submissions awaiting grade'}
+                  ? t(
+                      metrics.totalSubmissions === 1
+                        ? 'admin.dashboard.awaitingGradeSingular'
+                        : 'admin.dashboard.awaitingGradePlural',
+                      { count: metrics.totalSubmissions }
+                    )
+                  : t('instructor.dashboard.noPendingSubmissions')}
               </span>
             </Link>
           </Card>
@@ -348,7 +366,7 @@ export const InstructorDashboard: React.FC = () => {
           <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Certificates / Exams
+                {t('instructor.dashboard.certificatesExams')}
               </span>
               <GraduationCap className="w-5 h-5 text-purple-600" />
             </div>
@@ -356,7 +374,12 @@ export const InstructorDashboard: React.FC = () => {
               {metrics?.totalExams ?? 0}
             </div>
             <p className="text-xs text-slate-500">
-              {metrics?.totalExamAttempts ?? 0} Exam Attempts Completed
+              {t(
+                (metrics?.totalExamAttempts ?? 0) === 1
+                  ? 'instructor.dashboard.examAttemptsCompletedSingular'
+                  : 'instructor.dashboard.examAttemptsCompletedPlural',
+                { count: metrics?.totalExamAttempts ?? 0 }
+              )}
             </p>
           </Card>
         </div>
@@ -367,13 +390,13 @@ export const InstructorDashboard: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <Badge variant="brand">Course Overview</Badge>
+              <Badge variant="brand">{t('admin.dashboard.courseOverviewBadge')}</Badge>
             </div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-              Course Progress & Student Activity
+              {t('admin.dashboard.courseOverviewTitle')}
             </h2>
             <p className="text-xs text-slate-500">
-              Inspect students enrolled in your assigned courses, their progress, assignments, and exam scores.
+              {t('instructor.dashboard.courseOverviewSubtitle')}
             </p>
           </div>
 
@@ -384,7 +407,7 @@ export const InstructorDashboard: React.FC = () => {
                 onChange={(e) => setSelectedCourseId(e.target.value)}
                 options={courses.map((c) => ({
                   value: c.id,
-                  label: `${c.title} (${c.is_published ? 'Published' : 'Draft'})`,
+                  label: `${c.title} (${c.is_published ? t('status.published') : t('status.draft')})`,
                 }))}
               />
             </div>
@@ -395,41 +418,41 @@ export const InstructorDashboard: React.FC = () => {
           <div className="text-center py-10 text-xs text-slate-500 space-y-3">
             <BookOpen className="w-10 h-10 text-slate-300 mx-auto" />
             <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">
-              No courses assigned to your faculty profile yet.
+              {t('instructor.dashboard.noAssignedTitle')}
             </p>
             <p className="text-slate-400 max-w-sm mx-auto">
-              The academy administrator assigns courses from the Instructor Management console.
+              {t('instructor.dashboard.noAssignedDesc')}
             </p>
           </div>
         ) : loadingActivity ? (
           <div className="py-12 text-center text-xs text-slate-500">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#1b6b3a] border-t-transparent mx-auto mb-2"></div>
-            Loading course activity metrics...
+            {t('admin.dashboard.loadingActivity')}
           </div>
         ) : (
           <div className="space-y-6">
             {/* Quick Course Telemetry Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400 block mb-0.5">Enrolled Students:</span>
+                <span className="text-slate-400 block mb-0.5">{t('admin.dashboard.telemetryEnrolled')}</span>
                 <span className="font-extrabold text-base text-slate-900 dark:text-white">
                   {courseActivityData?.enrollments.length || 0}
                 </span>
               </div>
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400 block mb-0.5">Assignments Submitted:</span>
+                <span className="text-slate-400 block mb-0.5">{t('admin.dashboard.telemetrySubmitted')}</span>
                 <span className="font-extrabold text-base text-brand-600 dark:text-brand-400">
                   {courseActivityData?.submissions.length || 0}
                 </span>
               </div>
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400 block mb-0.5">Exam Attempts:</span>
+                <span className="text-slate-400 block mb-0.5">{t('admin.dashboard.telemetryAttempts')}</span>
                 <span className="font-extrabold text-base text-purple-600 dark:text-purple-400">
                   {courseActivityData?.attempts.length || 0}
                 </span>
               </div>
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400 block mb-0.5">Completed Students:</span>
+                <span className="text-slate-400 block mb-0.5">{t('admin.dashboard.telemetryCompleted')}</span>
                 <span className="font-extrabold text-base text-emerald-600 dark:text-emerald-400">
                   {courseActivityData?.enrollments.filter((e) => e.is_completed).length || 0}
                 </span>
@@ -439,26 +462,29 @@ export const InstructorDashboard: React.FC = () => {
             {/* Enrolled Students Table for this Course (Matching Image 4) */}
             <div className="space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Students Enrolled in {selectedCourse?.title || 'Course'} ({courseActivityData?.enrollments.length || 0})
+                {t('admin.dashboard.studentsEnrolledHeading', {
+                  course: selectedCourse?.title || t('common.course'),
+                  count: courseActivityData?.enrollments.length || 0,
+                })}
               </h3>
 
               <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
                   <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
                     <tr>
-                      <th className="p-3">Student</th>
-                      <th className="p-3">Progress</th>
-                      <th className="p-3">Assignments</th>
-                      <th className="p-3">Exams</th>
-                      <th className="p-3">Certificate Eligibility</th>
-                      <th className="p-3">Enrolled On</th>
+                      <th className="p-3">{t('admin.dashboard.colStudent')}</th>
+                      <th className="p-3">{t('admin.dashboard.colProgress')}</th>
+                      <th className="p-3">{t('admin.dashboard.colAssignments')}</th>
+                      <th className="p-3">{t('admin.dashboard.colExams')}</th>
+                      <th className="p-3">{t('admin.dashboard.colEligibility')}</th>
+                      <th className="p-3">{t('admin.dashboard.colEnrolledOn')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
                     {courseActivityData?.enrollments.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="p-6 text-center text-slate-400 text-xs">
-                          No students enrolled in this course yet.
+                          {t('admin.dashboard.noEnrolledStudents')}
                         </td>
                       </tr>
                     ) : (
@@ -493,7 +519,7 @@ export const InstructorDashboard: React.FC = () => {
                           <tr key={enr.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20">
                             <td className="p-3">
                               <span className="font-bold text-slate-900 dark:text-white block">
-                                {enr.student?.full_name || 'Enrolled Student'}
+                                {enr.student?.full_name || t('role.enrolledStudent')}
                               </span>
                               <span className="text-[11px] text-slate-400">{enr.student?.email}</span>
                             </td>
@@ -511,7 +537,7 @@ export const InstructorDashboard: React.FC = () => {
                                   />
                                 </div>
                                 <span className="text-[10px] text-slate-400 font-medium">
-                                  {(enr.progress_percentage || 0) >= 100 ? 'Done' : 'Learning'}
+                                  {(enr.progress_percentage || 0) >= 100 ? t('common.done') : t('common.learning')}
                                 </span>
                               </div>
                             </td>
@@ -521,7 +547,7 @@ export const InstructorDashboard: React.FC = () => {
                                 className={`font-semibold text-xs ${studentSubs.length > 0 ? 'text-[#1b6b3a]' : 'text-slate-500'
                                   }`}
                               >
-                                {studentSubs.length} Submitted
+                                {t('admin.dashboard.submittedCount', { count: studentSubs.length })}
                               </span>
                             </td>
 
@@ -530,21 +556,21 @@ export const InstructorDashboard: React.FC = () => {
                                 <div>
                                   <span
                                     className={`font-bold block ${passedAttempt
-                                        ? 'text-emerald-600'
-                                        : (latestAttempt?.percentage || 0) > 0
-                                          ? 'text-amber-600'
-                                          : 'text-rose-600'
+                                      ? 'text-emerald-600'
+                                      : (latestAttempt?.percentage || 0) > 0
+                                        ? 'text-amber-600'
+                                        : 'text-rose-600'
                                       }`}
                                   >
                                     {latestAttempt?.score ?? 0} / {latestAttempt?.total_marks ?? 20} (
                                     {Math.round(latestAttempt?.percentage || 0)}%)
                                   </span>
                                   <span className="text-[10px] text-slate-400">
-                                    {passedAttempt ? 'Passed Benchmark' : 'Needs Retake'}
+                                    {passedAttempt ? t('admin.dashboard.passedBenchmark') : t('admin.dashboard.needsRetake')}
                                   </span>
                                 </div>
                               ) : (
-                                <span className="text-slate-400 text-xs">Pending Attempt</span>
+                                <span className="text-slate-400 text-xs">{t('admin.dashboard.pendingAttempt')}</span>
                               )}
                             </td>
 
@@ -552,21 +578,21 @@ export const InstructorDashboard: React.FC = () => {
                               {isEligible ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
                                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                  {eligibility.statusLabel}
+                                  {getLocalizedEligibilityLabel(eligibility.statusLabel, t)}
                                 </span>
                               ) : eligibility.modulesCompleted ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
-                                  {eligibility.statusLabel}
+                                  {getLocalizedEligibilityLabel(eligibility.statusLabel, t)}
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                                  {eligibility.statusLabel}
+                                  {getLocalizedEligibilityLabel(eligibility.statusLabel, t)}
                                 </span>
                               )}
                             </td>
 
                             <td className="p-3 text-slate-400 text-xs whitespace-nowrap">
-                              {enr.enrolled_at ? formatDate(enr.enrolled_at) : 'Active'}
+                              {enr.enrolled_at ? formatDate(enr.enrolled_at) : t('status.active')}
                             </td>
                           </tr>
                         );
@@ -585,13 +611,13 @@ export const InstructorDashboard: React.FC = () => {
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-[#1b6b3a]" />
-            <span>My Assigned Courses</span>
+            <span>{t('instructor.dashboard.myAssignedCoursesTitle')}</span>
           </h2>
           <Link
             to="/instructor/courses"
             className="text-xs font-bold text-[#1b6b3a] hover:underline flex items-center gap-1"
           >
-            <span>View All</span>
+            <span>{t('common.viewAll')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -607,10 +633,10 @@ export const InstructorDashboard: React.FC = () => {
             <BookOpen className="w-12 h-12 text-[#1b6b3a]/40 mx-auto" />
             <div className="space-y-1">
               <p className="font-extrabold text-base text-slate-900 dark:text-white">
-                No Courses Assigned Yet
+                {t('instructor.dashboard.noAssignedEmptyTitle')}
               </p>
               <p className="text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                You do not have any courses assigned to your faculty profile. You can request assignment to one of our published academy courses.
+                {t('instructor.dashboard.noAssignedEmptyDesc')}
               </p>
             </div>
 
@@ -624,7 +650,14 @@ export const InstructorDashboard: React.FC = () => {
             {pendingRequestsCount > 0 && !requestSuccessMessage && (
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold">
                 <Clock className="w-4 h-4 text-amber-500" />
-                <span>You have {pendingRequestsCount} course assignment request{pendingRequestsCount > 1 ? 's' : ''} pending review</span>
+                <span>
+                  {t(
+                    pendingRequestsCount === 1
+                      ? 'instructor.dashboard.pendingRequestSingular'
+                      : 'instructor.dashboard.pendingRequestPlural',
+                    { count: pendingRequestsCount }
+                  )}
+                </span>
               </div>
             )}
 
@@ -636,7 +669,7 @@ export const InstructorDashboard: React.FC = () => {
                 leftIcon={<Plus className="w-4 h-4" />}
                 className="font-bold shadow-md shadow-emerald-900/10"
               >
-                Request Course Assignment
+                {t('instructor.dashboard.requestAssignmentBtn')}
               </Button>
             </div>
           </Card>
@@ -654,15 +687,15 @@ export const InstructorDashboard: React.FC = () => {
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                          {course.category || 'Course'}
+                          {course.category || t('common.course')}
                         </span>
                         <span
                           className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${course.is_published
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
                             }`}
                         >
-                          {course.is_published ? 'Published' : 'Draft'}
+                          {course.is_published ? t('status.published') : t('status.draft')}
                         </span>
                       </div>
 
@@ -678,11 +711,11 @@ export const InstructorDashboard: React.FC = () => {
                     </div>
 
                     <div className="pt-4 border-t border-slate-100 dark:border-slate-800 mt-4 space-y-4">
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
                           <div className="flex items-center gap-1.5 text-slate-500 text-xs mb-1">
                             <Users className="w-4 h-4 text-[#1b6b3a]" />
-                            <span className="font-medium">Students</span>
+                            <span className="font-medium">{t('instructor.dashboard.cardStudents')}</span>
                           </div>
                           <span className="text-2xl font-black text-slate-900 dark:text-white">
                             {stats.studentCount}
@@ -692,12 +725,12 @@ export const InstructorDashboard: React.FC = () => {
                         <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
                           <div className="flex items-center gap-1.5 text-slate-500 text-xs mb-1">
                             <Clock className="w-4 h-4 text-amber-500" />
-                            <span className="font-medium">Pending Submissions</span>
+                            <span className="font-medium">{t('instructor.dashboard.cardPendingSubs')}</span>
                           </div>
                           <span
                             className={`text-2xl font-black ${stats.pendingSubmissions > 0
-                                ? 'text-amber-600 dark:text-amber-400'
-                                : 'text-slate-900 dark:text-white'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-slate-900 dark:text-white'
                               }`}
                           >
                             {stats.pendingSubmissions}
@@ -706,7 +739,7 @@ export const InstructorDashboard: React.FC = () => {
                       </div>
 
                       <div className="flex items-center justify-between text-xs font-bold text-[#1b6b3a] dark:text-emerald-400 group-hover:translate-x-1 transition-transform">
-                        <span>Manage Course & Tabs</span>
+                        <span>{t('instructor.dashboard.manageCourseTabs')}</span>
                         <ArrowRight className="w-4 h-4" />
                       </div>
                     </div>
@@ -727,8 +760,8 @@ export const InstructorDashboard: React.FC = () => {
                 <FileCheck2 className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="font-bold text-sm text-slate-900 dark:text-white">Assignments & Grading</h4>
-                <p className="text-[11px] text-slate-400 mt-0.5">Review code and project submissions</p>
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white">{t('instructor.dashboard.quickAssignmentsTitle')}</h4>
+                <p className="text-[11px] text-slate-400 mt-0.5">{t('instructor.dashboard.quickAssignmentsDesc')}</p>
               </div>
             </div>
           </Card>
@@ -741,8 +774,8 @@ export const InstructorDashboard: React.FC = () => {
                 <GraduationCap className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="font-bold text-sm text-slate-900 dark:text-white">Examinations</h4>
-                <p className="text-[11px] text-slate-400 mt-0.5">Create and manage course exams</p>
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white">{t('instructor.dashboard.quickExamsTitle')}</h4>
+                <p className="text-[11px] text-slate-400 mt-0.5">{t('instructor.dashboard.quickExamsDesc')}</p>
               </div>
             </div>
           </Card>
@@ -755,8 +788,8 @@ export const InstructorDashboard: React.FC = () => {
                 <UserCheck className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="font-bold text-sm text-slate-900 dark:text-white">Attendance Records</h4>
-                <p className="text-[11px] text-slate-400 mt-0.5">Mark and track session presence</p>
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white">{t('instructor.dashboard.quickAttendanceTitle')}</h4>
+                <p className="text-[11px] text-slate-400 mt-0.5">{t('instructor.dashboard.quickAttendanceDesc')}</p>
               </div>
             </div>
           </Card>
@@ -766,8 +799,8 @@ export const InstructorDashboard: React.FC = () => {
       <Modal
         isOpen={isRequestModalOpen}
         onClose={() => setIsRequestModalOpen(false)}
-        title="Request Course Assignment"
-        description="Select a published course curriculum and submit an assignment request to academy administrators."
+        title={t('instructor.dashboard.requestModalTitle')}
+        description={t('instructor.dashboard.requestModalDesc')}
       >
         <form onSubmit={handleSubmitRequest} className="space-y-4 pt-2">
           {requestErrorMessage && (
@@ -778,17 +811,17 @@ export const InstructorDashboard: React.FC = () => {
           )}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-              Select Published Course <span className="text-rose-500">*</span>
+              {t('instructor.dashboard.selectCourseLabel')} <span className="text-rose-500">*</span>
             </label>
             {publishedCourses.length === 0 ? (
-              <p className="text-xs text-slate-400 italic py-2">Loading published courses...</p>
+              <p className="text-xs text-slate-400 italic py-2">{t('instructor.dashboard.loadingCourses')}</p>
             ) : (
               <Select
                 value={selectedRequestCourseId}
                 onChange={(e) => setSelectedRequestCourseId(e.target.value)}
                 options={publishedCourses.map((c) => ({
                   value: c.id,
-                  label: `${c.title} (${c.category || 'Course'} • ${formatCourseDurationDisplay(c, '—')})`,
+                  label: `${c.title} (${c.category || t('common.course')} • ${formatCourseDurationDisplay(c, '—')})`,
                 }))}
               />
             )}
@@ -796,11 +829,11 @@ export const InstructorDashboard: React.FC = () => {
 
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-              Message to Academy Admin (Optional)
+              {t('instructor.dashboard.messageAdminLabel')}
             </label>
             <textarea
               rows={4}
-              placeholder="Explain your domain experience, teaching availability, or reasons for requesting this track..."
+              placeholder={t('instructor.dashboard.messageAdminPlaceholder')}
               value={requestMessage}
               onChange={(e) => setRequestMessage(e.target.value)}
               className="w-full p-3 rounded-xl border border-slate-200 bg-white text-xs dark:bg-slate-900 dark:border-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
@@ -814,7 +847,7 @@ export const InstructorDashboard: React.FC = () => {
               size="sm"
               onClick={() => setIsRequestModalOpen(false)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -823,7 +856,7 @@ export const InstructorDashboard: React.FC = () => {
               disabled={isSubmittingRequest || !selectedRequestCourseId}
               leftIcon={<Send className="w-4 h-4" />}
             >
-              {isSubmittingRequest ? 'Submitting...' : 'Submit Request'}
+              {isSubmittingRequest ? t('instructor.dashboard.submitting') : t('instructor.dashboard.submitRequest')}
             </Button>
           </div>
         </form>

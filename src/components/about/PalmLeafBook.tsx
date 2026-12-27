@@ -1,9 +1,14 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  computePalmLeafDimensions,
+  paginatePalmLeafPagesForMobile,
+} from '../../lib/palmLeafMobileUtils';
 
 const AUTO_TURN_MS = 4000;
 const TURN_MS = 700;
+const TOUCH_RESUME_DELAY_MS = 5500;
 
 export interface PalmLeafPage {
   id: string;
@@ -36,6 +41,9 @@ const LEAF_BASE_STYLE: React.CSSProperties = {
 };
 
 export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '' }) => {
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null);
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
@@ -46,11 +54,40 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   const turnTimerRef = useRef<number | null>(null);
+  const resumeTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
+  const justSwipedRef = useRef(false);
 
-  const totalPages = pages.length;
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      setViewportWidth(window.innerWidth);
+    };
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+    };
+  }, []);
+
+  const dims = useMemo(() => computePalmLeafDimensions(viewportWidth), [viewportWidth]);
+
+  const displayedPages = useMemo(
+    () => paginatePalmLeafPagesForMobile(pages, dims),
+    [pages, dims]
+  );
+
+  const totalPages = displayedPages.length;
+
+  useEffect(() => {
+    setCurrentIndex((prev) => {
+      if (totalPages <= 0) return 0;
+      return prev >= totalPages ? 0 : prev;
+    });
+  }, [totalPages]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -72,7 +109,28 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
     }
   }, []);
 
-  useEffect(() => () => clearTimers(), [clearTimers]);
+  const clearResumeTimer = useCallback(() => {
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+  }, []);
+
+  const pauseBrieflyAfterInteraction = useCallback(() => {
+    clearResumeTimer();
+    setIsPaused(true);
+    resumeTimerRef.current = window.setTimeout(() => {
+      setIsPaused(false);
+      resumeTimerRef.current = null;
+    }, TOUCH_RESUME_DELAY_MS);
+  }, [clearResumeTimer]);
+
+  useEffect(() => {
+    return () => {
+      clearTimers();
+      clearResumeTimer();
+    };
+  }, [clearTimers, clearResumeTimer]);
 
   const goToPage = useCallback(
     (targetIndex: number, dir?: 'next' | 'prev') => {
@@ -143,14 +201,17 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
+      pauseBrieflyAfterInteraction();
       handleNext();
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
+      pauseBrieflyAfterInteraction();
       handlePrev();
     }
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    clearResumeTimer();
     setIsPaused(true);
     const touch = e.touches[0];
     if (touch) {
@@ -158,8 +219,6 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
       touchStartYRef.current = touch.clientY;
     }
   };
-
-  const justSwipedRef = useRef(false);
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     const startX = touchStartXRef.current;
@@ -170,7 +229,7 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
     if (startX !== null && startY !== null && e.changedTouches[0]) {
       const dx = e.changedTouches[0].clientX - startX;
       const dy = e.changedTouches[0].clientY - startY;
-      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) {
         justSwipedRef.current = true;
         window.setTimeout(() => {
           justSwipedRef.current = false;
@@ -182,7 +241,15 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
         }
       }
     }
-    setIsPaused(false);
+
+    // Keep auto-turn paused for a few seconds so user can read after touching/swiping
+    pauseBrieflyAfterInteraction();
+  };
+
+  const handleTouchCancel = () => {
+    touchStartXRef.current = null;
+    touchStartYRef.current = null;
+    pauseBrieflyAfterInteraction();
   };
 
   const handleLeafTap = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -192,11 +259,15 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
     }
     const targetEl = e.target as HTMLElement | null;
     if (targetEl?.closest('a, button')) return;
+    if (dims.isMobileOrTablet) {
+      pauseBrieflyAfterInteraction();
+    }
     handleNext();
   };
 
   const handleBlurCapture = (e: React.FocusEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      clearResumeTimer();
       setIsPaused(false);
     }
   };
@@ -271,14 +342,14 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
                 )}
                 <div className="min-w-0 space-y-1">
                   <h2
-                    className="font-sans text-xl sm:text-2xl font-extrabold tracking-normal leading-tight"
+                    className="font-sans text-lg sm:text-xl lg:text-2xl font-extrabold tracking-normal leading-tight break-words"
                     style={ENGRAVED_TEXT_STYLE}
                   >
                     {page.highlight}
                   </h2>
                   {page.description && (
                     <p
-                      className="text-sm font-normal tracking-normal leading-snug"
+                      className="text-sm font-normal tracking-normal leading-snug break-words"
                       style={ENGRAVED_TEXT_STYLE}
                     >
                       {page.description}
@@ -287,16 +358,16 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
                 </div>
               </div>
             ) : (
-              <div className="my-auto space-y-1.5 py-1">
+              <div className="my-auto space-y-1.5 py-1 min-w-0">
                 <div
-                  className="font-sans text-xl sm:text-2xl font-extrabold tracking-normal leading-tight break-words"
+                  className="font-sans text-lg sm:text-xl lg:text-2xl font-extrabold tracking-normal leading-tight break-words"
                   style={ENGRAVED_TEXT_STYLE}
                 >
                   {page.highlight}
                 </div>
                 {page.description && (
                   <p
-                    className="text-sm leading-snug font-normal tracking-normal"
+                    className="text-sm leading-snug font-normal tracking-normal break-words"
                     style={ENGRAVED_TEXT_STYLE}
                   >
                     {page.description}
@@ -307,7 +378,7 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
                     <Link
                       to={page.ctaTo}
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-brand-yellow hover:bg-tnv-yellow-hover border font-bold text-sm shadow-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 py-2 rounded-full bg-brand-yellow hover:bg-tnv-yellow-hover border font-bold text-sm shadow-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
                       style={{ color: 'var(--leaf-ink)', borderColor: 'var(--leaf-frame)' }}
                     >
                       <span>{page.ctaLabel}</span>
@@ -336,19 +407,16 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
     );
   };
 
-  const currentPageObj = pages[currentIndex];
-  const outgoingPageObj = outgoingIndex !== null ? pages[outgoingIndex] : null;
+  const currentPageObj = displayedPages[currentIndex];
+  const outgoingPageObj = outgoingIndex !== null ? displayedPages[outgoingIndex] : null;
 
   if (!currentPageObj) return null;
 
-  // Base static layer vs animated swinging layer:
-  // Forward ('next'): base = incoming (currentIndex), swinging top = outgoing (outgoingIndex) rotates -18deg & fades out.
-  // Backward ('prev'): base = outgoing (outgoingIndex), swinging top = incoming (currentIndex) starts at -18deg/0 opacity and swings back to 0deg/1.
   const baseIndex =
     outgoingPageObj !== null && !prefersReducedMotion && direction === 'prev'
       ? outgoingIndex!
       : currentIndex;
-  const basePageObj = pages[baseIndex];
+  const basePageObj = displayedPages[baseIndex];
 
   const swingingIndex =
     outgoingPageObj !== null && !prefersReducedMotion
@@ -356,10 +424,9 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
         ? outgoingIndex!
         : currentIndex
       : null;
-  const swingingPageObj = swingingIndex !== null ? pages[swingingIndex] : null;
+  const swingingPageObj = swingingIndex !== null ? displayedPages[swingingIndex] : null;
 
-  const isSwungOut =
-    direction === 'next' ? turnActive : !turnActive;
+  const isSwungOut = direction === 'next' ? turnActive : !turnActive;
 
   const swingingStyle: React.CSSProperties = {
     transformOrigin: '24px 50%',
@@ -371,9 +438,17 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
     willChange: 'transform, opacity',
   };
 
+  const stageStyle: React.CSSProperties | undefined = dims.isMobileOrTablet
+    ? { width: `${dims.stageWidth}px`, maxWidth: '100%' }
+    : undefined;
+
+  const bundleHeightStyle: React.CSSProperties = dims.isMobileOrTablet
+    ? { height: `${dims.leafHeight}px`, touchAction: 'pan-y' }
+    : { touchAction: 'pan-y' };
+
   return (
     <div
-      className={`w-full flex flex-col items-center gap-4 focus:outline-none ${className}`}
+      className={`w-full flex flex-col items-center gap-4 focus:outline-none overflow-x-clip ${className}`}
       role="region"
       aria-roledescription="palm-leaf manuscript"
       aria-label="TNV Workshop palm-leaf manuscript"
@@ -383,13 +458,18 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
       onFocusCapture={() => setIsPaused(true)}
       onBlurCapture={handleBlurCapture}
     >
       {/* Manuscript Bundle Stage */}
-      <div className="relative w-full max-w-[330px] sm:max-w-[490px] lg:max-w-[520px] pt-1 pb-2 pr-3">
+      <div
+        className="relative w-full lg:max-w-[520px] pt-1 pb-2 pr-3 mx-auto"
+        style={stageStyle}
+      >
         <div
-          className="relative w-full h-[250px] sm:h-[268px] md:h-[280px] cursor-pointer"
+          className="relative w-full lg:h-[280px] cursor-pointer"
+          style={bundleHeightStyle}
           onClick={handleLeafTap}
           title="Tap palm leaf to turn to the next page"
         >
@@ -449,7 +529,6 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
             className="pointer-events-none absolute left-0 -top-2 h-[calc(100%+26px)] w-12 sm:w-14 z-30 drop-shadow-[0_3px_4px_rgba(0,0,0,0.45)]"
             fill="none"
           >
-            {/* Cord wrapping around left edge above top hole */}
             <path
               d="M14 58 C6 58, 6 72, 24 74"
               stroke="var(--leaf-cord)"
@@ -463,8 +542,6 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
               strokeDasharray="4 4"
               strokeLinecap="round"
             />
-
-            {/* Main twisted cord running vertically between the two holes */}
             <path
               d="M24 72 C27 110, 21 155, 24 196"
               stroke="var(--leaf-cord)"
@@ -478,8 +555,6 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
               strokeDasharray="5 5"
               strokeLinecap="round"
             />
-
-            {/* Cord wrapping into bottom hole */}
             <path
               d="M24 196 C8 198, 8 212, 22 214"
               stroke="var(--leaf-cord)"
@@ -493,12 +568,8 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
               strokeDasharray="4 4"
               strokeLinecap="round"
             />
-
-            {/* Knot at bottom hole exit */}
             <ellipse cx="23" cy="214" rx="6.5" ry="5" fill="var(--leaf-cord)" stroke="var(--leaf-ink)" strokeWidth="1.5" />
             <ellipse cx="23" cy="214" rx="2.8" ry="2" fill="var(--leaf-frame)" />
-
-            {/* Hanging tassel strands */}
             <path d="M21 219 Q17 238 14 256" stroke="var(--leaf-cord)" strokeWidth="2.4" strokeLinecap="round" />
             <path d="M23 219 Q23 240 22 260" stroke="var(--leaf-cord)" strokeWidth="2.4" strokeLinecap="round" />
             <path d="M25 219 Q29 238 31 255" stroke="var(--leaf-frame)" strokeWidth="2.4" strokeLinecap="round" />
@@ -506,14 +577,17 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
         </div>
       </div>
 
-      {/* Navigation Controls: High-Contrast Arrows & "1 / 8" Counter */}
+      {/* Navigation Controls: High-Contrast Arrows (>= 44px) & Counter */}
       <div className="flex items-center justify-center gap-4 w-full pt-1">
         <button
           type="button"
-          onClick={handlePrev}
+          onClick={() => {
+            if (dims.isMobileOrTablet) pauseBrieflyAfterInteraction();
+            handlePrev();
+          }}
           disabled={isTurning}
           aria-label="Previous leaf"
-          className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/15 hover:bg-brand-yellow text-white hover:text-slate-950 border border-white/50 transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
+          className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-white/15 hover:bg-brand-yellow text-white hover:text-slate-950 border border-white/50 transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -527,10 +601,13 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
 
         <button
           type="button"
-          onClick={handleNext}
+          onClick={() => {
+            if (dims.isMobileOrTablet) pauseBrieflyAfterInteraction();
+            handleNext();
+          }}
           disabled={isTurning}
           aria-label="Next leaf"
-          className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/15 hover:bg-brand-yellow text-white hover:text-slate-950 border border-white/50 transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
+          className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-white/15 hover:bg-brand-yellow text-white hover:text-slate-950 border border-white/50 transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
         >
           <ChevronRight className="w-5 h-5" />
         </button>

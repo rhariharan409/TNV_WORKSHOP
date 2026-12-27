@@ -170,7 +170,7 @@ export const AdminCourses: React.FC = () => {
           }`}
         >
           <BookOpen className="w-3.5 h-3.5" />
-          <span>Main Course Section</span>
+          <span>{t('admin.courses.tabMain')}</span>
           <span
             className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
               activeTab === 'main'
@@ -191,7 +191,7 @@ export const AdminCourses: React.FC = () => {
           }`}
         >
           <Globe className="w-3.5 h-3.5" />
-          <span>Published Courses</span>
+          <span>{t('admin.courses.tabPublished')}</span>
           <span
             className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
               activeTab === 'published'
@@ -219,22 +219,22 @@ export const AdminCourses: React.FC = () => {
                 <BookOpen className="w-6 h-6" />
               </div>
               <h3 className="font-bold text-base text-slate-900 dark:text-white">
-                No Draft Courses in Main Section
+                {t('admin.courses.noDraftTitle')}
               </h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
                 {publishedCourses.length > 0
-                  ? `You have ${publishedCourses.length} published course(s) live in the "Published Courses" section. Click below to create a new draft course.`
-                  : 'You have not created any courses yet. Click below to start building your own custom course.'}
+                  ? t('admin.courses.noDraftPublishedDesc', { count: publishedCourses.length })
+                  : t('admin.courses.noDraftEmptyDesc')}
               </p>
               <div className="flex items-center justify-center gap-3 pt-2">
                 <Link to="/admin/courses/create">
                   <Button variant="primary" size="sm" leftIcon={<Plus className="w-4 h-4" />}>
-                    Create Course Now
+                    {t('admin.courses.createNowBtn')}
                   </Button>
                 </Link>
                 {publishedCourses.length > 0 && (
                   <Button variant="outline" size="sm" onClick={() => setActiveTab('published')} leftIcon={<Globe className="w-4 h-4" />}>
-                    View Published Courses ({publishedCourses.length})
+                    {t('admin.courses.viewPublishedBtn', { count: publishedCourses.length })}
                   </Button>
                 )}
               </div>
@@ -245,14 +245,14 @@ export const AdminCourses: React.FC = () => {
                 <Globe className="w-6 h-6 text-brand-yellow" />
               </div>
               <h3 className="font-bold text-base text-slate-900 dark:text-white">
-                No Published Courses Yet
+                {t('admin.courses.noPublishedTitle')}
               </h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                Once you publish a course from the Main Course section, it will automatically move here and become visible to students in the student portal.
+                {t('admin.courses.noPublishedDesc')}
               </p>
               <div className="pt-2">
                 <Button variant="primary" size="sm" onClick={() => setActiveTab('main')} leftIcon={<BookOpen className="w-4 h-4" />}>
-                  Go to Main Course Section
+                  {t('admin.courses.goToMainBtn')}
                 </Button>
               </div>
             </>
@@ -286,10 +286,10 @@ export const AdminCourses: React.FC = () => {
                     />
                     <div className="absolute top-3 right-3 flex items-center gap-1.5">
                       <Badge variant={course.is_paid ? 'warning' : 'outline'} className="font-bold shadow-xs bg-white/90 dark:bg-slate-900/90 backdrop-blur-xs">
-                        {course.is_paid ? `PAID • ₹${course.price || 0}` : 'FREE'}
+                        {course.is_paid ? t('admin.courses.paidBadge', { price: course.price || 0 }) : t('admin.courses.freeBadge')}
                       </Badge>
-                      <Badge variant={isPublished ? 'success' : 'warning'} className="font-bold shadow-xs">
-                        {isPublished ? 'PUBLISHED' : 'DRAFT'}
+                      <Badge variant={isPublished ? 'success' : 'warning'} className="font-bold shadow-xs uppercase">
+                        {isPublished ? t('status.published') : t('status.draft')}
                       </Badge>
                     </div>
                     {course.category && (
@@ -304,7 +304,7 @@ export const AdminCourses: React.FC = () => {
                       {course.title}
                     </h3>
                     <p className="text-xs text-slate-500 line-clamp-2">
-                      {course.description || 'No description provided.'}
+                      {course.description || '—'}
                     </p>
                   </div>
                 </div>
@@ -312,19 +312,19 @@ export const AdminCourses: React.FC = () => {
                 <div className="p-5 pt-0 space-y-3">
                   <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
                     <div className="flex justify-between text-slate-500">
-                      <span>Curriculum:</span>
+                      <span>{t('admin.courses.curriculumLabel')}</span>
                       <span className="font-bold text-slate-900 dark:text-white">
-                        {course.modules_count || 0} Modules • {course.sessions_count || 0} Sessions
+                        {t('admin.courses.modulesSessionsCount', { modules: course.modules_count || 0, sessions: course.sessions_count || 0 })}
                       </span>
                     </div>
                     <div className="flex justify-between text-slate-500">
-                      <span>Enrolled Students:</span>
+                      <span>{t('admin.courses.enrolledStudentsLabel')}</span>
                       <span className="font-bold text-brand-green dark:text-emerald-400">
-                        {course.enrolled_count || 0} Active Students
+                        {t('admin.courses.activeStudentsCount', { count: course.enrolled_count || 0 })}
                       </span>
                     </div>
                     <div className="flex justify-between text-slate-500">
-                      <span>Created On:</span>
+                      <span>{t('admin.courses.createdOnLabel')}</span>
                       <span className="text-slate-700 dark:text-slate-300">
                         {formatDate(course.created_at)}
                       </span>
@@ -336,7 +336,7 @@ export const AdminCourses: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <Link to={`/admin/courses/create?id=${course.id}`} className="flex-1">
                         <Button variant="outline" size="sm" className="w-full">
-                          <Edit className="w-3.5 h-3.5 mr-1" /> Edit Course
+                          <Edit className="w-3.5 h-3.5 mr-1" /> {t('admin.courses.editCourseBtn')}
                         </Button>
                       </Link>
                       <Link to={`/admin/courses/${course.id}/grades`}>
@@ -345,7 +345,7 @@ export const AdminCourses: React.FC = () => {
                           size="sm"
                           leftIcon={<Award className="w-3.5 h-3.5 text-[#1b6b3a]" />}
                         >
-                          Grades
+                          {t('admin.courses.gradesBtn')}
                         </Button>
                       </Link>
                       <Button
@@ -354,9 +354,9 @@ export const AdminCourses: React.FC = () => {
                         size="sm"
                         onClick={() => setLeaderboardCourse(course)}
                         leftIcon={<Trophy className="w-3.5 h-3.5 text-amber-500" />}
-                        title="View course leaderboard"
+                        title={t('admin.courses.leaderboardBtn')}
                       >
-                        Leaderboard
+                        {t('admin.courses.leaderboardBtn')}
                       </Button>
                     </div>
 
@@ -369,7 +369,7 @@ export const AdminCourses: React.FC = () => {
                         onClick={() => handleTogglePublish(course)}
                         leftIcon={isPublished ? <Lock className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
                       >
-                        {isPublished ? 'Unpublish Course' : 'Publish Course'}
+                        {isPublished ? t('admin.courses.unpublishBtn') : t('admin.courses.publishBtn')}
                       </Button>
 
                       <button

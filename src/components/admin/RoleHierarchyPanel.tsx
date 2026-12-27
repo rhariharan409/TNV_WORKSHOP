@@ -4,6 +4,8 @@ import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import { dataProvider } from '../../lib/dataProvider';
 import { usePermissions, getRoleDisplayLabel } from '../../context/PermissionsContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedRoleLabel } from '../../lib/localization';
 import {
   DEFAULT_ROLE_PERMISSIONS,
   RoleHierarchyNode,
@@ -33,6 +35,7 @@ function roleBadgeClass(role: UserRole): string {
 
 export const RoleHierarchyPanel: React.FC = () => {
   const { role: currentRole, permissions: currentSessionPermissions } = usePermissions();
+  const { t } = useLanguage();
   const [roleRows, setRoleRows] = useState<RolePermissionEntry[]>([...DEFAULT_ROLE_PERMISSIONS]);
   const [dataSource, setDataSource] = useState<'database' | 'fallback'>('fallback');
   const [loading, setLoading] = useState<boolean>(true);
@@ -74,28 +77,28 @@ export const RoleHierarchyPanel: React.FC = () => {
           <div className="flex items-center gap-2">
             <Shield className="w-4 h-4 text-brand-600" />
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Role-Based Access Control (RBAC) Hierarchy
+              {t('admin.rbac.title')}
             </h2>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Role Hierarchy: Master Admin &gt; Super Admin &gt; Admin &gt; Admin Assistant &gt; Instructor &gt; Student
+            {t('admin.rbac.subtitle')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={dataSource === 'database' ? 'success' : 'warning'}>
-            {loading ? 'Loading...' : dataSource === 'database' ? 'Synced' : 'Default'}
+            {loading ? t('admin.rbac.loading') : dataSource === 'database' ? t('admin.rbac.synced') : t('admin.rbac.default')}
           </Badge>
-          <Badge variant="brand">Your Role: {getRoleDisplayLabel(currentRole)}</Badge>
+          <Badge variant="brand">{t('admin.rbac.yourRole', { role: getLocalizedRoleLabel(currentRole, t) })}</Badge>
           <button
             type="button"
             onClick={() => void loadRolePermissions()}
             disabled={loading}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-            title="Refresh permissions"
+            title={t('admin.rbac.refresh')}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
+            {t('admin.rbac.refresh')}
           </button>
         </div>
       </div>
@@ -103,7 +106,7 @@ export const RoleHierarchyPanel: React.FC = () => {
       {/* Hierarchy Chain Strip */}
       <div className="flex flex-wrap items-center gap-1.5 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 text-xs">
         <span className="font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[10px] mr-1 flex items-center gap-1">
-          <Layers className="w-3.5 h-3.5 text-brand-600" /> Chain:
+          <Layers className="w-3.5 h-3.5 text-brand-600" /> {t('admin.rbac.chain')}
         </span>
         {nodes.map((node, index) => (
           <React.Fragment key={node.role}>
@@ -112,7 +115,7 @@ export const RoleHierarchyPanel: React.FC = () => {
                 node.isCurrentUserRole ? 'ring-2 ring-brand-500 ring-offset-1 dark:ring-offset-slate-900' : ''
               }`}
             >
-              L{node.level} {node.label}
+              L{node.level} {getLocalizedRoleLabel(node.role, t)}
             </span>
             {index < nodes.length - 1 && (
               <span className="text-slate-400 font-bold" aria-hidden="true">
@@ -142,19 +145,19 @@ export const RoleHierarchyPanel: React.FC = () => {
                       L{node.level}
                     </span>
                     <span className={`px-2 py-0.5 rounded-md border text-xs font-bold ${roleBadgeClass(node.role)}`}>
-                      {node.label}
+                      {getLocalizedRoleLabel(node.role, t)}
                     </span>
                     <code className="text-[11px] font-mono text-slate-400">{node.role}</code>
-                    {node.isCurrentUserRole && <Badge variant="brand">Your Session</Badge>}
+                    {node.isCurrentUserRole && <Badge variant="brand">{t('admin.rbac.yourSession')}</Badge>}
                   </div>
 
                   <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                     <span>
-                      Direct: <strong className="text-slate-700 dark:text-slate-200">{node.directPermissions.length}</strong>
+                      {t('admin.rbac.direct')} <strong className="text-slate-700 dark:text-slate-200">{node.directPermissions.length}</strong>
                     </span>
                     <span>•</span>
                     <span>
-                      Effective: <strong className="text-slate-700 dark:text-slate-200">{node.allPermissions.length}</strong>
+                      {t('admin.rbac.effective')} <strong className="text-slate-700 dark:text-slate-200">{node.allPermissions.length}</strong>
                     </span>
                   </div>
                 </div>
@@ -189,8 +192,8 @@ export const RoleHierarchyPanel: React.FC = () => {
                       className="text-[11px] font-semibold text-brand-700 dark:text-brand-400 hover:underline"
                     >
                       {isInheritedExpanded
-                        ? `Hide ${node.inheritedPermissions.length} inherited permissions`
-                        : `Show +${node.inheritedPermissions.length} inherited permissions from lower levels`}
+                        ? t('admin.rbac.hideInherited', { count: node.inheritedPermissions.length })
+                        : t('admin.rbac.showInherited', { count: node.inheritedPermissions.length })}
                     </button>
 
                     {isInheritedExpanded && (
@@ -214,9 +217,9 @@ export const RoleHierarchyPanel: React.FC = () => {
 
                 {node.canManageRoles.length > 0 && (
                   <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-                    Can assign/revoke:{' '}
+                    {t('admin.rbac.canManage')}{' '}
                     <span className="font-semibold text-slate-700 dark:text-slate-200">
-                      {node.canManageRoles.map((r) => getRoleDisplayLabel(r)).join(', ')}
+                      {node.canManageRoles.map((r) => getLocalizedRoleLabel(r, t)).join(', ')}
                     </span>
                   </div>
                 )}
@@ -236,7 +239,7 @@ export const RoleHierarchyPanel: React.FC = () => {
       {currentSessionPermissions.length > 0 && (
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
-            Your Permissions ({currentSessionPermissions.length}):
+            {t('admin.rbac.yourPermissions', { count: currentSessionPermissions.length })}
           </p>
           <div className="flex flex-wrap gap-1.5">
             {currentSessionPermissions.map((perm) => (

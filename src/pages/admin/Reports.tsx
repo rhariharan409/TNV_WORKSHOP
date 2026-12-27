@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { exportToCSV } from '../../lib/csvExport';
@@ -26,6 +27,7 @@ import {
 
 export const AdminReports: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { isRestrictedAdmin } = usePermissions();
   const adminId = isRestrictedAdmin ? user?.id : undefined;
 
@@ -256,10 +258,10 @@ export const AdminReports: React.FC = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <FileSpreadsheet className="w-8 h-8 text-[#1b6b3a] dark:text-brand-400" />
-            <span>Reports & Analytics</span>
+            <span>{t('admin.reports.title')}</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Select any course to view student completion data and download CSV reports.
+            {t('admin.reports.subtitle')}
           </p>
         </div>
 
@@ -270,7 +272,7 @@ export const AdminReports: React.FC = () => {
           leftIcon={<Download className="w-4 h-4" />}
           className="shadow-md"
         >
-          Download Report
+          {t('admin.reports.downloadReport')}
         </Button>
       </div>
 
@@ -281,15 +283,15 @@ export const AdminReports: React.FC = () => {
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
-              Course Reports ({courses.length})
+              {t('admin.reports.courseReportsTitle', { count: courses.length })}
             </h2>
-            <span className="text-xs text-slate-400">Select a course to inspect its reports and analytics</span>
+            <span className="text-xs text-slate-400">{t('admin.reports.selectCourseHint')}</span>
           </div>
 
           {isLoading ? (
-            <Card className="p-12 text-center text-xs text-slate-500">Loading courses and metrics...</Card>
+            <Card className="p-12 text-center text-xs text-slate-500">{t('admin.reports.loading')}</Card>
           ) : courses.length === 0 ? (
-            <Card className="p-12 text-center text-xs text-slate-500">No courses available.</Card>
+            <Card className="p-12 text-center text-xs text-slate-500">{t('admin.reports.empty')}</Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {courses.map((c) => {
@@ -317,43 +319,43 @@ export const AdminReports: React.FC = () => {
                           {c.title}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-1">
-                          {c.description || 'No description provided.'}
+                          {c.description || '—'}
                         </p>
                       </div>
                     </div>
 
                     <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                      <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                         <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Students</span>
+                          <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('admin.reports.studentsLabel')}</span>
                           <span className="font-extrabold text-slate-900 dark:text-white text-sm">
-                            {cEnrs.length} Enrolled
+                            {t('admin.reports.enrolledCount', { count: cEnrs.length })}
                           </span>
                         </div>
                         <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Submissions</span>
+                          <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('admin.reports.submissionsLabel')}</span>
                           <span className="font-extrabold text-slate-900 dark:text-white text-sm">
-                            {cSubs.length} Delivered
+                            {t('admin.reports.deliveredCount', { count: cSubs.length })}
                           </span>
                         </div>
                         <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Exam Attempts</span>
+                          <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('admin.reports.examAttemptsLabel')}</span>
                           <span className="font-extrabold text-slate-900 dark:text-white text-sm">
-                            {cExms.length} Recorded
+                            {t('admin.reports.recordedCount', { count: cExms.length })}
                           </span>
                         </div>
                         <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Certificates</span>
+                          <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('admin.reports.certificatesLabel')}</span>
                           <span className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">
-                            {cCerts.length} Issued
+                            {t('admin.reports.issuedCount', { count: cCerts.length })}
                           </span>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-between text-xs font-bold text-brand-600 dark:text-brand-400 pt-1">
-                        <span>Course Analytics</span>
+                        <span>{t('admin.reports.courseAnalytics')}</span>
                         <span className="flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                          Open Reports <ArrowRight className="w-3.5 h-3.5" />
+                          {t('admin.reports.openReports')} <ArrowRight className="w-3.5 h-3.5" />
                         </span>
                       </div>
                     </div>
@@ -366,7 +368,7 @@ export const AdminReports: React.FC = () => {
           {/* Institutional Global Exports */}
           <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-4">
             <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
-              All-Course Institutional Data Exports
+              {t('admin.reports.allCourseExports')}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
               <Button
@@ -376,7 +378,7 @@ export const AdminReports: React.FC = () => {
                 leftIcon={<Download className="w-3.5 h-3.5" />}
                 className="justify-start text-xs font-semibold"
               >
-                All Enrollments ({enrollments.length})
+                {t('admin.reports.allEnrollments', { count: enrollments.length })}
               </Button>
               <Button
                 variant="outline"
@@ -385,7 +387,7 @@ export const AdminReports: React.FC = () => {
                 leftIcon={<Download className="w-3.5 h-3.5" />}
                 className="justify-start text-xs font-semibold"
               >
-                All Submissions ({submissions.length})
+                {t('admin.reports.allSubmissions', { count: submissions.length })}
               </Button>
               <Button
                 variant="outline"
@@ -394,7 +396,7 @@ export const AdminReports: React.FC = () => {
                 leftIcon={<Download className="w-3.5 h-3.5" />}
                 className="justify-start text-xs font-semibold"
               >
-                All Exams ({exams.length})
+                {t('admin.reports.allExams', { count: exams.length })}
               </Button>
               <Button
                 variant="outline"
@@ -403,7 +405,7 @@ export const AdminReports: React.FC = () => {
                 leftIcon={<Download className="w-3.5 h-3.5" />}
                 className="justify-start text-xs font-semibold"
               >
-                All Attendance ({attendance.length})
+                {t('admin.reports.allAttendance', { count: attendance.length })}
               </Button>
               <Button
                 variant="outline"
@@ -412,7 +414,7 @@ export const AdminReports: React.FC = () => {
                 leftIcon={<Download className="w-3.5 h-3.5" />}
                 className="justify-start text-xs font-semibold"
               >
-                All Certificates ({certificates.length})
+                {t('admin.reports.allCertificates', { count: certificates.length })}
               </Button>
             </div>
           </div>
@@ -430,7 +432,7 @@ export const AdminReports: React.FC = () => {
                 className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-brand-600 transition-colors w-fit"
               >
                 <ArrowLeft className="w-4 h-4" />
-                Back to All Courses
+                {t('admin.reports.backToAll')}
               </button>
 
               <Button
@@ -440,7 +442,7 @@ export const AdminReports: React.FC = () => {
                 leftIcon={<Download className="w-4 h-4" />}
                 className="font-bold shadow-md shadow-brand-600/20"
               >
-                Download Report (CSV)
+                {t('admin.reports.downloadCsv')}
               </Button>
             </div>
 
@@ -448,7 +450,9 @@ export const AdminReports: React.FC = () => {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <Badge variant="brand">{selectedCourse?.category || 'Workshop'}</Badge>
-                  <span className="text-xs text-slate-400">Instructor: {selectedCourse?.instructor_name || 'Admin'}</span>
+                  <span className="text-xs text-slate-400">
+                    {t('admin.reports.instructorPrefix', { name: selectedCourse?.instructor_name || t('role.admin') })}
+                  </span>
                 </div>
                 <h2 className="text-2xl font-black text-slate-900 dark:text-white">
                   {selectedCourse?.title}
@@ -464,7 +468,7 @@ export const AdminReports: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card className="p-5 border-slate-200 dark:border-slate-800 shadow-sm">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-500 uppercase">Enrolled Students</span>
+                <span className="text-xs font-bold text-slate-500 uppercase">{t('admin.dashboard.enrolledStudents')}</span>
                 <div className="p-2 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
                   <Users className="w-4 h-4" />
                 </div>
@@ -473,13 +477,13 @@ export const AdminReports: React.FC = () => {
                 {courseEnrollments.length}
               </p>
               <span className="text-[11px] text-slate-400 mt-1 block">
-                {courseEnrollments.filter((e) => e.status === 'approved').length} verified & approved
+                {t('admin.reports.verifiedApprovedCount', { count: courseEnrollments.filter((e) => e.status === 'approved').length })}
               </span>
             </Card>
 
             <Card className="p-5 border-slate-200 dark:border-slate-800 shadow-sm">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-500 uppercase">Submissions</span>
+                <span className="text-xs font-bold text-slate-500 uppercase">{t('admin.reports.submissionsLabel')}</span>
                 <div className="p-2 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
                   <FileCheck2 className="w-4 h-4" />
                 </div>
@@ -488,13 +492,13 @@ export const AdminReports: React.FC = () => {
                 {courseSubmissions.length}
               </p>
               <span className="text-[11px] text-slate-400 mt-1 block">
-                {courseSubmissions.filter((s) => s.status === 'evaluated').length} graded by mentors
+                {t('admin.reports.gradedByMentorsCount', { count: courseSubmissions.filter((s) => s.status === 'evaluated').length })}
               </span>
             </Card>
 
             <Card className="p-5 border-slate-200 dark:border-slate-800 shadow-sm">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-500 uppercase">Exam Pass Rate</span>
+                <span className="text-xs font-bold text-slate-500 uppercase">{t('admin.reports.examPassRate')}</span>
                 <div className="p-2 rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400">
                   <GraduationCap className="w-4 h-4" />
                 </div>
@@ -502,16 +506,19 @@ export const AdminReports: React.FC = () => {
               <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">
                 {courseExams.length > 0
                   ? `${Math.round((courseExams.filter((ex) => ex.is_passed).length / courseExams.length) * 100)}%`
-                  : 'N/A'}
+                  : t('common.na')}
               </p>
               <span className="text-[11px] text-slate-400 mt-1 block">
-                {courseExams.filter((ex) => ex.is_passed).length} / {courseExams.length} attempts passed
+                {t('admin.reports.attemptsPassedCount', {
+                  passed: courseExams.filter((ex) => ex.is_passed).length,
+                  total: courseExams.length,
+                })}
               </span>
             </Card>
 
             <Card className="p-5 border-slate-200 dark:border-slate-800 shadow-sm">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-500 uppercase">Certificates Issued</span>
+                <span className="text-xs font-bold text-slate-500 uppercase">{t('admin.reports.certificatesLabel')}</span>
                 <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
                   <Award className="w-4 h-4" />
                 </div>
@@ -519,14 +526,14 @@ export const AdminReports: React.FC = () => {
               <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">
                 {courseCertificates.length}
               </p>
-              <span className="text-[11px] text-slate-400 mt-1 block">Official credentials registered</span>
+              <span className="text-[11px] text-slate-400 mt-1 block">{t('admin.reports.officialCredentials')}</span>
             </Card>
           </div>
 
           {/* Course-Specific Detailed Export Cards */}
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
-              Export Individual Course Datasets (CSV)
+              {t('admin.reports.exportDatasetsTitle')}
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -534,12 +541,12 @@ export const AdminReports: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between">
                     <h4 className="font-bold text-sm text-slate-900 dark:text-white">
-                      Course Student Enrollments
+                      {t('admin.reports.cardEnrollmentsTitle')}
                     </h4>
-                    <Badge variant="brand">{courseEnrollments.length} Records</Badge>
+                    <Badge variant="brand">{t('admin.reports.recordsCount', { count: courseEnrollments.length })}</Badge>
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
-                    Student roster, college name, department, year of study, contact phone, and approval statuses.
+                    {t('admin.reports.cardEnrollmentsDesc')}
                   </p>
                 </div>
                 <Button
@@ -549,7 +556,7 @@ export const AdminReports: React.FC = () => {
                   leftIcon={<Download className="w-3.5 h-3.5" />}
                   className="font-bold"
                 >
-                  Download Enrollments CSV
+                  {t('admin.reports.downloadEnrollmentsCsv')}
                 </Button>
               </Card>
 
@@ -557,12 +564,12 @@ export const AdminReports: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between">
                     <h4 className="font-bold text-sm text-slate-900 dark:text-white">
-                      Course Assignment Submissions
+                      {t('admin.reports.cardSubmissionsTitle')}
                     </h4>
-                    <Badge variant="brand">{courseSubmissions.length} Records</Badge>
+                    <Badge variant="brand">{t('admin.reports.recordsCount', { count: courseSubmissions.length })}</Badge>
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
-                    Student solutions, repository links, submission timestamps, mentor scores, and evaluation notes.
+                    {t('admin.reports.cardSubmissionsDesc')}
                   </p>
                 </div>
                 <Button
@@ -572,7 +579,7 @@ export const AdminReports: React.FC = () => {
                   leftIcon={<Download className="w-3.5 h-3.5" />}
                   className="font-bold"
                 >
-                  Download Submissions CSV
+                  {t('admin.reports.downloadSubmissionsCsv')}
                 </Button>
               </Card>
 
@@ -580,12 +587,12 @@ export const AdminReports: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between">
                     <h4 className="font-bold text-sm text-slate-900 dark:text-white">
-                      Course Examination Performance
+                      {t('admin.reports.cardExamsTitle')}
                     </h4>
-                    <Badge variant="brand">{courseExams.length} Records</Badge>
+                    <Badge variant="brand">{t('admin.reports.recordsCount', { count: courseExams.length })}</Badge>
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
-                    Student MCQ exam attempts, scores out of total, percentage, pass/fail status, and timestamp.
+                    {t('admin.reports.cardExamsDesc')}
                   </p>
                 </div>
                 <Button
@@ -595,7 +602,7 @@ export const AdminReports: React.FC = () => {
                   leftIcon={<Download className="w-3.5 h-3.5" />}
                   className="font-bold"
                 >
-                  Download Exams CSV
+                  {t('admin.reports.downloadExamsCsv')}
                 </Button>
               </Card>
 
@@ -603,12 +610,12 @@ export const AdminReports: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between">
                     <h4 className="font-bold text-sm text-slate-900 dark:text-white">
-                      Course Certificates Distribution
+                      {t('admin.reports.cardCertsTitle')}
                     </h4>
-                    <Badge variant="brand">{courseCertificates.length} Records</Badge>
+                    <Badge variant="brand">{t('admin.reports.recordsCount', { count: courseCertificates.length })}</Badge>
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
-                    Official issued certificates, certificate numbers, recipients, issue dates, and validation status.
+                    {t('admin.reports.cardCertsDesc')}
                   </p>
                 </div>
                 <Button
@@ -618,7 +625,7 @@ export const AdminReports: React.FC = () => {
                   leftIcon={<Download className="w-3.5 h-3.5" />}
                   className="font-bold"
                 >
-                  Download Certificates CSV
+                  {t('admin.reports.downloadCertsCsv')}
                 </Button>
               </Card>
             </div>

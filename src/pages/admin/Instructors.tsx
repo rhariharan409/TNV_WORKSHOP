@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedStatusLabel } from '../../lib/localization';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Profile, Course, CourseInstructor, CourseAssignmentRequest } from '../../types/database';
@@ -37,6 +39,7 @@ export interface AdminInstructorsProps {
 
 export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = false }) => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { isRestrictedAdmin } = usePermissions();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
@@ -277,8 +280,8 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {isRestrictedAdmin
-              ? 'Assign instructors to your assigned courses, manage faculty privileges, or review course requests.'
-              : 'Promote members to instructors, configure course curriculum assignments, and review faculty requests.'}
+              ? t('admin.instructors.embeddedDesc')
+              : t('admin.instructors.restrictedDesc')}
           </p>
           <Button
             variant="primary"
@@ -290,7 +293,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
             }}
             leftIcon={<Plus className="w-4 h-4" />}
           >
-            Promote User to Instructor
+            {t('admin.instructors.promoteBtn')}
           </Button>
         </div>
       ) : (
@@ -298,10 +301,10 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
           <div>
             <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
               <UserCheck className="w-7 h-7 text-[#1b6b3a]" />
-              <span>Instructor & Faculty Management</span>
+              <span>{t('admin.instructors.title')}</span>
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Promote academy members to instructors, configure course curriculum assignments, and manage access privileges.
+              {t('admin.instructors.subtitle')}
             </p>
           </div>
 
@@ -315,7 +318,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
             }}
             leftIcon={<Plus className="w-4 h-4" />}
           >
-            Promote User to Instructor
+            {t('admin.instructors.promoteBtn')}
           </Button>
         </div>
       )}
@@ -325,35 +328,35 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Active Instructors</span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('admin.instructors.kpiActiveInstructors')}</span>
             <GraduationCap className="w-5 h-5 text-emerald-600" />
           </div>
           <div className="text-3xl font-black text-slate-900 dark:text-white">
             {instructors.length}
           </div>
-          <p className="text-xs text-slate-500">Authorized Faculty Members</p>
+          <p className="text-xs text-slate-500">{t('admin.instructors.kpiAuthorizedFaculty')}</p>
         </Card>
 
         <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Assigned Courses</span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('admin.instructors.kpiAssignedCourses')}</span>
             <BookOpen className="w-5 h-5 text-emerald-600" />
           </div>
           <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
             {assignedCourseIdsSet.size} <span className="text-sm font-semibold text-slate-400">/ {courses.length}</span>
           </div>
-          <p className="text-xs text-emerald-600 dark:text-emerald-400">Curricula with assigned faculty</p>
+          <p className="text-xs text-emerald-600 dark:text-emerald-400">{t('admin.instructors.kpiWithFaculty')}</p>
         </Card>
 
         <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Eligible Students</span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('admin.instructors.kpiEligibleStudents')}</span>
             <Users className="w-5 h-5 text-amber-500" />
           </div>
           <div className="text-3xl font-black text-amber-600 dark:text-amber-400">
             {eligibleStudents.length}
           </div>
-          <p className="text-xs text-amber-600 dark:text-amber-400">Available to promote as instructor</p>
+          <p className="text-xs text-amber-600 dark:text-amber-400">{t('admin.instructors.kpiAvailablePromote')}</p>
         </Card>
       </div>
 
@@ -371,7 +374,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
           }`}
         >
           <UserCheck className="w-4 h-4" />
-          <span>Active Faculty ({instructors.length})</span>
+          <span>{t('admin.instructors.tabActiveFaculty', { count: instructors.length })}</span>
         </button>
 
         <button
@@ -386,7 +389,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
           }`}
         >
           <Clock className="w-4 h-4" />
-          <span>Course Assignment Requests</span>
+          <span>{t('admin.instructors.tabRequests')}</span>
           {requests.filter((r) => r.status === 'pending').length > 0 && (
             <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white">
               {requests.filter((r) => r.status === 'pending').length}
@@ -404,7 +407,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
               <Input
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search instructors by name, email, department..."
+                placeholder={t('admin.instructors.searchPlaceholder')}
                 className="pl-10 text-xs"
               />
             </div>
@@ -421,10 +424,10 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
         <Card className="p-12 text-center text-xs text-slate-500 space-y-3">
           <UserCheck className="w-10 h-10 text-slate-300 mx-auto" />
           <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">
-            {searchTerm ? 'No instructors match your search.' : 'No instructors appointed yet.'}
+            {searchTerm ? t('admin.instructors.emptySearch') : t('admin.instructors.emptyList')}
           </p>
           <p className="text-slate-500 max-w-sm mx-auto">
-            Click &quot;Promote User to Instructor&quot; above to select an enrolled member and assign them course responsibility.
+            {t('admin.instructors.emptyDesc')}
           </p>
         </Card>
       ) : (
@@ -449,7 +452,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                         {inst.full_name}
                       </h3>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 uppercase tracking-wide">
-                        Instructor
+                        {t('role.instructor')}
                       </span>
                     </div>
 
@@ -464,13 +467,13 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                 {/* Assigned Courses Badges */}
                 <div className="flex-1 max-w-xl">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
-                    Assigned Courses ({assignedCourses.length})
+                    {t('admin.instructors.assignedCoursesCount', { count: assignedCourses.length })}
                   </span>
 
                   <div className="flex flex-wrap gap-1.5">
                     {assignedCourses.length === 0 ? (
                       <span className="text-xs text-amber-600 dark:text-amber-400 italic">
-                        No courses assigned yet. Click &quot;Assign Courses&quot; to give access.
+                        {t('admin.instructors.noCoursesYet')}
                       </span>
                     ) : (
                       assignedCourses.map((c) => (
@@ -501,7 +504,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                     onClick={() => openAssignCoursesModal(inst)}
                     leftIcon={<BookOpen className="w-3.5 h-3.5 text-[#1b6b3a]" />}
                   >
-                    Assign Courses
+                    {t('admin.instructors.assignCoursesBtn')}
                   </Button>
 
                   <Button
@@ -510,7 +513,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                     onClick={() => setInstructorToRevoke(inst)}
                     leftIcon={<UserX className="w-3.5 h-3.5" />}
                   >
-                    Revoke Role
+                    {t('admin.assign.revokeRoleBtn')}
                   </Button>
                 </div>
               </Card>
@@ -527,15 +530,15 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                Pending & Past Course Assignment Requests
+                {t('admin.instructors.requestsHeading')}
               </h2>
               <p className="text-xs text-slate-500">
-                Instructors requesting teaching assignments for curriculum courses.
+                {t('admin.instructors.requestsDesc')}
               </p>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-slate-500">
-                Total requests: <span className="font-bold text-slate-800 dark:text-slate-200">{requests.length}</span>
+                {t('admin.instructors.totalRequests')} <span className="font-bold text-slate-800 dark:text-slate-200">{requests.length}</span>
               </span>
             </div>
           </div>
@@ -550,10 +553,10 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
             <Card className="p-12 text-center text-xs text-slate-500 space-y-3">
               <Clock className="w-10 h-10 text-slate-300 mx-auto" />
               <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">
-                No course assignment requests yet.
+                {t('admin.instructors.noRequestsTitle')}
               </p>
               <p className="text-slate-500 max-w-sm mx-auto">
-                When faculty members request assignments from their dashboard, they will appear here for administrative approval.
+                {t('admin.instructors.noRequestsDesc')}
               </p>
             </Card>
           ) : (
@@ -580,7 +583,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                       <div className="space-y-1.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold text-sm text-slate-900 dark:text-white">
-                            {reqInstructor?.full_name || 'Instructor'}
+                            {reqInstructor?.full_name || t('role.instructor')}
                           </span>
                           <span className="text-xs text-slate-400">({reqInstructor?.email || 'No email'})</span>
                           {(reqInstructor?.college_name || reqInstructor?.department) && (
@@ -597,14 +600,14 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                                 : 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400 border border-rose-300/50'
                             }`}
                           >
-                            {req.status}
+                            {getLocalizedStatusLabel(req.status, t)}
                           </span>
                         </div>
 
                         {/* Requested Course Info */}
                         <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
                           <BookOpen className="w-3.5 h-3.5 text-[#1b6b3a] shrink-0" />
-                          <span className="font-semibold">Course requested:</span>
+                          <span className="font-semibold">{t('admin.instructors.courseRequested')}</span>
                           {reqCourse ? (
                             <span className="inline-flex items-center gap-1.5">
                               <span className="font-bold text-slate-900 dark:text-white">{reqCourse.title}</span>
@@ -615,7 +618,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                               )}
                             </span>
                           ) : (
-                            <span className="italic text-slate-400">Any Available Curriculum Course</span>
+                            <span className="italic text-slate-400">{t('admin.instructors.anyAvailableCourse')}</span>
                           )}
                         </div>
 
@@ -628,11 +631,11 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
 
                         {/* Submitted at */}
                         <div className="text-[11px] text-slate-400 flex items-center gap-2 pt-0.5">
-                          <span>Requested {formatDate(req.created_at)}</span>
+                          <span>{t('admin.instructors.requestedOn', { date: formatDate(req.created_at) })}</span>
                           {req.reviewed_at && (
                             <>
                               <span>&bull;</span>
-                              <span>Reviewed {formatDate(req.reviewed_at)}</span>
+                              <span>{t('admin.instructors.reviewedOn', { date: formatDate(req.reviewed_at) })}</span>
                             </>
                           )}
                         </div>
@@ -650,7 +653,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                             onClick={() => handleReviewRequest(req.id, 'approved')}
                             leftIcon={<Check className="w-3.5 h-3.5" />}
                           >
-                            {isReviewingId === req.id ? 'Processing...' : 'Approve'}
+                            {isReviewingId === req.id ? t('admin.instructors.processing') : t('admin.instructors.approveBtn')}
                           </Button>
                           <Button
                             variant="danger"
@@ -659,12 +662,12 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                             onClick={() => handleReviewRequest(req.id, 'rejected')}
                             leftIcon={<X className="w-3.5 h-3.5" />}
                           >
-                            Reject
+                            {t('admin.instructors.rejectBtn')}
                           </Button>
                         </>
                       ) : (
                         <span className="text-xs font-semibold text-slate-400 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
-                          {isApproved ? 'Approved & Assigned' : 'Rejected'}
+                          {isApproved ? t('admin.instructors.approvedAssigned') : t('status.rejected')}
                         </span>
                       )}
                     </div>
@@ -680,25 +683,24 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
       <Modal
         isOpen={isPromoteModalOpen}
         onClose={() => setIsPromoteModalOpen(false)}
-        title="Promote Member to Instructor Role"
+        title={t('admin.instructors.modalPromoteTitle')}
       >
         <div className="space-y-5">
           <p className="text-xs text-slate-500">
-            Select an existing registered student or member to promote to an Instructor. Once appointed, they gain
-            access to the dedicated Instructor Portal for their assigned courses.
+            {t('admin.instructors.modalPromoteDesc')}
           </p>
 
           {/* Student selection filter */}
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-              1. Select Student Member
+              {t('admin.instructors.step1SelectStudent')}
             </label>
             <div className="relative mb-2">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
               <Input
                 value={promoteSearch}
                 onChange={(e) => setPromoteSearch(e.target.value)}
-                placeholder="Search eligible students by name or email..."
+                placeholder={t('admin.instructors.searchStudentsPlaceholder')}
                 className="pl-9 text-xs"
               />
             </div>
@@ -706,7 +708,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
             <div className="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
               {filteredEligibleStudents.length === 0 ? (
                 <div className="p-4 text-center text-xs text-slate-400">
-                  No eligible students found.
+                  {t('admin.instructors.noEligibleStudents')}
                 </div>
               ) : (
                 filteredEligibleStudents.map((s) => (
@@ -738,11 +740,11 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
           {/* Initial course assignment checkboxes */}
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-              2. Assign Courses (Optional, can also configure later)
+              {t('admin.instructors.step2AssignOptional')}
             </label>
             <div className="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl divide-y divide-slate-100 dark:divide-slate-800 p-2 space-y-1">
               {courses.length === 0 ? (
-                <div className="p-3 text-center text-xs text-slate-400">No courses available.</div>
+                <div className="p-3 text-center text-xs text-slate-400">{t('admin.instructors.noCoursesAvailable')}</div>
               ) : (
                 courses.map((course) => {
                   const isChecked = promoteCourseIds.includes(course.id);
@@ -775,7 +777,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <Button variant="outline" size="sm" onClick={() => setIsPromoteModalOpen(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -783,7 +785,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
               disabled={!selectedStudentId || isPromoting}
               onClick={handlePromote}
             >
-              {isPromoting ? 'Promoting...' : 'Promote to Instructor'}
+              {isPromoting ? t('admin.instructors.promoting') : t('admin.instructors.promoteConfirmBtn')}
             </Button>
           </div>
         </div>
@@ -793,16 +795,16 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
       <Modal
         isOpen={Boolean(selectedInstructorForCourses)}
         onClose={() => setSelectedInstructorForCourses(null)}
-        title={`Assign Courses: ${selectedInstructorForCourses?.full_name || ''}`}
+        title={t('admin.instructors.modalAssignTitle', { name: selectedInstructorForCourses?.full_name || '' })}
       >
         <div className="space-y-4">
           <p className="text-xs text-slate-500">
-            Select which courses this instructor has authority to teach, upload materials for, and evaluate submissions & exams.
+            {t('admin.instructors.modalAssignDesc')}
           </p>
 
           <div className="max-h-64 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl divide-y divide-slate-100 dark:divide-slate-800 p-2 space-y-1">
             {courses.length === 0 ? (
-              <div className="p-4 text-center text-xs text-slate-400">No courses created yet.</div>
+              <div className="p-4 text-center text-xs text-slate-400">{t('admin.instructors.noCoursesCreated')}</div>
             ) : (
               courses.map((course) => {
                 const isChecked = editCourseIds.includes(course.id);
@@ -844,7 +846,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
               size="sm"
               onClick={() => setSelectedInstructorForCourses(null)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -852,7 +854,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
               disabled={isSavingCourses}
               onClick={handleSaveCourses}
             >
-              {isSavingCourses ? 'Saving...' : 'Save Assignments'}
+              {isSavingCourses ? t('admin.assign.saving') : t('admin.instructors.saveAssignmentsBtn')}
             </Button>
           </div>
         </div>
@@ -862,23 +864,22 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
       <Modal
         isOpen={Boolean(instructorToRevoke)}
         onClose={() => setInstructorToRevoke(null)}
-        title="Revoke Instructor Privileges"
+        title={t('admin.instructors.modalRevokeTitle')}
       >
         <div className="space-y-4">
           <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <div className="text-xs text-rose-900 dark:text-rose-200 space-y-1">
-              <p className="font-bold">Are you sure you want to revoke instructor status?</p>
+              <p className="font-bold">{t('admin.instructors.modalRevokeQ')}</p>
               <p className="text-rose-700 dark:text-rose-300">
-                <strong>{instructorToRevoke?.full_name}</strong> will be reverted to a <strong>Student</strong> role.
-                All of their course assignments will be removed.
+                {t('admin.instructors.modalRevokeDesc', { name: instructorToRevoke?.full_name || '' })}
               </p>
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <Button variant="outline" size="sm" onClick={() => setInstructorToRevoke(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -886,7 +887,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
               disabled={isRevoking}
               onClick={handleRevokeRole}
             >
-              {isRevoking ? 'Revoking...' : 'Confirm Revoke Role'}
+              {isRevoking ? t('admin.assign.revoking') : t('admin.assign.confirmRevokeBtn')}
             </Button>
           </div>
         </div>

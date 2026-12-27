@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { dataProvider } from '../lib/dataProvider';
 import { useLanguage } from '../context/LanguageContext';
+import { getLocalizedStatusLabel } from '../lib/localization';
 import {
   CERTIFICATE_DEFAULT_BADGE_TITLE,
   CERTIFICATE_DEFAULT_SIGNATORY_NAME,
@@ -106,16 +107,16 @@ export const VerifyCertificatePage: React.FC = () => {
       </div>
 
       {/* Search Input Box */}
-      <form onSubmit={handleSearch} className="max-w-md mx-auto flex gap-2">
+      <form onSubmit={handleSearch} className="max-w-md mx-auto flex flex-col sm:flex-row gap-2.5 sm:gap-2">
         <input
           type="text"
           value={searchId}
           onChange={(e) => setSearchId(e.target.value)}
           placeholder={t('verify.placeholder')}
-          className="flex-1 h-11 px-4 rounded-xl border border-slate-300 bg-white text-sm uppercase font-mono tracking-wider focus:outline-none focus:ring-2 focus:ring-brand-500 dark:border-slate-800 dark:bg-slate-900 dark:text-white"
+          className="flex-1 min-h-[44px] h-11 px-4 rounded-xl border border-slate-300 bg-white text-base lg:text-sm uppercase font-mono tracking-wider focus:outline-none focus:ring-2 focus:ring-brand-500 dark:border-slate-800 dark:bg-slate-900 dark:text-white"
           required
         />
-        <Button type="submit" variant="primary" size="md" isLoading={isLoading} leftIcon={<Search className="w-4 h-4" />}>
+        <Button type="submit" variant="primary" size="md" className="w-full sm:w-auto" isLoading={isLoading} leftIcon={<Search className="w-4 h-4" />}>
           {t('verify.button')}
         </Button>
       </form>
@@ -133,7 +134,7 @@ export const VerifyCertificatePage: React.FC = () => {
                     </div>
                     <div>
                       <h3 className="font-bold text-base text-emerald-900 dark:text-emerald-300">
-                        Official Credential Verified
+                        {t('verify.officialVerified')}
                       </h3>
                       <p className="font-mono text-xs text-emerald-700 dark:text-emerald-400">
                         {verifiedCert.certificate_number}
@@ -141,33 +142,33 @@ export const VerifyCertificatePage: React.FC = () => {
                     </div>
                   </div>
                   <span className="px-3 py-1 rounded-full bg-emerald-600 text-white font-bold text-xs uppercase tracking-wider">
-                    Valid & Active
+                    {t('verify.validActive')}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <span className="text-slate-500 block">Recipient Name:</span>
-                    <span className="font-bold text-slate-900 dark:text-white text-sm">
-                      {verifiedCert.student_name || 'Enrolled Student'}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="min-w-0">
+                    <span className="text-slate-500 block">{t('verify.recipientName')}</span>
+                    <span className="font-bold text-slate-900 dark:text-white text-sm break-words">
+                      {verifiedCert.student_name || t('common.student')}
                     </span>
                   </div>
-                  <div>
-                    <span className="text-slate-500 block">Credential Status:</span>
+                  <div className="min-w-0">
+                    <span className="text-slate-500 block">{t('verify.credentialStatus')}</span>
                     <span className="font-medium text-emerald-600 dark:text-emerald-400 capitalize">
-                      {verifiedCert.status || 'Active'}
+                      {getLocalizedStatusLabel(verifiedCert.status || 'Active', t)}
                     </span>
                   </div>
-                  <div className="col-span-2">
-                    <span className="text-slate-500 block">Course / Program Title:</span>
-                    <span className="font-bold text-brand-600 dark:text-brand-400 text-sm">
+                  <div className="sm:col-span-2 min-w-0">
+                    <span className="text-slate-500 block">{t('verify.courseProgramTitle')}</span>
+                    <span className="font-bold text-brand-600 dark:text-brand-400 text-sm break-words">
                       {verifiedCert.course_title || verifiedCert.workshop_title || 'TNV Workshop Curriculum'}
                     </span>
                   </div>
                   {((verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null) ||
                   verifiedCert.grade) ? (
                     <div>
-                      <span className="text-slate-500 block">Overall Score & Grade:</span>
+                      <span className="text-slate-500 block">{t('verify.overallScoreGrade')}</span>
                       <span className="font-bold text-emerald-600 dark:text-emerald-400">
                         {verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null
                           ? `${verifiedCert.overall_score}%`
@@ -181,11 +182,11 @@ export const VerifyCertificatePage: React.FC = () => {
                     </div>
                   ) : null}
                   <div>
-                    <span className="text-slate-500 block">Issue Date:</span>
+                    <span className="text-slate-500 block">{t('verify.issueDate')}</span>
                     <span className="font-medium text-slate-900 dark:text-white">{verifiedCert.issue_date}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block">Signatory:</span>
+                    <span className="text-slate-500 block">{t('verify.signatory')}</span>
                     <span className="font-medium text-slate-900 dark:text-white">
                       {verifiedCert.signatory_name || CERTIFICATE_DEFAULT_SIGNATORY_NAME}
                     </span>
@@ -212,7 +213,7 @@ export const VerifyCertificatePage: React.FC = () => {
                     className="w-full"
                     leftIcon={<Download className="w-4 h-4" />}
                   >
-                    Download Official PDF Certificate
+                    {t('verify.downloadOfficialPdf')}
                   </Button>
                 </div>
               </div>
@@ -220,9 +221,9 @@ export const VerifyCertificatePage: React.FC = () => {
           ) : (
             <Card className="border-rose-200 bg-rose-50/30 dark:border-rose-900/60 dark:bg-rose-950/20 max-w-xl mx-auto p-8 text-center space-y-3">
               <XCircle className="w-12 h-12 text-rose-500 mx-auto" />
-              <h3 className="font-bold text-base text-rose-900 dark:text-rose-300">Invalid or Unrecognized Certificate</h3>
+              <h3 className="font-bold text-base text-rose-900 dark:text-rose-300">{t('verify.invalidTitle')}</h3>
               <p className="text-xs text-rose-700 dark:text-rose-400 max-w-sm mx-auto">
-                No active certificate matching "{searchId}" was found in our records. Please check the certificate ID or contact contact@tamilnaduvolunteers.org.
+                {t('verify.invalidDesc', { id: searchId })}
               </p>
             </Card>
           )}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   BookOpen,
@@ -14,10 +14,15 @@ import {
   Bell,
   X,
   CreditCard,
+  ShieldCheck,
+  ArrowRight,
+  Eye,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { usePermissions, getRoleDisplayLabel } from '../../context/PermissionsContext';
+import { usePermissions } from '../../context/PermissionsContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedRoleLabel } from '../../lib/localization';
+import { MobileDrawerControls } from './MobileDrawerControls';
 import { cn } from '../../lib/utils';
 
 export interface InstructorSidebarProps {
@@ -55,12 +60,19 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
   const rawName = user?.full_name || 'Instructor';
   const displayName = rawName.replace(/materadmin/gi, 'masteradmin');
 
+  const isUserAdmin =
+    user?.role === 'master_admin' ||
+    user?.role === 'super_admin' ||
+    user?.role === 'admin' ||
+    user?.email?.toLowerCase() === 'masteradmin@gmail.com' ||
+    user?.email?.toLowerCase() === 'materadmin@gmail.com';
+
   return (
     <>
       {/* Mobile Backdrop Overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs md:hidden animate-in fade-in duration-200"
+          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs lg:hidden animate-in fade-in duration-200"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
@@ -69,11 +81,11 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
       <aside
         className={cn(
           'border-r border-[#09351a] bg-[#0d4825] text-white flex flex-col shadow-xl transition-transform duration-300 ease-in-out',
-          // Desktop: sticky top-0 h-screen sidebar with its own overflow-y-auto
-          'hidden md:flex md:w-64 md:shrink-0 md:h-screen md:sticky md:top-0 md:inset-y-auto md:left-auto md:translate-x-0 md:overflow-y-auto',
-          // Mobile: fixed off-canvas drawer
-          'fixed inset-y-0 left-0 z-50 w-72 h-full max-w-[85vw] md:z-30',
-          mobileOpen ? 'flex translate-x-0' : 'hidden md:flex -translate-x-full md:translate-x-0'
+          // Desktop (>=1024px): sticky top-0 h-screen sidebar with its own overflow-y-auto
+          'hidden lg:flex lg:w-64 lg:shrink-0 lg:h-screen lg:sticky lg:top-0 lg:inset-y-auto lg:left-auto lg:translate-x-0 lg:overflow-y-auto',
+          // Mobile & Tablet (<1024px): fixed off-canvas drawer
+          'fixed inset-y-0 left-0 z-50 w-72 h-full max-w-[85vw] lg:z-30',
+          mobileOpen ? 'flex translate-x-0' : 'hidden lg:flex -translate-x-full lg:translate-x-0'
         )}
       >
         {/* Brand Header */}
@@ -95,12 +107,38 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
           {/* Close button for mobile drawer */}
           <button
             onClick={onCloseMobile}
-            className="md:hidden p-1.5 rounded-lg text-emerald-200 hover:text-white hover:bg-white/10 transition-colors"
+            className="lg:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2 rounded-lg text-emerald-200 hover:text-white hover:bg-white/10 transition-colors"
             aria-label="Close menu"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        <MobileDrawerControls portal="instructor" onCloseMobile={onCloseMobile} />
+
+        {isUserAdmin && (
+          <div className="p-3 bg-[#0a3a1d] border-b border-[#082e17] space-y-2">
+            <Link
+              to="/admin/dashboard"
+              onClick={onCloseMobile}
+              className="w-full min-h-[44px] lg:min-h-0 py-2.5 px-3 rounded-xl bg-[#0e4624] hover:bg-[#12532a] text-white border border-emerald-700/60 text-xs font-bold shadow-md transition-all flex items-center justify-between active:scale-95 group"
+            >
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#f5c518]" />
+                <span>{t('portal.openAdminConsole')}</span>
+              </div>
+              <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+            </Link>
+            <Link
+              to="/student/dashboard"
+              onClick={onCloseMobile}
+              className="w-full min-h-[44px] lg:min-h-0 py-2 px-3 rounded-xl bg-[#0e4624] hover:bg-[#12532a] border border-emerald-700/60 text-emerald-100 hover:text-white text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-2 active:scale-95"
+            >
+              <Eye className="w-4 h-4 text-[#f5c518]" />
+              <span>{t('portal.switchToStudent')}</span>
+            </Link>
+          </div>
+        )}
 
         {/* Navigation Section Title */}
         <div className="px-3 pt-3 pb-1">
@@ -120,7 +158,7 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
                 onClick={onCloseMobile}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all group active:scale-98',
+                    'flex items-center justify-between min-h-[44px] lg:min-h-0 px-3.5 py-2.5 rounded-xl text-xs transition-all group active:scale-98',
                     isActive
                       ? 'bg-[#09351a] text-white font-bold border-l-4 border-[#f5c518] shadow-sm'
                       : 'font-semibold text-emerald-100/80 hover:bg-white/10 hover:text-white'
@@ -160,7 +198,7 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#f5c518]" />
                   <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider truncate">
-                    {user?.role === 'instructor' ? 'Course Instructor' : getRoleDisplayLabel(user?.role)}
+                    {user?.role === 'instructor' ? t('role.courseInstructor') : getLocalizedRoleLabel(user?.role, t)}
                   </span>
                 </div>
               </div>
@@ -168,7 +206,7 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
             <button
               onClick={handleLogout}
               className="p-1.5 rounded-lg text-emerald-300 hover:text-white hover:bg-white/10 transition-colors shrink-0"
-              title="Log out"
+              title={t('common.logOut')}
             >
               <LogOut className="w-4 h-4" />
             </button>

@@ -9,13 +9,13 @@ export const AdminLayout: React.FC = () => {
   return (
     <div
       data-portal="admin"
-      className="min-h-screen md:h-screen md:overflow-hidden flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors"
+      className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors"
     >
-      <div className="flex flex-1 min-h-screen md:min-h-0 md:h-full relative overflow-x-hidden md:overflow-x-visible">
+      <div className="flex flex-1 min-h-screen lg:min-h-0 lg:h-full relative overflow-x-hidden lg:overflow-x-visible">
         <AdminSidebar mobileOpen={sidebarOpen} onCloseMobile={() => setSidebarOpen(false)} />
-        <div className="flex-1 flex flex-col min-w-0 w-full md:h-full md:overflow-y-auto">
+        <div className="flex-1 flex flex-col min-w-0 w-full lg:h-full lg:overflow-y-auto">
           <DashboardHeader onToggleSidebar={() => setSidebarOpen((prev) => !prev)} />
-          <main className="flex-1 p-3.5 sm:p-5 lg:p-8 w-full max-w-full">
+          <main className="flex-1 p-3.5 sm:p-5 lg:p-8 w-full max-w-full min-w-0 overflow-x-hidden lg:overflow-x-visible">
             <Outlet />
           </main>
         </div>

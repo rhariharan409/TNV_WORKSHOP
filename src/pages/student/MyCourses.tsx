@@ -235,7 +235,7 @@ export const MyCourses: React.FC = () => {
                         </div>
                         <ProgressBar value={progress} size="sm" />
 
-                        <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                           <div className="p-2 rounded-lg bg-white/75 dark:bg-slate-900/60 border border-emerald-100/80 dark:border-emerald-900/40 min-w-0">
                             <span className="text-slate-400 block truncate">Next Activity</span>
                             <span className="font-semibold text-brand-600 dark:text-brand-400 truncate block">

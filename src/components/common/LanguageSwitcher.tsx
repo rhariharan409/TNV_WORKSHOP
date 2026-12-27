@@ -11,6 +11,7 @@ export interface LanguageSwitcherProps {
   availableLanguages?: SupportedLanguage[];
   compact?: boolean;
   className?: string;
+  menuAlign?: 'left' | 'right';
 }
 
 export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
@@ -20,6 +21,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
   availableLanguages,
   compact = false,
   className,
+  menuAlign = 'right',
 }) => {
   const { language, languages, setLanguage, t } = useLanguage();
   const [open, setOpen] = useState(false);
@@ -112,7 +114,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
         aria-label={t('common.selectLanguage')}
         title={t('common.selectLanguage')}
         className={cn(
-          'inline-flex items-center gap-1.5 rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green',
+          'inline-flex items-center justify-between gap-1.5 rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green min-h-[44px] lg:min-h-0',
           variant === 'floating'
             ? 'px-3 py-1.5 bg-white/95 dark:bg-slate-900/95 border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm hover:bg-white dark:hover:bg-slate-800'
             : variant === 'header'
@@ -141,7 +143,10 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
         <div
           role="listbox"
           aria-label={t('common.selectLanguage')}
-          className="absolute right-0 mt-2 w-48 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1.5 z-50"
+          className={cn(
+            'absolute mt-2 w-48 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1.5 z-50',
+            menuAlign === 'left' ? 'left-0' : 'right-0'
+          )}
         >
           <div className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800">
             {t('common.language')}
@@ -156,7 +161,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
                 aria-selected={isSelected}
                 onClick={() => handleSelect(lang.code)}
                 className={cn(
-                  'w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors',
+                  'w-full min-h-[44px] lg:min-h-0 px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors',
                   isSelected
                     ? 'bg-emerald-50 dark:bg-emerald-950/50 text-[#14532d] dark:text-emerald-300 font-bold'
                     : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium'

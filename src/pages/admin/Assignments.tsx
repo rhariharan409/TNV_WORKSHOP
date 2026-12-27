@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Assignment, Course, AssignmentSubmission } from '../../types/database';
@@ -28,6 +29,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 
 export const AdminAssignments: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { isRestrictedAdmin } = usePermissions();
   const adminId = isRestrictedAdmin ? user?.id : undefined;
   const [searchParams, setSearchParams] = useSearchParams();
@@ -164,17 +166,17 @@ export const AdminAssignments: React.FC = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <FileText className="w-8 h-8 text-brand-600 dark:text-brand-400" />
-            Assignment Manager
+            {t('staff.assignments.title')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Browse assignments by course, configure grading rubrics, and review student code submissions.
+            {t('staff.assignments.subtitle')}
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           <Link to="/admin/submissions">
             <Button variant="outline" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
-              Review All Submissions
+              {t('staff.assignments.reviewAllSubs')}
             </Button>
           </Link>
           <Button
@@ -186,7 +188,7 @@ export const AdminAssignments: React.FC = () => {
             }}
             leftIcon={<Plus className="w-4 h-4" />}
           >
-            New Assignment
+            {t('staff.assignments.newAssignmentBtn')}
           </Button>
         </div>
       </div>
@@ -198,16 +200,16 @@ export const AdminAssignments: React.FC = () => {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
-              Select a Course ({courses.length})
+              {t('staff.assignments.selectCourseCount', { count: courses.length })}
             </h2>
-            <span className="text-xs text-slate-400">Click a course card to view its assignments and submissions</span>
+            <span className="text-xs text-slate-400">{t('staff.assignments.selectCourseHint')}</span>
           </div>
 
           {isLoading ? (
-            <Card className="p-12 text-center text-xs text-slate-500">Loading courses...</Card>
+            <Card className="p-12 text-center text-xs text-slate-500">{t('instructor.dashboard.loadingCourses')}</Card>
           ) : courses.length === 0 ? (
             <Card className="p-12 text-center text-xs text-slate-500">
-              No courses created yet. Please create a course first.
+              {t('staff.assignments.noCoursesEmpty')}
             </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -229,7 +231,7 @@ export const AdminAssignments: React.FC = () => {
                         <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-400 flex items-center justify-center font-bold text-sm shrink-0 border border-brand-100 dark:border-brand-900/50">
                           <BookOpen className="w-5 h-5" />
                         </div>
-                        <Badge variant="brand">{c.category || 'Technical Workshop'}</Badge>
+                        <Badge variant="brand">{c.category || 'Workshop'}</Badge>
                       </div>
 
                       <div>
@@ -237,21 +239,21 @@ export const AdminAssignments: React.FC = () => {
                           {c.title}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-1">
-                          {c.description || 'No description provided.'}
+                          {c.description || '—'}
                         </p>
                       </div>
                     </div>
 
                     <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                      <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                         <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Assignments</span>
+                          <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('staff.assignments.assignmentsLabel')}</span>
                           <span className="font-extrabold text-slate-900 dark:text-white text-sm">
                             {cAsgns.length}
                           </span>
                         </div>
                         <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Submissions</span>
+                          <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('admin.reports.submissionsLabel')}</span>
                           <span className="font-extrabold text-slate-900 dark:text-white text-sm">
                             {cSubs.length}
                           </span>
@@ -262,14 +264,14 @@ export const AdminAssignments: React.FC = () => {
                         <span>
                           {pendingCount > 0 ? (
                             <span className="text-amber-600 dark:text-amber-400 font-semibold text-[11px]">
-                              ● {pendingCount} Pending Review
+                              {t('staff.assignments.pendingReviewCount', { count: pendingCount })}
                             </span>
                           ) : (
-                            <span className="text-slate-400 font-normal text-[11px]">All evaluated</span>
+                            <span className="text-slate-400 font-normal text-[11px]">{t('staff.assignments.allEvaluated')}</span>
                           )}
                         </span>
                         <span className="flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                          View Assignments <ArrowRight className="w-3.5 h-3.5" />
+                          {t('staff.assignments.viewAssignments')} <ArrowRight className="w-3.5 h-3.5" />
                         </span>
                       </div>
                     </div>
@@ -292,13 +294,13 @@ export const AdminAssignments: React.FC = () => {
                 className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-brand-600 transition-colors w-fit"
               >
                 <ArrowLeft className="w-4 h-4" />
-                Back to All Courses
+                {t('staff.assignments.backAllCourses')}
               </button>
 
               <div className="flex items-center gap-2">
                 <Link to={`/admin/submissions?courseId=${selectedCourse?.id}`}>
                   <Button variant="outline" size="sm" rightIcon={<ExternalLink className="w-3.5 h-3.5" />}>
-                    Course Audit & Certification
+                    {t('staff.assignments.courseAuditBtn')}
                   </Button>
                 </Link>
                 <Button
@@ -310,7 +312,7 @@ export const AdminAssignments: React.FC = () => {
                   }}
                   leftIcon={<Plus className="w-4 h-4" />}
                 >
-                  Add Assignment to Course
+                  {t('staff.assignments.addToCourseBtn')}
                 </Button>
               </div>
             </div>
@@ -319,7 +321,9 @@ export const AdminAssignments: React.FC = () => {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <Badge variant="brand">{selectedCourse?.category || 'Workshop'}</Badge>
-                  <span className="text-xs text-slate-400">Instructor: {selectedCourse?.instructor_name || 'Admin'}</span>
+                  <span className="text-xs text-slate-400">
+                    {t('admin.reports.instructorPrefix', { name: selectedCourse?.instructor_name || t('role.admin') })}
+                  </span>
                 </div>
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
                   {selectedCourse?.title}
@@ -331,11 +335,11 @@ export const AdminAssignments: React.FC = () => {
 
               <div className="flex items-center gap-4 shrink-0 text-center">
                 <div className="px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Course Assignments</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('staff.assignments.assignmentsLabel')}</span>
                   <span className="text-lg font-black text-slate-900 dark:text-white">{courseAssignments.length}</span>
                 </div>
                 <div className="px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Submissions</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('admin.reports.submissionsLabel')}</span>
                   <span className="text-lg font-black text-brand-600 dark:text-brand-400">{courseSubmissions.length}</span>
                 </div>
               </div>
@@ -347,13 +351,13 @@ export const AdminAssignments: React.FC = () => {
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <Layers className="w-5 h-5 text-brand-600" />
-                Assignments for this Course ({courseAssignments.length})
+                {t('staff.assignments.courseAssignmentsHeading', { count: courseAssignments.length })}
               </h3>
             </div>
 
             {courseAssignments.length === 0 ? (
               <Card className="p-8 text-center text-xs text-slate-500">
-                No assignments have been created for this course yet. Click &quot;Add Assignment to Course&quot; above to create one.
+                {t('staff.assignments.emptyCourseAssignments')}
               </Card>
             ) : (
               <div className="space-y-3">
@@ -364,9 +368,15 @@ export const AdminAssignments: React.FC = () => {
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="brand">Max Marks: {a.max_marks} (Pass: {a.passing_marks})</Badge>
-                            <span className="text-xs text-slate-400">• Due: {formatDate(a.due_date)}</span>
-                            <span className="text-xs text-slate-500 font-semibold">• {asgnSubs.length} Submissions logged</span>
+                            <Badge variant="brand">
+                              {t('staff.assignments.maxMarksBadge', { max: a.max_marks, pass: a.passing_marks })}
+                            </Badge>
+                            <span className="text-xs text-slate-400">
+                              {t('staff.assignments.duePrefix', { date: formatDate(a.due_date) })}
+                            </span>
+                            <span className="text-xs text-slate-500 font-semibold">
+                              {t('staff.assignments.submissionsLogged', { count: asgnSubs.length })}
+                            </span>
                           </div>
                           <h4 className="font-bold text-base text-slate-900 dark:text-white">{a.title}</h4>
                           <p className="text-xs text-slate-500 max-w-2xl">{a.description}</p>
@@ -376,7 +386,7 @@ export const AdminAssignments: React.FC = () => {
                           <button
                             onClick={() => handleDeleteAssignment(a.id)}
                             className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                            title="Delete Assignment"
+                            title={t('common.delete')}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -394,7 +404,7 @@ export const AdminAssignments: React.FC = () => {
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <GraduationCap className="w-5 h-5 text-brand-600" />
-                Submissions under this Course ({courseSubmissions.length})
+                {t('staff.assignments.subsUnderCourseHeading', { count: courseSubmissions.length })}
               </h3>
             </div>
 
@@ -403,19 +413,19 @@ export const AdminAssignments: React.FC = () => {
                 <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
                   <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
                     <tr>
-                      <th className="py-3.5 px-4">Student</th>
-                      <th className="py-3.5 px-4">Assignment</th>
-                      <th className="py-3.5 px-4">Submitted Solution</th>
-                      <th className="py-3.5 px-4">Submission Date</th>
-                      <th className="py-3.5 px-4">Status & Score</th>
-                      <th className="py-3.5 px-4 text-right">Actions</th>
+                      <th className="py-3.5 px-4">{t('admin.dashboard.colStudent')}</th>
+                      <th className="py-3.5 px-4">{t('staff.assignments.colAssignment')}</th>
+                      <th className="py-3.5 px-4">{t('staff.assignments.colSolution')}</th>
+                      <th className="py-3.5 px-4">{t('admin.feedback.colDate')}</th>
+                      <th className="py-3.5 px-4">{t('staff.assignments.colStatusScore')}</th>
+                      <th className="py-3.5 px-4 text-right">{t('common.actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
                     {courseSubmissions.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="py-10 text-center text-xs text-slate-400">
-                          No student submissions received for this course yet.
+                          {t('staff.assignments.emptyCourseSubs')}
                         </td>
                       </tr>
                     ) : (
@@ -423,13 +433,13 @@ export const AdminAssignments: React.FC = () => {
                         <tr key={s.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
                           <td className="py-3.5 px-4">
                             <span className="font-bold text-slate-900 dark:text-white block">
-                              {s.student?.full_name || 'Student'}
+                              {s.student?.full_name || t('common.student')}
                             </span>
                             <span className="text-[11px] text-slate-400">{s.student?.email}</span>
                           </td>
 
                           <td className="py-3.5 px-4 font-semibold text-slate-900 dark:text-white">
-                            {s.assignment?.title || 'Assignment'}
+                            {s.assignment?.title || t('staff.assignments.colAssignment')}
                           </td>
 
                           <td className="py-3.5 px-4 max-w-[220px]">
@@ -455,7 +465,7 @@ export const AdminAssignments: React.FC = () => {
                                 rel="noopener noreferrer"
                                 className="text-brand-600 underline text-[11px]"
                               >
-                                View File
+                                {t('common.view')}
                               </a>
                             ) : (
                               '—'
@@ -479,7 +489,7 @@ export const AdminAssignments: React.FC = () => {
 
                           <td className="py-3.5 px-4 text-right whitespace-nowrap">
                             <Button variant="primary" size="sm" onClick={() => handleOpenGradeModal(s)}>
-                              {s.status === 'evaluated' ? 'Re-Evaluate' : 'Grade Submission'}
+                              {s.status === 'evaluated' ? t('staff.assignments.reEvaluate') : t('staff.assignments.gradeSubmission')}
                             </Button>
                           </td>
                         </tr>
@@ -497,21 +507,21 @@ export const AdminAssignments: React.FC = () => {
       <Modal
         isOpen={Boolean(activeSub)}
         onClose={() => setActiveSub(null)}
-        title="Grade Assignment Submission"
-        description={`Evaluating: ${activeSub?.assignment?.title || 'Assignment'} by ${activeSub?.student?.full_name || 'Student'}`}
+        title={t('staff.assignments.gradeModalTitle')}
+        description={`${activeSub?.assignment?.title || t('staff.assignments.colAssignment')} — ${activeSub?.student?.full_name || t('common.student')}`}
         maxWidth="md"
       >
         {activeSub && (
           <form onSubmit={handleSaveGrade} className="space-y-4">
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs space-y-1">
-              <span className="text-slate-400 font-bold block uppercase text-[10px]">Student Submission:</span>
+              <span className="text-slate-400 font-bold block uppercase text-[10px]">{t('staff.assignments.studentSubmissionLabel')}</span>
               <p className="font-mono text-brand-600 dark:text-brand-400 break-all">
-                {activeSub.submission_text || activeSub.file_url || 'No content provided'}
+                {activeSub.submission_text || activeSub.file_url || t('staff.assignments.noContent')}
               </p>
             </div>
 
             <Input
-              label="Marks Obtained (out of 100) *"
+              label={t('staff.assignments.marksLabel')}
               type="number"
               min="0"
               max="100"
@@ -522,23 +532,23 @@ export const AdminAssignments: React.FC = () => {
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Mentor Feedback & Review Notes
+                {t('staff.assignments.feedbackLabel')}
               </label>
               <textarea
                 rows={3}
                 value={gradeFeedback}
                 onChange={(e) => setGradeFeedback(e.target.value)}
-                placeholder="Write constructive evaluation notes for the student..."
+                placeholder={t('staff.assignments.feedbackPlaceholder')}
                 className="w-full rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 p-3.5 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
               ></textarea>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setActiveSub(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" variant="primary" size="sm" isLoading={isGrading}>
-                Save & Post Grade
+                {t('staff.assignments.savePostGradeBtn')}
               </Button>
             </div>
           </form>
@@ -549,21 +559,21 @@ export const AdminAssignments: React.FC = () => {
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="Create New Technical Assignment"
-        description="Publish instructions, deadlines and scoring rubrics"
+        title={t('staff.assignments.createModalTitle')}
+        description={t('staff.assignments.createModalDesc')}
         maxWidth="lg"
       >
         <form onSubmit={handleCreateAssignment} className="space-y-4">
           <Select
-            label="Associated Course *"
+            label={t('staff.assignments.associatedCourseLabel')}
             value={courseId}
             onChange={(e) => setCourseId(e.target.value)}
             options={courses.map((c) => ({ value: c.id, label: c.title }))}
           />
 
           <Input
-            label="Assignment Title *"
-            placeholder="e.g. Build a Responsive Portfolio Page"
+            label={t('staff.assignments.titleLabel')}
+            placeholder={t('staff.assignments.titlePlaceholder')}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
@@ -571,7 +581,7 @@ export const AdminAssignments: React.FC = () => {
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Description & Objectives *
+              {t('staff.assignments.descLabel')}
             </label>
             <textarea
               rows={3}
@@ -582,23 +592,23 @@ export const AdminAssignments: React.FC = () => {
             ></textarea>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Input
-              label="Max Marks *"
+              label={t('staff.assignments.maxMarksLabel')}
               type="number"
               value={maxMarks}
               onChange={(e) => setMaxMarks(e.target.value)}
               required
             />
             <Input
-              label="Passing Marks *"
+              label={t('staff.assignments.passingMarksLabel')}
               type="number"
               value={passingMarks}
               onChange={(e) => setPassingMarks(e.target.value)}
               required
             />
             <Input
-              label="Due Date *"
+              label={t('staff.assignments.dueDateLabel')}
               type="date"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
@@ -608,10 +618,10 @@ export const AdminAssignments: React.FC = () => {
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" size="sm" onClick={() => setModalOpen(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting}>
-              Publish Assignment
+              {t('staff.assignments.publishAssignmentBtn')}
             </Button>
           </div>
         </form>

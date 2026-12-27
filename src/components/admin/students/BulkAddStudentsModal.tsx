@@ -20,6 +20,7 @@ import {
   readBulkStudentFileToMatrix,
 } from '../../../lib/bulkStudentParser';
 import { dataProvider } from '../../../lib/dataProvider';
+import { useLanguage } from '../../../context/LanguageContext';
 import { useToast } from '../../../context/ToastContext';
 import { Button } from '../../ui/Button';
 import { Badge } from '../../ui/Badge';
@@ -39,6 +40,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
   onClose,
   onCompleted,
 }) => {
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -182,8 +184,8 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Bulk Add Students"
-      description="Upload a CSV or Excel (.xlsx) roster to provision new student accounts safely on the server without overwriting existing users."
+      title={t('admin.bulkStudents.title')}
+      description={t('admin.bulkStudents.desc')}
       maxWidth="4xl"
       footer={
         <div className={`${FORM_BUTTON_GROUP_CLASS} w-full justify-between`}>
@@ -197,7 +199,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
                 onClick={resetModalState}
                 leftIcon={<RotateCcw className="w-4 h-4" />}
               >
-                Upload Another File
+                {t('admin.bulkStudents.uploadAnother')}
               </Button>
             )}
           </div>
@@ -210,7 +212,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
               disabled={isSubmitting}
               onClick={handleClose}
             >
-              Close
+              {t('common.close')}
             </Button>
 
             {parsedResult && !executionSummary && (
@@ -223,7 +225,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
                 onClick={handleProcessValidRows}
                 leftIcon={<UserPlus className="w-4 h-4" />}
               >
-                Create {parsedResult.validRows.length} Student Account(s)
+                {t('admin.bulkStudents.createBtn', { count: parsedResult.validRows.length })}
               </Button>
             )}
           </div>
@@ -238,10 +240,10 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
               <div>
                 <h4 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                   <FileSpreadsheet className="w-4 h-4 text-[#1b6b3a] dark:text-emerald-400" />
-                  <span>1. Download Template & Upload Student List</span>
+                  <span>{t('admin.bulkStudents.step1Title')}</span>
                 </h4>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                  Required columns: <strong>Full Name</strong>, <strong>Email</strong>. Optional: Phone, College Name, Department, Year of Study. Existing accounts are never overwritten.
+                  {t('admin.bulkStudents.step1Desc')}
                 </p>
               </div>
 
@@ -253,7 +255,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
                   onClick={() => downloadBulkStudentCSVTemplate()}
                   leftIcon={<Download className="w-3.5 h-3.5" />}
                 >
-                  Download CSV Template
+                  {t('admin.bulkStudents.downloadCsv')}
                 </Button>
                 <Button
                   type="button"
@@ -262,7 +264,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
                   onClick={() => void downloadBulkStudentExcelTemplate()}
                   leftIcon={<Download className="w-3.5 h-3.5" />}
                 >
-                  Download Excel Template
+                  {t('admin.bulkStudents.downloadExcel')}
                 </Button>
               </div>
             </div>
@@ -270,11 +272,11 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#1b6b3a]/15 dark:border-emerald-800/40">
               <div className="text-xs text-slate-600 dark:text-slate-300">
                 {fileName ? (
-                  <span>
-                    Selected file: <strong className="text-slate-900 dark:text-white">{fileName}</strong>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {t('admin.bulkStudents.selectedFile', { name: fileName })}
                   </span>
                 ) : (
-                  <span>Supports .csv and .xlsx files (max 5 MB, up to 500 rows).</span>
+                  <span>{t('admin.bulkStudents.supportedFormats')}</span>
                 )}
               </div>
 
@@ -295,7 +297,11 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
                   onClick={() => fileInputRef.current?.click()}
                   leftIcon={<Upload className="w-4 h-4" />}
                 >
-                  {isParsing ? 'Validating File...' : fileName ? 'Choose Different File' : 'Upload CSV / Excel'}
+                  {isParsing
+                    ? t('admin.bulkStudents.validating')
+                    : fileName
+                    ? t('admin.bulkStudents.chooseDifferent')
+                    : t('admin.bulkStudents.uploadFile')}
                 </Button>
               </div>
             </div>
@@ -312,10 +318,10 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
         {/* Step 2: Validation Preview Table */}
         {parsedResult && !executionSummary && (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                  Total Parsed Rows
+                  {t('admin.bulkStudents.totalParsed')}
                 </span>
                 <span className="text-xl font-black text-slate-900 dark:text-white">
                   {parsedResult.totalRows}
@@ -323,7 +329,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
               </div>
               <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block">
-                  Valid & Ready to Create
+                  {t('admin.bulkStudents.validReady')}
                 </span>
                 <span className="text-xl font-black text-emerald-700 dark:text-emerald-300">
                   {parsedResult.validRows.length}
@@ -331,7 +337,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
               </div>
               <div className="p-3.5 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300 block">
-                  Invalid / Already Exists
+                  {t('admin.bulkStudents.invalidExists')}
                 </span>
                 <span className="text-xl font-black text-rose-700 dark:text-rose-300">
                   {parsedResult.invalidRows.length}
@@ -341,14 +347,14 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold text-slate-800 dark:text-slate-200">
-                2. Preview & Pre-Validation Results
+                {t('admin.bulkStudents.step2Title')}
               </span>
               <div className="flex items-center gap-1.5">
                 {(
                   [
-                    { key: 'all', label: `All (${parsedResult.totalRows})` },
-                    { key: 'valid', label: `Ready (${parsedResult.validRows.length})` },
-                    { key: 'invalid', label: `Issues (${parsedResult.invalidRows.length})` },
+                    { key: 'all', label: t('admin.bulkStudents.tabAll', { count: parsedResult.totalRows }) },
+                    { key: 'valid', label: t('admin.bulkStudents.tabReady', { count: parsedResult.validRows.length }) },
+                    { key: 'invalid', label: t('admin.bulkStudents.tabIssues', { count: parsedResult.invalidRows.length }) },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -367,15 +373,15 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
               </div>
             </div>
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden max-h-72 overflow-y-auto">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto max-h-72 overflow-y-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold text-[10px] uppercase sticky top-0 border-b border-slate-200 dark:border-slate-700">
                   <tr>
-                    <th className="py-2.5 px-3">Row</th>
-                    <th className="py-2.5 px-3">Full Name</th>
-                    <th className="py-2.5 px-3">Email</th>
-                    <th className="py-2.5 px-3">College / Dept</th>
-                    <th className="py-2.5 px-3">Validation</th>
+                    <th className="py-2.5 px-3">{t('admin.bulkStudents.colRow')}</th>
+                    <th className="py-2.5 px-3">{t('admin.bulkStudents.colFullName')}</th>
+                    <th className="py-2.5 px-3">{t('admin.bulkStudents.colEmail')}</th>
+                    <th className="py-2.5 px-3">{t('admin.bulkStudents.colCollegeDept')}</th>
+                    <th className="py-2.5 px-3">{t('admin.bulkStudents.colValidation')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -390,10 +396,10 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
                     >
                       <td className="py-2 px-3 font-mono text-slate-500">#{r.rowNumber}</td>
                       <td className="py-2 px-3 font-bold text-slate-900 dark:text-white">
-                        {r.fullName || <span className="text-rose-500 italic">Missing</span>}
+                        {r.fullName || <span className="text-rose-500 italic">{t('admin.bulkStudents.missing')}</span>}
                       </td>
                       <td className="py-2 px-3 text-slate-700 dark:text-slate-300">
-                        {r.email || <span className="text-rose-500 italic">Missing</span>}
+                        {r.email || <span className="text-rose-500 italic">{t('admin.bulkStudents.missing')}</span>}
                       </td>
                       <td className="py-2 px-3 text-slate-500 truncate max-w-[160px]">
                         {[r.collegeName, r.department].filter(Boolean).join(' • ') || '—'}
@@ -401,7 +407,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
                       <td className="py-2 px-3">
                         {r.status === 'valid' ? (
                           <Badge variant="success" className="text-[10px]">
-                            Ready
+                            {t('admin.bulkStudents.ready')}
                           </Badge>
                         ) : (
                           <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1">
@@ -425,7 +431,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
               <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block">
-                    Students Added
+                    {t('admin.bulkStudents.studentsAdded')}
                   </span>
                   <span className="text-2xl font-black text-emerald-700 dark:text-emerald-200">
                     {executionSummary.added.length}
@@ -437,7 +443,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
               <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300 block">
-                    Failed / Skipped Rows
+                    {t('admin.bulkStudents.failedSkipped')}
                   </span>
                   <span className="text-2xl font-black text-rose-700 dark:text-rose-200">
                     {executionSummary.failed.length}
@@ -452,7 +458,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
                     leftIcon={<Download className="w-3.5 h-3.5" />}
                     className="border-rose-300 text-rose-700 hover:bg-rose-100"
                   >
-                    Download Failed Rows CSV
+                    {t('admin.bulkStudents.downloadFailedCsv')}
                   </Button>
                 )}
               </div>
@@ -461,7 +467,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
             {executionSummary.added.length > 0 && (
               <div className="space-y-1.5">
                 <h5 className="font-bold text-emerald-700 dark:text-emerald-400 text-xs">
-                  Added Accounts ({executionSummary.added.length})
+                  {t('admin.bulkStudents.addedAccounts', { count: executionSummary.added.length })}
                 </h5>
                 <div className="border border-emerald-200 dark:border-emerald-900 rounded-xl max-h-40 overflow-y-auto divide-y divide-emerald-100 dark:divide-emerald-900/50 bg-white dark:bg-slate-900">
                   {executionSummary.added.map((row) => (
@@ -479,16 +485,16 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
             {executionSummary.failed.length > 0 && (
               <div className="space-y-1.5">
                 <h5 className="font-bold text-rose-700 dark:text-rose-400 text-xs">
-                  Failed / Skipped Rows ({executionSummary.failed.length})
+                  {t('admin.bulkStudents.failedRowsTitle', { count: executionSummary.failed.length })}
                 </h5>
                 <div className="border border-rose-200 dark:border-rose-900 rounded-xl max-h-48 overflow-y-auto divide-y divide-rose-100 dark:divide-rose-900/50 bg-white dark:bg-slate-900">
                   {executionSummary.failed.map((row, idx) => (
                     <div key={`${row.rowNumber}-${idx}`} className="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
                       <div>
                         <span className="font-bold text-slate-900 dark:text-white">
-                          Row #{row.rowNumber}: {row.fullName || '—'}
+                          {t('admin.bulkStudents.colRow')} #{row.rowNumber}: {row.fullName || '—'}
                         </span>{' '}
-                        <span className="text-slate-500">({row.email || 'no email'})</span>
+                        <span className="text-slate-500">({row.email || t('admin.bulkStudents.missing')})</span>
                       </div>
                       <span className="text-rose-700 dark:text-rose-300 font-semibold">
                         {row.reason}

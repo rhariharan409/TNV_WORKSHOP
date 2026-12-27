@@ -28,7 +28,7 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
         <button
           type="button"
           onClick={toggleTheme}
-          className="p-2.5 rounded-full bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 shadow-sm hover:bg-white dark:hover:bg-slate-800 transition-colors"
+          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2.5 rounded-full bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 shadow-sm hover:bg-white dark:hover:bg-slate-800 transition-colors"
           title={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
           aria-label={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
         >
@@ -39,12 +39,12 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
       {/* Single centered card */}
       <div className="max-w-5xl w-full rounded-3xl overflow-hidden shadow-xl bg-white dark:bg-slate-900 grid grid-cols-1 md:grid-cols-2">
         {/* Left column: Form */}
-        <div className="order-last md:order-first p-6 md:p-10 flex flex-col justify-center">
+        <div className="order-last md:order-first p-5 sm:p-6 md:p-10 flex flex-col justify-center min-w-0">
           <div className="w-full space-y-5">{children}</div>
         </div>
 
         {/* Right column: Welcome panel (stacked on top & shorter on mobile) */}
-        <div className="order-first md:order-last relative overflow-hidden bg-white dark:bg-slate-900 border-b md:border-b-0 md:border-l border-slate-100 dark:border-slate-800 flex flex-col items-center justify-center px-10 py-12">
+        <div className="order-first md:order-last relative overflow-hidden bg-white dark:bg-slate-900 border-b md:border-b-0 md:border-l border-slate-100 dark:border-slate-800 flex flex-col items-center justify-center px-6 py-8 md:px-10 md:py-12">
           {/* Top-right corner organic wave (TNV Yellow & Dark Green) */}
           <svg
             viewBox="0 0 200 200"

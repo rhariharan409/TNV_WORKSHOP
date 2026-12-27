@@ -274,7 +274,7 @@ export const InstructorAssignments: React.FC<InstructorAssignmentsProps> = ({ co
                     </div>
 
                     <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                      <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                         <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
                           <span className="text-slate-400 block text-[10px] uppercase font-bold">Assignments</span>
                           <span className="font-extrabold text-slate-900 dark:text-white text-sm">
@@ -615,7 +615,7 @@ export const InstructorAssignments: React.FC<InstructorAssignmentsProps> = ({ co
             ></textarea>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Input
               label="Max Marks *"
               type="number"

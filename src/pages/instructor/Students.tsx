@@ -275,10 +275,10 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
         {selectedStudentForDetails && (
           <div className="space-y-5">
             {/* Contact & College Info */}
-            <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs">
+              <div className="min-w-0">
                 <span className="text-slate-400 block mb-0.5">Email Address:</span>
-                <span className="font-bold text-slate-900 dark:text-white">
+                <span className="font-bold text-slate-900 dark:text-white break-all sm:break-normal">
                   {selectedStudentForDetails.student.email}
                 </span>
               </div>

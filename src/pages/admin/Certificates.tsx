@@ -1240,7 +1240,7 @@ export const AdminCertificates: React.FC = () => {
               <p className="text-slate-500">
                 Course: <strong>{reviewModalData.enr.course?.title}</strong>
               </p>
-              <div className="grid grid-cols-2 gap-3 pt-1 text-slate-600 dark:text-slate-300">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-slate-600 dark:text-slate-300">
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Completed Sessions</span>
                   <span className="font-bold text-sm text-slate-900 dark:text-white">
@@ -1276,7 +1276,7 @@ export const AdminCertificates: React.FC = () => {
 
               {reviewModalData.courseExam ? (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px]">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]">
                     <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
                       <span className="text-slate-400 block text-[10px] uppercase font-bold">Exam Title</span>
                       <span className="font-extrabold text-slate-900 dark:text-white truncate block">

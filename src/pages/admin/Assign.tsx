@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
@@ -31,6 +32,7 @@ type AssignTab = 'instructors' | 'admins' | 'super-admins';
 
 export const AdminAssign: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { isMasterAdmin, isSuperAdmin } = usePermissions();
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -309,10 +311,10 @@ export const AdminAssign: React.FC = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white flex items-center gap-2.5 tracking-tight">
             <ShieldCheck className="w-7 h-7 text-[#1b6b3a] dark:text-emerald-400 shrink-0" />
-            <span>Role &amp; Course Assignment</span>
+            <span>{t('admin.assign.title')}</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Assign staff roles and course permissions according to your access hierarchy.
+            {t('admin.assign.subtitle')}
           </p>
         </div>
       </div>
@@ -329,7 +331,7 @@ export const AdminAssign: React.FC = () => {
           }`}
         >
           <UserCheck className="w-4 h-4" />
-          <span>Instructors</span>
+          <span>{t('admin.assign.tabInstructors')}</span>
         </button>
 
         {canViewAdminsTab && (
@@ -343,7 +345,7 @@ export const AdminAssign: React.FC = () => {
             }`}
           >
             <ShieldAlert className="w-4 h-4" />
-            <span>Admins</span>
+            <span>{t('admin.assign.tabAdmins')}</span>
             {adminsList.length > 0 && (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-black/15 dark:bg-white/15">
                 {adminsList.length}
@@ -363,7 +365,7 @@ export const AdminAssign: React.FC = () => {
             }`}
           >
             <Crown className="w-4 h-4" />
-            <span>Super Admins</span>
+            <span>{t('admin.assign.tabSuperAdmins')}</span>
             {superAdminsList.length > 0 && (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-black/15 dark:bg-white/15">
                 {superAdminsList.length}
@@ -382,7 +384,7 @@ export const AdminAssign: React.FC = () => {
           {/* Action bar & KPI cards */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Admins manage only the courses assigned to them.
+              {t('admin.assign.adminsNote')}
             </p>
             <Button
               variant="primary"
@@ -394,42 +396,42 @@ export const AdminAssign: React.FC = () => {
               }}
               leftIcon={<Plus className="w-4 h-4" />}
             >
-              Assign New Admin
+              {t('admin.assign.assignNewAdminBtn')}
             </Button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Active Admins</span>
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('admin.assign.activeAdmins')}</span>
                 <ShieldAlert className="w-5 h-5 text-emerald-600" />
               </div>
               <div className="text-3xl font-black text-slate-900 dark:text-white">
                 {adminsList.length}
               </div>
-              <p className="text-xs text-slate-500">Course-Scoped Administrators</p>
+              <p className="text-xs text-slate-500">{t('admin.assign.courseScopedAdmins')}</p>
             </Card>
 
             <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Course Assignments</span>
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('admin.assign.courseAssignments')}</span>
                 <BookOpen className="w-5 h-5 text-emerald-600" />
               </div>
               <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
                 {courseAdmins.length}
               </div>
-              <p className="text-xs text-emerald-600 dark:text-emerald-400">Active course-admin links</p>
+              <p className="text-xs text-emerald-600 dark:text-emerald-400">{t('admin.assign.activeCourseAdminLinks')}</p>
             </Card>
 
             <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Eligible Users</span>
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('admin.assign.eligibleUsers')}</span>
                 <Users className="w-5 h-5 text-amber-500" />
               </div>
               <div className="text-3xl font-black text-amber-600 dark:text-amber-400">
                 {eligibleForAdmin.length}
               </div>
-              <p className="text-xs text-amber-600 dark:text-amber-400">Students &amp; Instructors available</p>
+              <p className="text-xs text-amber-600 dark:text-amber-400">{t('admin.assign.studentsInstructorsAvailable')}</p>
             </Card>
           </div>
 
@@ -439,7 +441,7 @@ export const AdminAssign: React.FC = () => {
             <Input
               value={adminSearch}
               onChange={(e) => setAdminSearch(e.target.value)}
-              placeholder="Search admins by name, email, department..."
+              placeholder={t('admin.assign.searchAdminsPlaceholder')}
               className="pl-10 text-xs"
             />
           </div>
@@ -447,13 +449,13 @@ export const AdminAssign: React.FC = () => {
           {/* Admins List */}
           <Card className="overflow-hidden border border-slate-200 dark:border-slate-800 rounded-2xl">
             {isLoadingStaff ? (
-              <div className="p-10 text-center text-xs text-slate-500">Loading admin assignments...</div>
+              <div className="p-10 text-center text-xs text-slate-500">{t('admin.assign.loadingAdmins')}</div>
             ) : filteredAdmins.length === 0 ? (
               <div className="p-10 text-center space-y-2">
                 <ShieldAlert className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
-                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No Admins Found</p>
+                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">{t('admin.assign.noAdminsTitle')}</p>
                 <p className="text-xs text-slate-500">
-                  Use &ldquo;Assign New Admin&rdquo; to promote a user and assign courses to them.
+                  {t('admin.assign.noAdminsDesc')}
                 </p>
               </div>
             ) : (
@@ -472,20 +474,20 @@ export const AdminAssign: React.FC = () => {
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                              {adm.full_name || 'Admin User'}
+                              {adm.full_name || t('role.admin')}
                             </h3>
-                            <Badge variant="success">Admin</Badge>
+                            <Badge variant="success">{t('role.admin')}</Badge>
                           </div>
                           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{adm.email}</p>
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {assignedLinks.length === 0 ? (
                               <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                                No courses assigned yet
+                                {t('admin.assign.noCoursesAssignedYet')}
                               </span>
                             ) : (
                               assignedLinks.map((link) => {
                                 const cObj = link.course || courses.find((c) => c.id === link.course_id);
-                                const cTitle = cObj?.title || 'Course';
+                                const cTitle = cObj?.title || t('common.course');
                                 return (
                                   <span
                                     key={link.id}
@@ -517,7 +519,7 @@ export const AdminAssign: React.FC = () => {
                           onClick={() => openEditAdminCoursesModal(adm)}
                           leftIcon={<Layers className="w-3.5 h-3.5" />}
                         >
-                          Manage Courses ({assignedLinks.length})
+                          {t('admin.assign.manageCoursesCount', { count: assignedLinks.length })}
                         </Button>
                         <Button
                           variant="danger"
@@ -525,7 +527,7 @@ export const AdminAssign: React.FC = () => {
                           onClick={() => setUserToRevoke({ profile: adm, targetType: 'Admin' })}
                           leftIcon={<UserX className="w-3.5 h-3.5" />}
                         >
-                          Revoke Role
+                          {t('admin.assign.revokeRoleBtn')}
                         </Button>
                       </div>
                     </div>
@@ -545,10 +547,10 @@ export const AdminAssign: React.FC = () => {
               <Crown className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="text-xs space-y-0.5">
                 <p className="font-bold text-amber-900 dark:text-amber-200">
-                  Master Admin Controls Only
+                  {t('admin.assign.masterOnlyTitle')}
                 </p>
                 <p className="text-amber-800/90 dark:text-amber-300/90">
-                  Super Admins have full platform access across all courses. Master Admin access cannot be changed from this page.
+                  {t('admin.assign.masterOnlyDesc')}
                 </p>
               </div>
             </div>
@@ -562,31 +564,31 @@ export const AdminAssign: React.FC = () => {
               }}
               leftIcon={<Plus className="w-4 h-4" />}
             >
-              Assign Super Admin
+              {t('admin.assign.assignSuperAdminBtn')}
             </Button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Active Super Admins</span>
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('admin.assign.activeSuperAdmins')}</span>
                 <Crown className="w-5 h-5 text-amber-500" />
               </div>
               <div className="text-3xl font-black text-slate-900 dark:text-white">
                 {superAdminsList.length}
               </div>
-              <p className="text-xs text-slate-500">Full Access Staff</p>
+              <p className="text-xs text-slate-500">{t('admin.assign.fullAccessStaff')}</p>
             </Card>
 
             <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Eligible Users</span>
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('admin.assign.eligibleUsers')}</span>
                 <Users className="w-5 h-5 text-emerald-600" />
               </div>
               <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
                 {eligibleForSuperAdmin.length}
               </div>
-              <p className="text-xs text-emerald-600 dark:text-emerald-400">Admins, Instructors &amp; Students</p>
+              <p className="text-xs text-emerald-600 dark:text-emerald-400">{t('admin.assign.eligibleSaDesc')}</p>
             </Card>
           </div>
 
@@ -595,20 +597,20 @@ export const AdminAssign: React.FC = () => {
             <Input
               value={superAdminSearch}
               onChange={(e) => setSuperAdminSearch(e.target.value)}
-              placeholder="Search super admins by name or email..."
+              placeholder={t('admin.assign.searchSaPlaceholder')}
               className="pl-10 text-xs"
             />
           </div>
 
           <Card className="overflow-hidden border border-slate-200 dark:border-slate-800 rounded-2xl">
             {isLoadingStaff ? (
-              <div className="p-10 text-center text-xs text-slate-500">Loading super admins...</div>
+              <div className="p-10 text-center text-xs text-slate-500">{t('admin.assign.loadingSa')}</div>
             ) : filteredSuperAdmins.length === 0 ? (
               <div className="p-10 text-center space-y-2">
                 <Crown className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
-                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No Super Admins Assigned</p>
+                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">{t('admin.assign.noSaTitle')}</p>
                 <p className="text-xs text-slate-500">
-                  Use &ldquo;Assign Super Admin&rdquo; to promote a user below Master Admin.
+                  {t('admin.assign.noSaDesc')}
                 </p>
               </div>
             ) : (
@@ -625,9 +627,9 @@ export const AdminAssign: React.FC = () => {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                            {sa.full_name || 'Super Admin'}
+                            {sa.full_name || t('role.super_admin')}
                           </h3>
-                          <Badge variant="warning">Super Admin</Badge>
+                          <Badge variant="warning">{t('role.super_admin')}</Badge>
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{sa.email}</p>
                       </div>
@@ -639,7 +641,7 @@ export const AdminAssign: React.FC = () => {
                       onClick={() => setUserToRevoke({ profile: sa, targetType: 'Super Admin' })}
                       leftIcon={<UserX className="w-3.5 h-3.5" />}
                     >
-                      Revoke Role
+                      {t('admin.assign.revokeRoleBtn')}
                     </Button>
                   </div>
                 ))}
@@ -653,25 +655,25 @@ export const AdminAssign: React.FC = () => {
       <Modal
         isOpen={isAssignAdminModalOpen}
         onClose={() => setIsAssignAdminModalOpen(false)}
-        title="Assign New Admin & Courses"
+        title={t('admin.assign.modalAssignAdminTitle')}
       >
         <div className="space-y-4">
           <div className="space-y-2">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-              1. Select User (Students &amp; Instructors)
+              {t('admin.assign.step1SelectUser')}
             </label>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
               <Input
                 value={candidateSearch}
                 onChange={(e) => setCandidateSearch(e.target.value)}
-                placeholder="Search by name or email..."
+                placeholder={t('admin.assign.searchNameEmailPlaceholder')}
                 className="pl-9 text-xs"
               />
             </div>
             <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
               {filteredAdminCandidates.length === 0 ? (
-                <p className="p-4 text-center text-xs text-slate-500">No eligible users found.</p>
+                <p className="p-4 text-center text-xs text-slate-500">{t('admin.assign.noEligibleUsers')}</p>
               ) : (
                 filteredAdminCandidates.map((u) => {
                   const isSelected = selectedCandidateId === u.id;
@@ -692,7 +694,7 @@ export const AdminAssign: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <Badge variant={u.role === 'instructor' ? 'warning' : 'default'}>
-                          {u.role === 'instructor' ? 'Instructor' : 'Student'}
+                          {u.role === 'instructor' ? t('role.instructor') : t('role.student')}
                         </Badge>
                         {isSelected && <Check className="w-4 h-4 text-[#1b6b3a]" />}
                       </div>
@@ -705,7 +707,7 @@ export const AdminAssign: React.FC = () => {
 
           <div className="space-y-2">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-              2. Assign Courses ({newAdminCourseIds.length} selected)
+              {t('admin.assign.step2AssignCourses', { count: newAdminCourseIds.length })}
             </label>
             <div className="max-h-44 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
               {courses.map((course) => {
@@ -736,7 +738,7 @@ export const AdminAssign: React.FC = () => {
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <Button variant="outline" size="sm" onClick={() => setIsAssignAdminModalOpen(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -744,7 +746,7 @@ export const AdminAssign: React.FC = () => {
               disabled={!selectedCandidateId || isSubmittingAdmin}
               onClick={handleAssignNewAdmin}
             >
-              {isSubmittingAdmin ? 'Assigning...' : 'Confirm Assign Admin'}
+              {isSubmittingAdmin ? t('admin.assign.assigning') : t('admin.assign.confirmAssignAdminBtn')}
             </Button>
           </div>
         </div>
@@ -754,11 +756,11 @@ export const AdminAssign: React.FC = () => {
       <Modal
         isOpen={Boolean(adminForCoursesModal)}
         onClose={() => setAdminForCoursesModal(null)}
-        title={`Manage Courses — ${adminForCoursesModal?.full_name || 'Admin'}`}
+        title={t('admin.assign.modalManageAdminTitle', { name: adminForCoursesModal?.full_name || t('role.admin') })}
       >
         <div className="space-y-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Select which courses this Admin is allowed to manage and view across the Admin Console.
+            {t('admin.assign.modalManageAdminDesc')}
           </p>
           <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
             {courses.map((course) => {
@@ -787,7 +789,7 @@ export const AdminAssign: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <Button variant="outline" size="sm" onClick={() => setAdminForCoursesModal(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -795,7 +797,7 @@ export const AdminAssign: React.FC = () => {
               disabled={isSavingAdminCourses}
               onClick={handleSaveAdminCourses}
             >
-              {isSavingAdminCourses ? 'Saving...' : 'Save Course Assignments'}
+              {isSavingAdminCourses ? t('admin.assign.saving') : t('admin.assign.saveCourseAssignmentsBtn')}
             </Button>
           </div>
         </div>
@@ -805,24 +807,24 @@ export const AdminAssign: React.FC = () => {
       <Modal
         isOpen={isAssignSuperAdminModalOpen}
         onClose={() => setIsAssignSuperAdminModalOpen(false)}
-        title="Assign Super Admin"
+        title={t('admin.assign.modalAssignSaTitle')}
       >
         <div className="space-y-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Select a user below Master Admin (Student, Instructor, or Admin) to grant Super Admin privileges across all courses.
+            {t('admin.assign.modalAssignSaDesc')}
           </p>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
             <Input
               value={saCandidateSearch}
               onChange={(e) => setSaCandidateSearch(e.target.value)}
-              placeholder="Search by name or email..."
+              placeholder={t('admin.assign.searchNameEmailPlaceholder')}
               className="pl-9 text-xs"
             />
           </div>
           <div className="max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
             {filteredSaCandidates.length === 0 ? (
-              <p className="p-4 text-center text-xs text-slate-500">No eligible users found.</p>
+              <p className="p-4 text-center text-xs text-slate-500">{t('admin.assign.noEligibleUsers')}</p>
             ) : (
               filteredSaCandidates.map((u) => {
                 const isSelected = selectedSaCandidateId === u.id;
@@ -848,10 +850,10 @@ export const AdminAssign: React.FC = () => {
                         }
                       >
                         {u.role === 'admin'
-                          ? 'Admin'
+                          ? t('role.admin')
                           : u.role === 'instructor'
-                          ? 'Instructor'
-                          : 'Student'}
+                          ? t('role.instructor')
+                          : t('role.student')}
                       </Badge>
                       {isSelected && <Check className="w-4 h-4 text-[#1b6b3a]" />}
                     </div>
@@ -862,7 +864,7 @@ export const AdminAssign: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <Button variant="outline" size="sm" onClick={() => setIsAssignSuperAdminModalOpen(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -870,7 +872,7 @@ export const AdminAssign: React.FC = () => {
               disabled={!selectedSaCandidateId || isSubmittingSa}
               onClick={handleAssignNewSuperAdmin}
             >
-              {isSubmittingSa ? 'Assigning...' : 'Confirm Super Admin'}
+              {isSubmittingSa ? t('admin.assign.assigning') : t('admin.assign.confirmSaBtn')}
             </Button>
           </div>
         </div>
@@ -880,28 +882,31 @@ export const AdminAssign: React.FC = () => {
       <Modal
         isOpen={Boolean(userToRevoke)}
         onClose={() => setUserToRevoke(null)}
-        title={`Revoke ${userToRevoke?.targetType || ''} Privileges`}
+        title={t('admin.assign.modalRevokeTitle', {
+          role: userToRevoke?.targetType === 'Super Admin' ? t('role.super_admin') : userToRevoke?.targetType ? t('role.admin') : '',
+        })}
       >
         <div className="space-y-4">
           <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <div className="text-xs text-rose-900 dark:text-rose-200 space-y-1">
               <p className="font-bold">
-                Are you sure you want to revoke {userToRevoke?.targetType} access?
+                {t('admin.assign.confirmRevokeQ', {
+                  role: userToRevoke?.targetType === 'Super Admin' ? t('role.super_admin') : t('role.admin'),
+                })}
               </p>
               <p className="text-rose-700 dark:text-rose-300">
-                <strong>{userToRevoke?.profile.full_name}</strong> will be reverted to a{' '}
-                <strong>Student</strong> role and all of their assigned courses will be removed.
+                {t('admin.assign.confirmRevokeDesc', { name: userToRevoke?.profile.full_name || '' })}
               </p>
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <Button variant="outline" size="sm" onClick={() => setUserToRevoke(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button variant="danger" size="sm" disabled={isRevoking} onClick={handleConfirmRevoke}>
-              {isRevoking ? 'Revoking...' : 'Confirm Revoke Role'}
+              {isRevoking ? t('admin.assign.revoking') : t('admin.assign.confirmRevokeBtn')}
             </Button>
           </div>
         </div>

@@ -283,7 +283,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
           }
         />
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Input
             label="Duration (Min 5) *"
             type="number"

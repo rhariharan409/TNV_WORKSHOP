@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { useLanguage } from '../context/LanguageContext';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
@@ -8,6 +9,7 @@ import { Mail, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { isValidEmail } from '../lib/utils';
 
 export const ForgotPasswordPage: React.FC = () => {
+  const { t } = useLanguage();
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -17,7 +19,7 @@ export const ForgotPasswordPage: React.FC = () => {
     e.preventDefault();
     const cleanEmail = (email || '').trim().toLowerCase();
     if (!isValidEmail(cleanEmail)) {
-      setError('Please provide a valid email address.');
+      setError(t('auth.forgot.invalidEmail'));
       return;
     }
     setIsLoading(true);
@@ -45,9 +47,9 @@ export const ForgotPasswordPage: React.FC = () => {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-400 mb-2">
             <Mail className="h-6 w-6" />
           </div>
-          <CardTitle className="text-xl font-bold">Password Recovery</CardTitle>
+          <CardTitle className="text-xl font-bold">{t('auth.forgot.title')}</CardTitle>
           <CardDescription className="text-xs">
-            Enter your registered student email to receive recovery instructions.
+            {t('auth.forgot.subtitle')}
           </CardDescription>
         </CardHeader>
 
@@ -58,11 +60,11 @@ export const ForgotPasswordPage: React.FC = () => {
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                A password reset link has been dispatched to <strong>{email}</strong>. Please check your inbox.
+                {t('auth.forgot.sentDesc', { email })}
               </p>
               <Link to="/login" className="block pt-2">
                 <Button variant="outline" size="sm" className="w-full">
-                  Back to Sign In
+                  {t('auth.forgot.backSignIn')}
                 </Button>
               </Link>
             </div>
@@ -72,7 +74,7 @@ export const ForgotPasswordPage: React.FC = () => {
                 <div className="p-3 rounded-lg bg-rose-50 text-rose-700 text-xs">{error}</div>
               )}
               <Input
-                label="Registered Email *"
+                label={t('auth.forgot.emailLabel')}
                 type="email"
                 placeholder="student@college.edu.in"
                 value={email}
@@ -80,11 +82,11 @@ export const ForgotPasswordPage: React.FC = () => {
                 required
               />
               <Button type="submit" variant="primary" size="lg" className="w-full" isLoading={isLoading}>
-                Send Password Reset Link
+                {t('auth.forgot.sendBtn')}
               </Button>
               <div className="text-center pt-2">
                 <Link to="/login" className="text-xs text-slate-500 hover:text-brand-600 flex items-center justify-center gap-1">
-                  <ArrowLeft className="w-3.5 h-3.5" /> Return to Login
+                  <ArrowLeft className="w-3.5 h-3.5" /> {t('auth.forgot.returnLogin')}
                 </Link>
               </div>
             </form>

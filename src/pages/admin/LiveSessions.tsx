@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
@@ -37,6 +38,7 @@ import {
 
 export const AdminLiveSessions: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { isRestrictedAdmin } = usePermissions();
   const { showToast } = useToast();
   const adminId = isRestrictedAdmin ? user?.id : undefined;
@@ -262,10 +264,10 @@ export const AdminLiveSessions: React.FC = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
             <Video className="w-8 h-8 text-brand-600 dark:text-brand-400" />
-            Live Session Management
+            {t('staff.live.title')}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Schedule live video conferences, dispatch real-time student notifications, and track attendance.
+            {t('staff.live.subtitle')}
           </p>
         </div>
 
@@ -275,7 +277,7 @@ export const AdminLiveSessions: React.FC = () => {
           onClick={handleOpenCreateModal}
           leftIcon={<Plus className="w-4 h-4" />}
         >
-          Schedule Live Session
+          {t('staff.live.scheduleBtn')}
         </Button>
       </div>
 
@@ -286,7 +288,7 @@ export const AdminLiveSessions: React.FC = () => {
             <span>{loadError}</span>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={loadData}>
-            Retry
+            {t('staff.live.retryBtn')}
           </Button>
         </div>
       )}
@@ -322,10 +324,10 @@ export const AdminLiveSessions: React.FC = () => {
           <Card className="p-12 text-center text-xs text-slate-500 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
             <Video className="w-10 h-10 mx-auto text-slate-400 mb-3" />
             <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200">
-              No live sessions scheduled yet
+              {t('staff.live.emptyTitle')}
             </h3>
             <p className="text-slate-400 mt-1 max-w-sm mx-auto">
-              Click &quot;Schedule Live Session&quot; to pick an active course, set your Google Meet link, and notify students.
+              {t('staff.live.emptyDesc')}
             </p>
             <Button
               variant="primary"
@@ -334,13 +336,13 @@ export const AdminLiveSessions: React.FC = () => {
               className="mt-4"
               leftIcon={<Plus className="w-4 h-4" />}
             >
-              Schedule Live Session
+              {t('staff.live.scheduleBtn')}
             </Button>
           </Card>
         ) : (
           sessions.map((s) => {
             const timing = getLiveSessionTimingState(s);
-            const courseTitle = s.course?.title || 'Published Course';
+            const courseTitle = s.course?.title || t('common.course');
             const linkValid = isSafeJoinableMeetingUrl(s.meeting_link);
 
             return (
@@ -355,17 +357,16 @@ export const AdminLiveSessions: React.FC = () => {
                       {timing.isLive ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
                           <span className="w-2 h-2 rounded-full bg-rose-600" />
-                          LIVE NOW
+                          {t('student.dashboard.liveNow')}
                         </span>
                       ) : (
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            timing.label === 'Upcoming'
-                              ? 'bg-brand-100 text-brand-800 dark:bg-brand-900/50 dark:text-brand-300'
-                              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                          }`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${timing.label === 'Upcoming'
+                            ? 'bg-brand-100 text-brand-800 dark:bg-brand-900/50 dark:text-brand-300'
+                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                            }`}
                         >
-                          {timing.label}
+                          {timing.label === 'Upcoming' ? t('student.dashboard.upcoming') : timing.label === 'Ended' ? t('student.dashboard.ended') : timing.label}
                         </span>
                       )}
 
@@ -379,7 +380,7 @@ export const AdminLiveSessions: React.FC = () => {
                       <Badge variant="brand">{s.platform || 'Google Meet'}</Badge>
 
                       <span className="text-[11px] text-slate-400">
-                        Instructor: {s.instructor_name || 'Course Instructor'}
+                        {t('admin.reports.instructorPrefix', { name: s.instructor_name || t('role.courseInstructor') })}
                       </span>
                     </div>
 
@@ -403,7 +404,7 @@ export const AdminLiveSessions: React.FC = () => {
                         {s.start_time} - {s.end_time}
                       </span>
                       <span className="text-slate-400 font-mono text-[11px] truncate max-w-[200px]">
-                        Link: {s.meeting_link}
+                        {s.meeting_link}
                       </span>
                     </div>
                   </div>
@@ -424,7 +425,7 @@ export const AdminLiveSessions: React.FC = () => {
                           size="sm"
                           leftIcon={<ExternalLink className="w-3.5 h-3.5" />}
                         >
-                          Test Link
+                          {t('staff.live.testLinkBtn')}
                         </Button>
                       </a>
                     ) : (
@@ -435,7 +436,7 @@ export const AdminLiveSessions: React.FC = () => {
                         onClick={() => handleOpenEditModal(s)}
                         className="text-amber-700 border-amber-300"
                       >
-                        Fix Link
+                        {t('staff.live.fixLinkBtn')}
                       </Button>
                     )}
 
@@ -446,7 +447,7 @@ export const AdminLiveSessions: React.FC = () => {
                       onClick={() => handleOpenEditModal(s)}
                       leftIcon={<Pencil className="w-3.5 h-3.5" />}
                     >
-                      Edit
+                      {t('staff.exams.editBtn')}
                     </Button>
 
                     {timing.status !== 'ended' && (
@@ -459,7 +460,7 @@ export const AdminLiveSessions: React.FC = () => {
                         leftIcon={<StopCircle className="w-3.5 h-3.5" />}
                         className="text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40 border-amber-200 dark:border-amber-800"
                       >
-                        End Session
+                        {t('staff.live.endSessionBtn')}
                       </Button>
                     )}
 
@@ -469,7 +470,7 @@ export const AdminLiveSessions: React.FC = () => {
                         size="sm"
                         leftIcon={<UserCheck className="w-3.5 h-3.5" />}
                       >
-                        Attendance
+                        {t('staff.live.attendanceBtn')}
                       </Button>
                     </Link>
 
@@ -498,8 +499,8 @@ export const AdminLiveSessions: React.FC = () => {
           setMeetingLinkError(null);
           setFormError(null);
         }}
-        title={editingSession ? 'Edit Live Session' : 'Schedule Live Session'}
-        description="Set course, date, time and video conference link"
+        title={editingSession ? t('staff.live.modalEditTitle') : t('staff.live.modalCreateTitle')}
+        description={t('staff.live.modalDesc')}
         maxWidth="md"
       >
         <form onSubmit={handleSaveSession} className="space-y-4 text-xs">
@@ -512,12 +513,12 @@ export const AdminLiveSessions: React.FC = () => {
           {/* Associated Course Picker */}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-              Associated Course *
+              {t('staff.assignments.associatedCourseLabel')}
             </label>
             {courses.length === 0 ? (
               <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl text-amber-800 dark:text-amber-300 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>No courses available. Please publish a course in the Courses section first.</span>
+                <span>{t('staff.live.noCoursesWarning')}</span>
               </div>
             ) : (
               <select
@@ -528,19 +529,19 @@ export const AdminLiveSessions: React.FC = () => {
               >
                 {courses.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.title} {c.is_published ? '(Published & Active)' : ''}
+                    {c.title} {c.is_published ? t('staff.live.publishedActiveTag') : ''}
                   </option>
                 ))}
               </select>
             )}
             <p className="text-[10px] text-slate-400 mt-1">
-              All students enrolled in this course will immediately receive an announcement notification.
+              {t('staff.live.notifyHint')}
             </p>
           </div>
 
           <Input
-            label="Session Title *"
-            placeholder="e.g. Live Q&A and Full Stack Architecture Workshop"
+            label={t('staff.live.sessionTitleLabel')}
+            placeholder={t('staff.live.sessionTitlePlaceholder')}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
@@ -548,20 +549,20 @@ export const AdminLiveSessions: React.FC = () => {
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Session Agenda / Description
+              {t('staff.live.agendaLabel')}
             </label>
             <textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Topics covered, reference materials to review before joining..."
+              placeholder={t('staff.live.agendaPlaceholder')}
               className="w-full rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 p-3.5 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
-              label="Scheduled Date *"
+              label={t('staff.live.scheduledDateLabel')}
               type="date"
               min={editingSession ? undefined : todayStr}
               value={scheduledDate}
@@ -571,7 +572,7 @@ export const AdminLiveSessions: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                Meeting Platform *
+                {t('staff.live.platformLabel')}
               </label>
               <select
                 value={platform}
@@ -593,16 +594,16 @@ export const AdminLiveSessions: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
-              label="Start Time *"
+              label={t('staff.live.startTimeLabel')}
               type="time"
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
               required
             />
             <Input
-              label="End Time *"
+              label={t('staff.live.endTimeLabel')}
               type="time"
               value={endTime}
               onChange={(e) => setEndTime(e.target.value)}
@@ -611,7 +612,7 @@ export const AdminLiveSessions: React.FC = () => {
           </div>
 
           <Input
-            label={`Meeting Link URL (${platform}) *`}
+            label={t('staff.live.meetingLinkLabel', { platform })}
             placeholder={
               platform === 'Zoom'
                 ? 'https://zoom.us/j/123456789?pwd=...'
@@ -642,7 +643,7 @@ export const AdminLiveSessions: React.FC = () => {
                 setFormError(null);
               }}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -651,7 +652,7 @@ export const AdminLiveSessions: React.FC = () => {
               isLoading={isSubmitting}
               disabled={courses.length === 0}
             >
-              {editingSession ? 'Save Changes' : 'Schedule Masterclass'}
+              {editingSession ? t('admin.settings.saveBtn') : t('staff.live.scheduleMasterclassBtn')}
             </Button>
           </div>
         </form>

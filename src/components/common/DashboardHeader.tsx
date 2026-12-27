@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
-import { getRoleDisplayLabel } from '../../context/PermissionsContext';
+import { getLocalizedRoleLabel } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { Notification } from '../../types/database';
@@ -158,28 +158,28 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
     switch (type) {
       case 'course':
         return {
-          label: 'New Course',
+          label: t('header.notifCourse'),
           icon: BookOpen,
           color: 'text-emerald-600 dark:text-emerald-400',
           bg: 'bg-emerald-50 dark:bg-emerald-950/50',
         };
       case 'live_session':
         return {
-          label: 'Live Session',
+          label: t('header.notifLiveSession'),
           icon: Video,
           color: 'text-blue-600 dark:text-blue-400',
           bg: 'bg-blue-50 dark:bg-blue-950/50',
         };
       case 'material':
         return {
-          label: 'Study Material',
+          label: t('header.notifMaterial'),
           icon: FileText,
           color: 'text-amber-600 dark:text-amber-400',
           bg: 'bg-amber-50 dark:bg-amber-950/50',
         };
       case 'assignment':
         return {
-          label: 'Assignment',
+          label: t('header.notifAssignment'),
           icon: FileCheck2,
           color: 'text-purple-600 dark:text-purple-400',
           bg: 'bg-purple-50 dark:bg-purple-950/50',
@@ -187,14 +187,14 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
       case 'exam':
       case 'certificate':
         return {
-          label: 'Academic',
+          label: t('header.notifAcademic'),
           icon: GraduationCap,
           color: 'text-rose-600 dark:text-rose-400',
           bg: 'bg-rose-50 dark:bg-rose-950/50',
         };
       default:
         return {
-          label: 'Announcement',
+          label: t('header.notifAnnouncement'),
           icon: Info,
           color: 'text-slate-600 dark:text-slate-400',
           bg: 'bg-slate-100 dark:bg-slate-800',
@@ -206,10 +206,10 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
     if (!isoString) return '';
     const date = new Date(isoString);
     const diff = Math.floor((Date.now() - date.getTime()) / 1000);
-    if (diff < 60) return 'Just now';
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-    return `${Math.floor(diff / 86400)}d ago`;
+    if (diff < 60) return t('header.justNow');
+    if (diff < 3600) return t('header.minutesAgo', { count: Math.floor(diff / 60) });
+    if (diff < 86400) return t('header.hoursAgo', { count: Math.floor(diff / 3600) });
+    return t('header.daysAgo', { count: Math.floor(diff / 86400) });
   };
 
   const handleLogout = async () => {
@@ -236,7 +236,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
     user?.role ||
     role ||
     (isUserAdmin ? 'master_admin' : isUserInstructor ? 'instructor' : 'student');
-  const roleDisplayLabel = getRoleDisplayLabel(effectiveRole);
+  const roleDisplayLabel = getLocalizedRoleLabel(effectiveRole, t);
 
   const rawName = user?.full_name || (isUserAdmin ? 'masteradmin' : isUserInstructor ? 'Instructor' : 'Student');
   const displayName = rawName.replace(/materadmin/gi, 'masteradmin');
@@ -244,27 +244,36 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
 
   return (
     <header className="sticky top-0 z-30 min-h-16 py-2 w-full max-w-full border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90 px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-3">
-      {/* Mobile Drawer Toggle & Brand Badge */}
-      <div className="flex items-center gap-1.5 sm:gap-2 md:hidden shrink-0 min-w-0">
+      {/* Mobile & Tablet (<1024px) Drawer Toggle & Brand Logo */}
+      <div className="flex items-center gap-2 lg:hidden shrink-0 min-w-0">
         <button
           onClick={onToggleSidebar}
-          className="p-2 -ml-1 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors active:scale-95 shrink-0"
+          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2 -ml-1 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors active:scale-95 shrink-0"
           aria-label="Toggle navigation drawer"
           title="Open Menu"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-1.5 min-w-0">
+        <Link
+          to={
+            isInAdminPortal
+              ? '/admin/dashboard'
+              : isInInstructorPortal
+              ? '/instructor/dashboard'
+              : '/student/dashboard'
+          }
+          className="flex items-center gap-2 min-w-0"
+        >
           <img
             src="/tnv-logo.png"
             alt="TNV Logo"
-            className="w-7 h-7 rounded-full object-contain shrink-0 ring-1 ring-emerald-600/30 bg-white shadow-xs"
+            className="w-8 h-8 rounded-full object-contain shrink-0 ring-1 ring-emerald-600/30 bg-white shadow-xs"
           />
-          <span className="hidden min-[380px]:inline text-xs font-black tracking-tight text-[#0d4825] dark:text-white truncate">
-            TNV
+          <span className="text-sm font-black tracking-tight text-[#0d4825] dark:text-white truncate">
+            TNV Workshop
           </span>
-        </div>
+        </Link>
       </div>
 
       {/* Search Input (Laptop / Desktop) */}
@@ -287,9 +296,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
 
       {/* Right Controls */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 ml-auto min-w-0 shrink-0">
-        {/* Prominent Admin Switcher Pill */}
+        {/* Prominent Admin Switcher Pill (Desktop >=1024px; available inside drawer on mobile/tablet) */}
         {isUserAdmin && (
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="hidden lg:flex items-center gap-1 sm:gap-1.5 shrink-0">
             {!isInAdminPortal ? (
               <Link
                 to="/admin/dashboard"
@@ -325,22 +334,22 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
           </div>
         )}
 
-        {/* Language Switcher */}
-        <LanguageSwitcher variant="header" compact />
+        {/* Language Switcher (Desktop >=1024px; inside mobile drawer on <1024px) */}
+        <LanguageSwitcher variant="header" compact className="hidden lg:inline-block" />
 
-        {/* Theme toggle */}
+        {/* Theme toggle (Desktop >=1024px; inside mobile drawer on <1024px) */}
         <button
           type="button"
           onClick={toggleTheme}
-          className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+          className="hidden lg:inline-flex p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
           title={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
           aria-label={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
         >
           {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
         </button>
 
-        {/* Interactive In-App Notifications Dropdown */}
-        <div className="relative" ref={notifsContainerRef}>
+        {/* Interactive In-App Notifications Dropdown (Desktop >=1024px; accessible via mobile profile/drawer) */}
+        <div className="hidden lg:block relative" ref={notifsContainerRef}>
           <button
             onClick={() => {
               setNotifsDropdownOpen(!notifsDropdownOpen);
@@ -452,11 +461,15 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
         <div className="relative" ref={profileContainerRef}>
           <button
             onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-            className="flex items-center gap-2 p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors min-w-0"
+            className="relative flex items-center gap-2 min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 justify-center p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors min-w-0"
+            aria-label="Open account menu"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1b6b3a] text-white font-bold text-xs shadow-sm">
+            <div className="flex h-9 w-9 lg:h-8 lg:w-8 shrink-0 items-center justify-center rounded-full bg-[#1b6b3a] text-white font-bold text-xs shadow-sm">
               {displayName.charAt(0).toUpperCase() || (isUserAdmin ? 'M' : 'S')}
             </div>
+            {unreadCount > 0 && (
+              <span className="lg:hidden absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" />
+            )}
             <div className="hidden lg:block text-left min-w-0 max-w-[130px] xl:max-w-[180px]">
               <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight truncate">
                 {displayName}
@@ -503,6 +516,27 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
               </div>
 
               <div className="py-1 space-y-1">
+                <Link
+                  to={
+                    isUserInstructor || isInInstructorPortal
+                      ? '/instructor/notifications'
+                      : isInAdminPortal
+                      ? '/admin/notifications'
+                      : '/student/notifications'
+                  }
+                  onClick={() => setProfileDropdownOpen(false)}
+                  className="lg:hidden flex items-center justify-between gap-2 px-3 py-2.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg dark:text-slate-200 dark:hover:bg-slate-800 font-semibold min-h-[44px]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Bell className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{t('header.notifications')}</span>
+                  </span>
+                  {unreadCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">
+                      {unreadCount}
+                    </span>
+                  )}
+                </Link>
                 {isUserAdmin ? (
                   <>
                     <Link
@@ -511,7 +545,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-white bg-[#1b6b3a] hover:bg-[#14532d] rounded-xl shadow-sm transition-all"
                     >
                       <LayoutDashboard className="w-3.5 h-3.5 text-emerald-200" />
-                      <span>Admin Dashboard</span>
+                      <span>{t('header.adminDashboard')}</span>
                     </Link>
 
                     <Link
@@ -520,7 +554,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg dark:text-slate-200 dark:hover:bg-slate-800 font-semibold"
                     >
                       <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Courses & Modules</span>
+                      <span>{t('header.coursesModules')}</span>
                     </Link>
 
                     <Link
@@ -529,7 +563,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg dark:text-slate-200 dark:hover:bg-slate-800 font-semibold"
                     >
                       <Video className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Schedule Live Session</span>
+                      <span>{t('header.scheduleLiveSession')}</span>
                     </Link>
 
                     <Link
@@ -538,7 +572,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg dark:text-slate-200 dark:hover:bg-slate-800 font-semibold"
                     >
                       <FileCheck2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Submissions & Grading</span>
+                      <span>{t('header.submissionsGrading')}</span>
                     </Link>
 
                     <div className="border-t border-slate-100 dark:border-slate-800 my-1 pt-1">
@@ -548,7 +582,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                         className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100 rounded-lg dark:text-slate-400 dark:hover:bg-slate-800 font-medium"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        <span>View Student Perspective</span>
+                        <span>{t('header.viewStudentPerspective')}</span>
                       </Link>
                     </div>
                   </>
@@ -560,7 +594,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-white bg-[#1b6b3a] hover:bg-[#14532d] rounded-xl shadow-sm transition-all"
                     >
                       <LayoutDashboard className="w-3.5 h-3.5 text-emerald-200" />
-                      <span>Instructor Dashboard</span>
+                      <span>{t('header.instructorDashboard')}</span>
                     </Link>
 
                     <Link
@@ -569,7 +603,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg dark:text-slate-200 dark:hover:bg-slate-800 font-semibold"
                     >
                       <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>My Assigned Courses</span>
+                      <span>{t('header.myAssignedCourses')}</span>
                     </Link>
 
                     <Link
@@ -578,7 +612,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg dark:text-slate-200 dark:hover:bg-slate-800 font-semibold"
                     >
                       <FolderGit2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Learning Materials</span>
+                      <span>{t('header.learningMaterials')}</span>
                     </Link>
 
                     <Link
@@ -587,7 +621,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg dark:text-slate-200 dark:hover:bg-slate-800 font-semibold"
                     >
                       <FileCheck2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Submissions & Grading</span>
+                      <span>{t('header.submissionsGrading')}</span>
                     </Link>
 
                     <Link
@@ -596,7 +630,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
                       className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100 rounded-lg dark:text-slate-200 dark:hover:bg-slate-800 font-semibold"
                     >
                       <GraduationCap className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Examinations</span>
+                      <span>{t('header.examinations')}</span>
                     </Link>
                   </>
                 ) : (

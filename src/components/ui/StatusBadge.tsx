@@ -1,5 +1,7 @@
 import React from 'react';
 import { Badge } from './Badge';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedStatusLabel } from '../../lib/localization';
 import {
   EnrollmentStatus,
   PaymentStatus,
@@ -24,12 +26,8 @@ interface StatusBadgeProps {
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
-  const normalized =
-    status === 'awaiting_proof'
-      ? 'awaiting payment'
-      : status === 'pending_review'
-      ? 'under review'
-      : (status || '').toLowerCase().replace(/_/g, ' ');
+  const { t } = useLanguage();
+  const normalized = getLocalizedStatusLabel(status, t);
 
   // Determine variant and human readable label
   let variant: 'default' | 'brand' | 'success' | 'warning' | 'destructive' | 'outline' = 'default';

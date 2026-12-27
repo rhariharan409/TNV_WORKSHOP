@@ -361,3 +361,77 @@ export function localizeQuizQuestion<
       : question.accepted_answers,
   };
 }
+
+export function getLocalizedRoleLabel(
+  role: string | null | undefined,
+  t: (key: any, varsOrFallback?: any, fallback?: string) => string
+): string {
+  switch (role) {
+    case 'master_admin':
+      return t('role.master_admin');
+    case 'super_admin':
+      return t('role.super_admin');
+    case 'admin':
+      return t('role.admin');
+    case 'admin_assistant':
+      return t('role.admin_assistant');
+    case 'instructor':
+      return t('role.instructor');
+    case 'student':
+    default:
+      return t('role.student');
+  }
+}
+
+const KNOWN_STATUS_KEYS = new Set([
+  'approved',
+  'verified',
+  'evaluated',
+  'present',
+  'resolved',
+  'replied',
+  'awaiting_proof',
+  'pending_review',
+  'payment_pending',
+  'payment_verification_pending',
+  'pending',
+  'under_review',
+  'in_progress',
+  'open',
+  'late',
+  'rejected',
+  'suspended',
+  'absent',
+  'timed_out',
+  'expired',
+  'registered',
+  'submitted',
+  'excused',
+  'active',
+  'completed',
+  'not_started',
+  'draft',
+  'published',
+  'eligible',
+]);
+
+export function getLocalizedStatusLabel(
+  status: string | null | undefined,
+  t: (key: any, varsOrFallback?: any, fallback?: string) => string
+): string {
+  const key = String(status || '').trim().toLowerCase();
+  if (KNOWN_STATUS_KEYS.has(key)) {
+    return t(`status.${key}`);
+  }
+  return key.replace(/_/g, ' ');
+}
+
+export function getLocalizedEligibilityLabel(
+  statusLabel: string | null | undefined,
+  t: (key: any, varsOrFallback?: any, fallback?: string) => string
+): string {
+  if (statusLabel === 'Eligible') return t('status.eligible');
+  if (statusLabel === 'Pending: pass the examination') return t('status.pendingPassExam');
+  if (statusLabel === 'Pending: complete all modules') return t('status.pendingCompleteModules');
+  return statusLabel || t('status.pendingCompleteModules');
+}

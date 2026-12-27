@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { AttendanceToolsSection } from '../../components/common/AttendanceToolsSection';
@@ -25,6 +26,7 @@ import {
 
 export const AdminAttendance: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { isRestrictedAdmin } = usePermissions();
   const adminId = isRestrictedAdmin ? user?.id : undefined;
   const [searchParams, setSearchParams] = useSearchParams();
@@ -278,10 +280,10 @@ export const AdminAttendance: React.FC = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <UserCheck className="w-8 h-8 text-brand-600 dark:text-brand-400" />
-            Live Attendance Roster
+            {t('staff.attendance.title')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Filter attendance by course or session, export attendance CSV spreadsheets, and mark live student presence.
+            {t('staff.attendance.subtitle')}
           </p>
         </div>
 
@@ -293,7 +295,7 @@ export const AdminAttendance: React.FC = () => {
             isLoading={isDownloading}
             leftIcon={<Download className="w-4 h-4" />}
           >
-            Download Attendance (CSV)
+            {t('staff.attendance.downloadCsvBtn')}
           </Button>
 
           <Button
@@ -304,14 +306,14 @@ export const AdminAttendance: React.FC = () => {
             disabled={!selectedSessionId}
             leftIcon={<Save className="w-4 h-4" />}
           >
-            Save Attendance Sheet
+            {t('staff.attendance.saveSheetBtn')}
           </Button>
         </div>
       </div>
 
       {savedSuccess && (
         <div className="p-3.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4" /> Attendance changes successfully recorded to database!
+          <CheckCircle2 className="w-4 h-4" /> {t('staff.attendance.savedMsg')}
         </div>
       )}
 
@@ -320,22 +322,22 @@ export const AdminAttendance: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 items-center">
           {/* Course Filter */}
           <Select
-            label="Filter by Course"
+            label={t('staff.attendance.filterCourse')}
             value={courseFilter}
             onChange={(e) => handleCourseFilterChange(e.target.value)}
             options={[
-              { value: 'all', label: 'All Courses' },
+              { value: 'all', label: t('admin.paid.allCourses') },
               ...courses.map((c) => ({ value: c.id, label: c.title })),
             ]}
           />
 
           {/* Session Filter */}
           <Select
-            label="Filter by Live Session"
+            label={t('staff.attendance.filterSession')}
             value={sessionFilter}
             onChange={(e) => handleSessionFilterChange(e.target.value)}
             options={[
-              { value: 'all', label: 'All Sessions in Course' },
+              { value: 'all', label: t('staff.attendance.allSessionsInCourse') },
               ...availableSessions.map((s) => ({
                 value: s.id,
                 label: `${s.title} (${s.scheduled_date})`,
@@ -346,14 +348,14 @@ export const AdminAttendance: React.FC = () => {
           {/* Active Session & Present Count Indicator */}
           <div className="flex flex-col justify-center sm:pt-2">
             <span className="text-[10px] uppercase font-bold text-slate-400 block">
-              Active Roster Session
+              {t('staff.attendance.activeRosterSession')}
             </span>
             <div className="flex items-center justify-between mt-1">
               <span className="text-xs font-bold text-slate-800 dark:text-white truncate max-w-[180px]">
-                {currentSession ? currentSession.title : 'None selected'}
+                {currentSession ? currentSession.title : t('staff.attendance.noneSelected')}
               </span>
               <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-md">
-                {presentCount} / {students.length} Present
+                {t('staff.attendance.presentOfTotal', { present: presentCount, total: students.length })}
               </span>
             </div>
           </div>
@@ -392,24 +394,24 @@ export const AdminAttendance: React.FC = () => {
           <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
               <tr>
-                <th className="py-3.5 px-4">Student Name</th>
-                <th className="py-3.5 px-4">Email</th>
-                <th className="py-3.5 px-4">College</th>
-                <th className="py-3.5 px-4">Current Attendance Status</th>
-                <th className="py-3.5 px-4 text-right">Quick Mark Action</th>
+                <th className="py-3.5 px-4">{t('staff.attendance.colName')}</th>
+                <th className="py-3.5 px-4">{t('staff.attendance.colEmail')}</th>
+                <th className="py-3.5 px-4">{t('staff.attendance.colCollege')}</th>
+                <th className="py-3.5 px-4">{t('staff.attendance.colStatus')}</th>
+                <th className="py-3.5 px-4 text-right">{t('staff.attendance.colQuickMark')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
               {students.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-xs text-slate-500">
-                    No registered students found in platform roster.
+                    {t('staff.attendance.noStudents')}
                   </td>
                 </tr>
               ) : !selectedSessionId ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-xs text-slate-500">
-                    Please select a specific live session above to mark and record attendance.
+                    {t('staff.attendance.selectSessionPrompt')}
                   </td>
                 </tr>
               ) : (
@@ -418,7 +420,7 @@ export const AdminAttendance: React.FC = () => {
                   return (
                     <tr key={st.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
                       <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white">
-                        {st.full_name || 'Registered Student'}
+                        {st.full_name || t('common.student')}
                       </td>
 
                       <td className="py-3.5 px-4 text-slate-400">
@@ -441,7 +443,7 @@ export const AdminAttendance: React.FC = () => {
                             : 'bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 dark:bg-slate-800 dark:text-slate-300'
                             }`}
                         >
-                          Present
+                          {t('status.present')}
                         </button>
 
                         <button
@@ -452,7 +454,7 @@ export const AdminAttendance: React.FC = () => {
                               : 'bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-700 dark:bg-slate-800 dark:text-slate-300'
                           }`}
                         >
-                          Late
+                          {t('status.late')}
                         </button>
 
                         <button
@@ -462,7 +464,7 @@ export const AdminAttendance: React.FC = () => {
                             : 'bg-slate-100 text-slate-600 hover:bg-rose-100 hover:text-rose-700 dark:bg-slate-800 dark:text-slate-300'
                             }`}
                         >
-                          Absent
+                          {t('status.absent')}
                         </button>
 
                         <button
@@ -472,7 +474,7 @@ export const AdminAttendance: React.FC = () => {
                             : 'bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-700 dark:bg-slate-800 dark:text-slate-300'
                             }`}
                         >
-                          Excused
+                          {t('status.excused')}
                         </button>
                       </td>
                     </tr>

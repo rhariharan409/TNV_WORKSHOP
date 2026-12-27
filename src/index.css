@@ -90,3 +90,17 @@ input[type="password"]::-ms-clear {
   }
 }
 
+/* Mobile & Tablet (<1024px): prevent iOS/Android focus zoom & preserve no-overflow wrapping */
+@media (max-width: 1023px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  video,
+  iframe {
+    max-width: 100%;
+  }
+}
+

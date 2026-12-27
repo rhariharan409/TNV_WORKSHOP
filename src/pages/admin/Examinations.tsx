@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Examination, Course, ExamAttempt } from '../../types/database';
@@ -32,6 +33,7 @@ import { Link } from 'react-router-dom';
 
 export const AdminExaminations: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { isRestrictedAdmin } = usePermissions();
   const adminId = isRestrictedAdmin ? user?.id : undefined;
 
@@ -154,10 +156,10 @@ export const AdminExaminations: React.FC = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <GraduationCap className="w-8 h-8 text-brand-600 dark:text-brand-400" />
-            Examination Management
+            {t('staff.exams.title')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Create multiple-choice exams (minimum 10 questions), review student attempts, and manage passing rules.
+            {t('staff.exams.subtitle')}
           </p>
         </div>
 
@@ -170,7 +172,7 @@ export const AdminExaminations: React.FC = () => {
           }}
           leftIcon={<Plus className="w-4 h-4" />}
         >
-          Create Examination
+          {t('staff.exams.createExamBtn')}
         </Button>
       </div>
 
@@ -183,7 +185,7 @@ export const AdminExaminations: React.FC = () => {
         </div>
       ) : courses.length === 0 ? (
         <Card className="p-12 text-center text-xs text-slate-500">
-          No courses available. Please create a course first before configuring examinations.
+          {t('staff.exams.noCoursesEmpty')}
         </Card>
       ) : (
         <div className="space-y-8">
@@ -199,11 +201,11 @@ export const AdminExaminations: React.FC = () => {
                     <h2 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                       {course.title}
                       <span className="text-xs text-slate-400 font-normal">
-                        ({courseExams.length} Exam{courseExams.length !== 1 ? 's' : ''})
+                        ({courseExams.length})
                       </span>
                     </h2>
                     <span className="text-[10px] text-slate-500 block">
-                      Category: {course.category || 'Technical Workshop'}
+                      {t('staff.exams.categoryPrefix', { category: course.category || 'Workshop' })}
                     </span>
                   </div>
                 </div>
@@ -212,11 +214,11 @@ export const AdminExaminations: React.FC = () => {
                   {!hasPublished ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       <Clock className="w-3.5 h-3.5 text-slate-500" />
-                      No Published Exam
+                      {t('staff.exams.noPublishedExam')}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                      <Globe className="w-3.5 h-3.5" /> Published Exam Active
+                      <Globe className="w-3.5 h-3.5" /> {t('staff.exams.publishedActive')}
                     </span>
                   )}
                 </div>
@@ -225,7 +227,7 @@ export const AdminExaminations: React.FC = () => {
               {/* Course's Exams Cards List */}
               {courseExams.length === 0 ? (
                 <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400 space-y-2">
-                  <p>No examinations configured for &quot;{course.title}&quot; yet.</p>
+                  <p>{t('staff.exams.noExamsForCourse', { course: course.title })}</p>
                   <Button
                     variant="outline"
                     size="sm"
@@ -235,7 +237,7 @@ export const AdminExaminations: React.FC = () => {
                     }}
                     leftIcon={<Plus className="w-3.5 h-3.5" />}
                   >
-                    Create Exam for this Course
+                    {t('staff.exams.createForCourseBtn')}
                   </Button>
                 </div>
               ) : (
@@ -257,11 +259,11 @@ export const AdminExaminations: React.FC = () => {
                             <div className="flex flex-wrap items-center gap-2">
                               {isDraft ? (
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
-                                  Draft
+                                  {t('status.draft')}
                                 </span>
                               ) : (
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white shadow-xs">
-                                  Published
+                                  {t('status.published')}
                                 </span>
                               )}
 
@@ -274,20 +276,24 @@ export const AdminExaminations: React.FC = () => {
                                 }`}
                               >
                                 <HelpCircle className="w-3 h-3" />
-                                {questionsCount} Question{questionsCount !== 1 ? 's' : ''}
+                                {questionsCount}
                               </span>
 
                               <Badge variant="outline">
                                 <Clock className="w-3 h-3 mr-1" />
-                                {exam.duration_minutes} Mins
+                                {t('staff.exams.durationMins', { mins: exam.duration_minutes })}
                               </Badge>
 
                               <Badge variant="outline">
-                                Pass: {exam.passing_percentage ?? 50}% ({exam.passing_marks} / {exam.total_marks} Marks)
+                                {t('staff.exams.passRule', {
+                                  pct: exam.passing_percentage ?? 50,
+                                  pass: exam.passing_marks,
+                                  total: exam.total_marks,
+                                })}
                               </Badge>
 
                               <Badge variant="outline">
-                                Max Attempts: {exam.max_attempts ?? 2}
+                                {t('staff.exams.maxAttempts', { max: exam.max_attempts ?? 2 })}
                               </Badge>
                             </div>
 
@@ -304,14 +310,14 @@ export const AdminExaminations: React.FC = () => {
                               {(exam.start_time || exam.end_time) && (
                                 <span className="flex items-center gap-1.5 font-medium">
                                   <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                                  Window:{' '}
-                                  {exam.start_time ? formatDateTime(exam.start_time) : 'Immediate'} →{' '}
-                                  {exam.end_time ? formatDateTime(exam.end_time) : 'No deadline'}
+                                  {t('staff.exams.windowLabel')}{' '}
+                                  {exam.start_time ? formatDateTime(exam.start_time) : t('staff.exams.immediate')} →{' '}
+                                  {exam.end_time ? formatDateTime(exam.end_time) : t('staff.exams.noDeadline')}
                                 </span>
                               )}
 
                               <span className="font-semibold text-slate-600 dark:text-slate-300">
-                                Total Attempts Taken: {examAttempts.length} ({passedCount} Passed)
+                                {t('staff.exams.attemptsSummary', { total: examAttempts.length, passed: passedCount })}
                               </span>
                             </div>
                           </div>
@@ -328,7 +334,7 @@ export const AdminExaminations: React.FC = () => {
                               }}
                               leftIcon={<HelpCircle className="w-3.5 h-3.5" />}
                             >
-                              Manage Questions
+                              {t('staff.exams.manageQuestionsBtn')}
                             </Button>
 
                             {/* Results Button */}
@@ -341,14 +347,14 @@ export const AdminExaminations: React.FC = () => {
                               }}
                               leftIcon={<BarChart2 className="w-3.5 h-3.5" />}
                             >
-                              Results ({examAttempts.length})
+                              {t('staff.exams.resultsBtn', { count: examAttempts.length })}
                             </Button>
 
                             {/* Publish / Unpublish Button */}
                             <span
                               title={
                                 !exam.is_published && questionsCount === 0
-                                  ? 'Add questions first'
+                                  ? t('staff.exams.addQuestionsFirst')
                                   : undefined
                               }
                             >
@@ -366,7 +372,7 @@ export const AdminExaminations: React.FC = () => {
                                   )
                                 }
                               >
-                                {exam.is_published ? 'Unpublish' : 'Publish'}
+                                {exam.is_published ? t('staff.exams.unpublishBtn') : t('staff.exams.publishBtn')}
                               </Button>
                             </span>
 
@@ -380,7 +386,7 @@ export const AdminExaminations: React.FC = () => {
                               }}
                               leftIcon={<FileEdit className="w-3.5 h-3.5" />}
                             >
-                              Edit
+                              {t('staff.exams.editBtn')}
                             </Button>
 
                             {/* Delete Button */}

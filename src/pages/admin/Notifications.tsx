@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Notification } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -12,6 +13,7 @@ import { Bell, Check, CheckCheck, ExternalLink, Info, AlertTriangle, AlertCircle
 
 export const AdminNotifications: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -78,16 +80,16 @@ export const AdminNotifications: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Admin Notifications
+              {t('notifications.adminTitle')}
             </h1>
             {unreadCount > 0 && (
               <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-500 text-white">
-                {unreadCount} unread
+                {t('notifications.unreadCount', { count: unreadCount })}
               </span>
             )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            System activity, student enrollment alerts, assignment submissions, and platform notices.
+            {t('notifications.adminSubtitle')}
           </p>
         </div>
 
@@ -99,7 +101,7 @@ export const AdminNotifications: React.FC = () => {
             leftIcon={<CheckCheck className="w-4 h-4" />}
             className="text-xs font-bold shrink-0"
           >
-            Mark All as Read
+            {t('notifications.markAllRead')}
           </Button>
         )}
       </div>
@@ -114,7 +116,7 @@ export const AdminNotifications: React.FC = () => {
       ) : notifications.length === 0 ? (
         <Card className="p-12 text-center text-xs text-slate-500">
           <Bell className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-          No notifications in your admin inbox.
+          {t('notifications.emptyAdmin')}
         </Card>
       ) : (
         <div className="space-y-3">
@@ -151,7 +153,7 @@ export const AdminNotifications: React.FC = () => {
                     <span>{formatDate(n.created_at)}</span>
                     {n.link_url && (
                       <span className="text-brand-600 dark:text-brand-400 font-semibold inline-flex items-center gap-1">
-                        Go to link <ExternalLink className="w-3 h-3" />
+                        {t('notifications.goToLink')} <ExternalLink className="w-3 h-3" />
                       </span>
                     )}
                   </div>
@@ -166,7 +168,7 @@ export const AdminNotifications: React.FC = () => {
                     handleNotificationClick(n);
                   }}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-                  title="Mark as read"
+                  title={t('notifications.markRead')}
                 >
                   <Check className="w-4 h-4" />
                 </button>
@@ -180,14 +182,14 @@ export const AdminNotifications: React.FC = () => {
       <Modal
         isOpen={Boolean(selectedNotification)}
         onClose={() => setSelectedNotification(null)}
-        title={selectedNotification?.title || 'Notification Details'}
+        title={selectedNotification?.title || t('notifications.detailsTitle')}
         maxWidth="md"
       >
         <div className="space-y-4 text-xs">
           <div className="flex items-center justify-between text-[11px] text-slate-400 pb-2 border-b border-slate-100 dark:border-slate-800">
             <span>{selectedNotification ? formatDate(selectedNotification.created_at) : ''}</span>
             <span className="capitalize font-bold text-slate-600 dark:text-slate-300">
-              {selectedNotification?.type || 'info'} notification
+              {t('notifications.typeSuffix', { type: selectedNotification?.type || 'info' })}
             </span>
           </div>
 
@@ -201,7 +203,7 @@ export const AdminNotifications: React.FC = () => {
               size="sm"
               onClick={() => setSelectedNotification(null)}
             >
-              Close
+              {t('common.close')}
             </Button>
           </div>
         </div>

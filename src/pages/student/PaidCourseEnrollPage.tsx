@@ -225,7 +225,7 @@ export const PaidCourseEnrollPage: React.FC = () => {
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
               <div>
                 <span className="text-slate-400 block text-[11px]">Instructor</span>
                 <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1 mt-0.5">

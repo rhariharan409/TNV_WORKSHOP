@@ -149,7 +149,7 @@ export const PublicNavbar: React.FC = () => {
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-xl text-slate-600 dark:text-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2 rounded-xl text-slate-600 dark:text-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
             title={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
             aria-label={theme === 'dark' ? t('common.switchToLight') : t('common.switchToDark')}
           >
@@ -160,7 +160,7 @@ export const PublicNavbar: React.FC = () => {
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-expanded={mobileMenuOpen}
             aria-label={mobileMenuOpen ? t('common.closeMenu') : t('common.openMenu')}
-            className="p-2 rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2 rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -176,7 +176,7 @@ export const PublicNavbar: React.FC = () => {
                 key={link.href}
                 to={link.href}
                 onClick={(e) => handleNavClick(e, link)}
-                className="block text-sm font-semibold tracking-normal py-2.5 px-3 rounded-xl text-slate-700 hover:bg-brand-green-tint/70 hover:text-brand-green dark:text-slate-200 dark:hover:bg-slate-800"
+                className="flex items-center min-h-[44px] text-sm font-semibold tracking-normal py-2.5 px-3 rounded-xl text-slate-700 hover:bg-brand-green-tint/70 hover:text-brand-green dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 {link.name}
               </Link>
@@ -191,7 +191,7 @@ export const PublicNavbar: React.FC = () => {
                 </Button>
               </Link>
             ) : (
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
                 <Link to="/login" onClick={() => setMobileMenuOpen(false)}>
                   <Button variant="outline" size="md" className="w-full">
                     {t('nav.login')}

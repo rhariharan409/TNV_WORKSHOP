@@ -22,7 +22,7 @@ export const StudentMyGradeCard: React.FC<StudentMyGradeCardProps> = ({
     return (
       <Card className="p-6 rounded-2xl border-slate-200 dark:border-slate-800 animate-pulse space-y-4">
         <div className="h-5 w-36 bg-slate-200 dark:bg-slate-800 rounded" />
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[1, 2, 3, 4].map((n) => (
             <div key={n} className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800" />
           ))}

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { localizeCourse, localizeExamination } from '../../lib/localization';
+import { localizeCourse, localizeExamination, getLocalizedEligibilityLabel } from '../../lib/localization';
 import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
 import {
@@ -227,43 +227,43 @@ export const StudentDashboard: React.FC = () => {
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-12">
       {/* 1. WELCOME & ACADEMIC HEADER (Matching Referral Image) */}
-      <div className="rounded-3xl border border-emerald-200/75 bg-emerald-50/45 dark:border-emerald-800/45 dark:bg-emerald-950/25 p-6 sm:p-8 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
-        <div className="flex items-start sm:items-center gap-4">
+      <div className="rounded-3xl border border-emerald-200/75 bg-emerald-50/45 dark:border-emerald-800/45 dark:bg-emerald-950/25 p-5 sm:p-8 shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5 sm:gap-6 relative overflow-hidden">
+        <div className="flex items-start sm:items-center gap-4 min-w-0 w-full">
           <div className="w-14 h-14 rounded-2xl bg-[#1b6b3a] text-white font-black text-2xl flex items-center justify-center shrink-0 shadow-md ring-4 ring-[#1b6b3a]/20">
             {user?.full_name?.charAt(0).toUpperCase() || 'S'}
           </div>
 
-          <div className="space-y-1">
-            <p className="font-tamil font-bold text-sm text-[#1b6b3a] dark:text-emerald-400">
-              வணக்கம், {user?.full_name || 'Student'}!
+          <div className="space-y-1 min-w-0 flex-1">
+            <p className="font-tamil font-bold text-sm text-[#1b6b3a] dark:text-emerald-400 break-words">
+              {t('student.dashboard.greeting', { name: user?.full_name || t('common.student') })}
             </p>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              Welcome, {user?.full_name || 'Student'}!
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight break-words">
+              {t('student.dashboard.welcome', { name: user?.full_name || t('common.student') })}
             </h1>
-            <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+            <p className="text-xs font-mono text-slate-500 dark:text-slate-400 break-words">
               {user?.email} • {user?.college_name || 'Engineering Institution'}
             </p>
 
             <div className="flex flex-wrap items-center gap-2 pt-1.5">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
                 <span className="w-2 h-2 rounded-full bg-[#1b6b3a]"></span>
-                Enrolled Student
+                {t('role.enrolledStudent')}
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
-                {new Date().getFullYear()}–{new Date().getFullYear() + 1} Batch
+                {t('student.dashboard.batchLabel', { years: `${new Date().getFullYear()}–${new Date().getFullYear() + 1}` })}
               </span>
             </div>
           </div>
         </div>
 
         {/* Quick Links */}
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <Link to="/student/available-courses">
+        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full lg:w-auto shrink-0">
+          <Link to="/student/available-courses" className="w-full sm:w-auto">
             <Button
               variant="outline"
               size="sm"
               leftIcon={<Compass className="w-4 h-4 text-[#1b6b3a]" />}
-              className="border-slate-300 hover:border-[#1b6b3a]"
+              className="w-full sm:w-auto border-slate-300 hover:border-[#1b6b3a]"
             >
               {t('landing.exploreCourses')}
             </Button>
@@ -272,10 +272,10 @@ export const StudentDashboard: React.FC = () => {
             href={settings?.whatsapp_group_url || 'https://chat.whatsapp.com'}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#f5c518] hover:bg-[#e6b800] text-slate-950 font-bold text-xs shadow-sm transition-all"
+            className="w-full sm:w-auto justify-center min-h-[44px] lg:min-h-0 flex items-center gap-2 px-4 py-2 rounded-full bg-[#f5c518] hover:bg-[#e6b800] text-slate-950 font-bold text-xs shadow-sm transition-all"
           >
             <MessageCircle className="w-4 h-4" />
-            <span>Join Community</span>
+            <span>{t('student.dashboard.joinCommunity')}</span>
           </a>
         </div>
       </div>
@@ -284,45 +284,47 @@ export const StudentDashboard: React.FC = () => {
       <Card className="p-6 shadow-sm">
         <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100 dark:border-slate-800">
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-2">
-            <span>Your Academic Milestone Progress</span>
+            <span>{t('student.dashboard.milestonesTitle')}</span>
           </h2>
           <span className="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300">
-            Active Progress
+            {t('student.dashboard.activeProgressBadge')}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {[
             {
-              name: 'Enrolled Courses',
-              status: `${metrics.totalEnrolledCourses} Active`,
+              name: t('student.dashboard.milestoneEnrolled'),
+              status: t('student.dashboard.statusActiveCount', { count: metrics.totalEnrolledCourses }),
               done: metrics.totalEnrolledCourses > 0,
             },
             {
-              name: 'Live Attendance',
-              status: `${metrics.completedSessions} Attended`,
+              name: t('student.dashboard.milestoneAttendance'),
+              status: t('student.dashboard.statusAttendedCount', { count: metrics.completedSessions }),
               done: metrics.completedSessions > 0,
             },
             {
-              name: 'Assignments',
-              status: metrics.pendingAssignments === 0 && metrics.totalEnrolledCourses > 0 ? 'All Completed' : `${metrics.pendingAssignments} Pending`,
+              name: t('student.dashboard.milestoneAssignments'),
+              status: metrics.pendingAssignments === 0 && metrics.totalEnrolledCourses > 0
+                ? t('student.dashboard.statusAllCompleted')
+                : t('student.dashboard.statusPendingCount', { count: metrics.pendingAssignments }),
               done: metrics.pendingAssignments === 0 && metrics.totalEnrolledCourses > 0,
             },
             {
-              name: 'Technical Exam',
+              name: t('student.dashboard.milestoneExam'),
               status:
                 studentExamCards.length === 0 && metrics.upcomingExams === 0
-                  ? 'Not Required'
+                  ? t('student.dashboard.statusNotRequired')
                   : metrics.upcomingExams === 0 && metrics.totalEnrolledCourses > 0
-                  ? 'Passed'
-                  : `${metrics.upcomingExams} Remaining`,
+                  ? t('student.dashboard.statusPassed')
+                  : t('student.dashboard.statusRemainingCount', { count: metrics.upcomingExams }),
               done:
                 (studentExamCards.length === 0 || metrics.upcomingExams === 0) &&
                 metrics.totalEnrolledCourses > 0,
             },
             {
-              name: 'Verified Certificate',
-              status: metrics.certificatesEarned > 0 ? 'Issued & Verified' : 'In Progress',
+              name: t('student.dashboard.milestoneCert'),
+              status: metrics.certificatesEarned > 0 ? t('student.dashboard.statusIssuedVerified') : t('student.dashboard.statusInProgress'),
               done: metrics.certificatesEarned > 0,
             },
           ].map((step, idx) => (
@@ -362,14 +364,17 @@ export const StudentDashboard: React.FC = () => {
             {metrics.totalEnrolledCourses}
           </div>
           <p className="text-xs text-slate-500">
-            {metrics.inProgressCourses} in progress • {metrics.completedCourses} completed
+            {t('student.dashboard.cardProgressSummary', {
+              inProgress: metrics.inProgressCourses,
+              completed: metrics.completedCourses,
+            })}
           </p>
         </Card>
 
         <Card accent="yellow" className="p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              Overall Progress
+              {t('student.dashboard.overallProgress')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
               <CheckCircle2 className="w-4 h-4" />
@@ -379,13 +384,13 @@ export const StudentDashboard: React.FC = () => {
             {metrics.overallProgress}%
           </div>
           <ProgressBar value={metrics.overallProgress} size="sm" variant={metrics.overallProgress === 100 ? 'success' : 'brand'} />
-          <p className="text-[11px] text-slate-400">{metrics.completedSessions} sessions completed</p>
+          <p className="text-[11px] text-slate-400">{t('student.dashboard.sessionsCompletedCount', { count: metrics.completedSessions })}</p>
         </Card>
 
         <Card accent="green" className="p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              Pending Tasks
+              {t('student.dashboard.pendingTasks')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#1b6b3a] flex items-center justify-center">
               <FileCheck2 className="w-4 h-4" />
@@ -395,14 +400,19 @@ export const StudentDashboard: React.FC = () => {
             {metrics.pendingAssignments}
           </div>
           <p className="text-xs text-slate-500">
-            {metrics.upcomingExams} upcoming exam{metrics.upcomingExams === 1 ? '' : 's'}
+            {t(
+              metrics.upcomingExams === 1
+                ? 'student.dashboard.upcomingExamSingular'
+                : 'student.dashboard.upcomingExamPlural',
+              { count: metrics.upcomingExams }
+            )}
           </p>
         </Card>
 
         <Card accent="yellow" className="p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              Certificates
+              {t('student.dashboard.certificatesCard')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
               <Award className="w-4 h-4" />
@@ -414,10 +424,10 @@ export const StudentDashboard: React.FC = () => {
           <p className="text-xs text-slate-500">
             {metrics.certificatesEarned > 0 ? (
               <Link to="/student/certificates" className="text-[#1b6b3a] font-bold hover:underline">
-                View Credentials →
+                {t('student.dashboard.viewCredentialsLink')}
               </Link>
             ) : (
-              'Complete all sessions to unlock'
+              t('student.dashboard.completeSessionsUnlock')
             )}
           </p>
         </Card>
@@ -427,9 +437,9 @@ export const StudentDashboard: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-8 space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">Active Courses</h2>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t('student.dashboard.activeCoursesHeading')}</h2>
             <Link to="/student/my-courses" className="text-xs font-semibold text-brand-600 hover:underline">
-              View All Enrolled Courses ({courseEnrollments.length})
+              {t('student.dashboard.viewAllEnrolled', { count: courseEnrollments.length })}
             </Link>
           </div>
 
@@ -439,7 +449,7 @@ export const StudentDashboard: React.FC = () => {
                 const rawC = (Array.isArray(enr.course) ? enr.course[0] : enr.course) || {};
                 const c = localizeCourse(rawC, language);
                 const courseId = c?.id || enr.course_id;
-                const courseTitle = c?.title || (enr as any).course_title || 'Enrolled Course';
+                const courseTitle = c?.title || (enr as any).course_title || t('common.course');
                 const progress = enr.progress_percentage || 0;
                 const accent = getCardAccent(c?.category || enr.id);
 
@@ -477,10 +487,10 @@ export const StudentDashboard: React.FC = () => {
                       >
                         <Button variant="primary" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
                           {c?.is_paid && enr.status === 'payment_verification_pending'
-                            ? 'Verification Pending'
+                            ? t('student.courses.verificationPending')
                             : c?.is_paid && enr.status === 'rejected'
-                            ? 'Resubmit Payment'
-                            : 'Continue Course'}
+                            ? t('student.dashboard.resubmitPayment')
+                            : t('student.dashboard.continueCourse')}
                         </Button>
                       </Link>
                     </div>
@@ -488,15 +498,15 @@ export const StudentDashboard: React.FC = () => {
                     {courseHasModules(c, enr) && (
                       <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 space-y-2">
                         <div className="flex justify-between items-center text-xs">
-                          <span className="font-semibold text-slate-600 dark:text-slate-400">Course Progress</span>
+                          <span className="font-semibold text-slate-600 dark:text-slate-400">{t('student.dashboard.courseProgress')}</span>
                           <span className="font-bold text-brand-600 dark:text-brand-400">
-                            {progress}% • {enr.completed_sessions || 0}/{enr.total_sessions || 0} Sessions
+                            {progress}% • {enr.completed_sessions || 0}/{enr.total_sessions || 0} {t('student.dashboard.sessionsLabel')}
                           </span>
                         </div>
                         <ProgressBar value={progress} size="sm" />
                         {courseEligibilityMap[courseId] && (
                           <div className="flex items-center justify-between pt-1 text-[11px]">
-                            <span className="text-slate-500 font-medium">Certificate Status</span>
+                            <span className="text-slate-500 font-medium">{t('student.dashboard.certificateStatus')}</span>
                             <Badge
                               variant={
                                 courseEligibilityMap[courseId].alreadyIssued ||
@@ -506,8 +516,8 @@ export const StudentDashboard: React.FC = () => {
                               }
                             >
                               {courseEligibilityMap[courseId].alreadyIssued
-                                ? 'Certificate Issued'
-                                : courseEligibilityMap[courseId].statusLabel}
+                                ? t('student.dashboard.certificateIssued')
+                                : getLocalizedEligibilityLabel(courseEligibilityMap[courseId].statusLabel, t)}
                             </Badge>
                           </div>
                         )}
@@ -524,15 +534,15 @@ export const StudentDashboard: React.FC = () => {
                   <div>
                     <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
                       <Compass className="w-5 h-5 text-brand-green" />
-                      Published Technical Courses ({publishedCourses.length})
+                      {t('student.dashboard.publishedCatalogTitle', { count: publishedCourses.length })}
                     </h3>
                     <p className="text-xs text-slate-500">
-                      You are not enrolled in any courses yet. Explore our published courses and begin your learning path:
+                      {t('student.dashboard.publishedCatalogDesc')}
                     </p>
                   </div>
                   <Link to="/student/available-courses">
                     <Button variant="outline" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
-                      View Full Directory
+                      {t('student.dashboard.viewFullDirectory')}
                     </Button>
                   </Link>
                 </div>
@@ -548,7 +558,7 @@ export const StudentDashboard: React.FC = () => {
                       >
                         <div className="space-y-1">
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-green-tint text-brand-green dark:bg-brand-950/50 dark:text-brand-300 uppercase">
-                            Published Track
+                            {t('student.dashboard.publishedTrackBadge')}
                           </span>
                           <h4 className="font-bold text-sm text-slate-900 dark:text-white line-clamp-1">{c.title}</h4>
                           <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
@@ -556,7 +566,7 @@ export const StudentDashboard: React.FC = () => {
                           </p>
                         </div>
                         <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
-                          <span className="text-[11px] text-slate-400 font-medium">{formatCourseDurationDisplay(c, 'Flexible')}</span>
+                          <span className="text-[11px] text-slate-400 font-medium">{formatCourseDurationDisplay(c, t('common.flexible'))}</span>
                           <Link to={c.is_paid ? `/student/courses/${c.id}/enroll` : '/student/available-courses'}>
                             <Button variant="primary" size="sm" className="text-xs font-bold">
                               {c.is_paid ? `Pay ₹${c.price || 0}` : t('student.courses.enrollNow')}
@@ -568,7 +578,7 @@ export const StudentDashboard: React.FC = () => {
                     })}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400 py-4 text-center">No published courses available at this moment.</p>
+                  <p className="text-xs text-slate-400 py-4 text-center">{t('student.dashboard.noPublishedCourses')}</p>
                 )}
               </Card>
             </div>
@@ -579,17 +589,17 @@ export const StudentDashboard: React.FC = () => {
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Video className="w-5 h-5 text-brand-600" />
-                <span>Upcoming Live Sessions</span>
+                <span>{t('student.dashboard.upcomingLiveTitle')}</span>
               </h2>
               <Link to="/student/live-sessions" className="text-xs font-semibold text-brand-600 hover:underline">
-                View Schedule
+                {t('student.dashboard.viewSchedule')}
               </Link>
             </div>
 
             <div className="space-y-3">
               {liveSessions.length === 0 ? (
                 <Card className="p-5 text-center text-xs text-slate-400">
-                  No upcoming live sessions scheduled.
+                  {t('student.dashboard.noUpcomingLive')}
                 </Card>
               ) : (
                 liveSessions.slice(0, 2).map((ls) => {
@@ -611,12 +621,12 @@ export const StudentDashboard: React.FC = () => {
                           {isLive ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-black text-rose-600">
                               <span className="w-2 h-2 rounded-full bg-rose-600" />
-                              LIVE NOW
+                              {t('student.dashboard.liveNow')}
                             </span>
                           ) : isEnded ? (
-                            <span className="text-[10px] font-bold text-slate-400">Ended</span>
+                            <span className="text-[10px] font-bold text-slate-400">{t('student.dashboard.ended')}</span>
                           ) : (
-                            <span className="text-[10px] font-bold text-brand-600">Upcoming</span>
+                            <span className="text-[10px] font-bold text-brand-600">{t('student.dashboard.upcoming')}</span>
                           )}
                           <span className="text-[10px] font-semibold text-slate-400">
                             {ls.course?.title || 'Live Session'}
@@ -624,7 +634,7 @@ export const StudentDashboard: React.FC = () => {
                         </div>
                         <h4 className="font-bold text-sm text-slate-900 dark:text-white">{ls.title}</h4>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          Date: {formatDate(ls.scheduled_date)} • Time: {ls.start_time} - {ls.end_time} • Platform: {ls.platform}
+                          {formatDate(ls.scheduled_date)} • {ls.start_time} - {ls.end_time} • {ls.platform}
                         </p>
                       </div>
 
@@ -657,16 +667,16 @@ export const StudentDashboard: React.FC = () => {
                               window.open(ls.meeting_link, '_blank', 'noopener,noreferrer');
                             }}
                           >
-                            Join Live Class
+                            {t('student.dashboard.joinLiveClass')}
                           </Button>
                         ) : isEnded ? (
                           <Button variant="outline" size="sm" disabled className="opacity-60 cursor-not-allowed text-xs">
-                            Session Ended
+                            {t('student.dashboard.sessionEnded')}
                           </Button>
                         ) : (
                           <Link to="/student/live-sessions">
                             <Button variant="outline" size="sm" leftIcon={<Lock className="w-3 h-3" />} className="text-xs">
-                              Opens at {ls.start_time}
+                              {t('student.dashboard.opensAt', { time: ls.start_time })}
                             </Button>
                           </Link>
                         )}
@@ -686,7 +696,7 @@ export const StudentDashboard: React.FC = () => {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-brand-700 dark:text-brand-300 font-bold text-sm">
                 <GraduationCap className="w-5 h-5" />
-                <span>Technical Examination</span>
+                <span>{t('student.dashboard.technicalExamHeading')}</span>
               </div>
               {(() => {
                 const targetCard = studentExamCards.length > 0 ? studentExamCards[0] : null;
@@ -694,14 +704,14 @@ export const StudentDashboard: React.FC = () => {
                 if (isPassed) {
                   return (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center gap-1 border border-emerald-300">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Already Submitted
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" /> {t('student.dashboard.alreadySubmitted')}
                     </span>
                   );
                 }
                 if (targetCard?.status === 'no_attempts_left') {
                   return (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
-                      Already Submitted
+                      {t('student.dashboard.alreadySubmitted')}
                     </span>
                   );
                 }
@@ -725,14 +735,14 @@ export const StudentDashboard: React.FC = () => {
                     <p className="font-bold text-slate-900 dark:text-white text-sm">{currentExam.title}</p>
                     {isPassed && (
                       <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded bg-emerald-600 text-white shrink-0">
-                        Passed
+                        {t('status.passed')}
                       </span>
                     )}
                   </div>
 
                   <div className="flex justify-between text-slate-500">
-                    <span>Duration: {currentExam.duration_minutes} Mins</span>
-                    <span>Passing: {currentExam.passing_marks} / {currentExam.total_marks}</span>
+                    <span>{t('student.dashboard.durationMins', { mins: currentExam.duration_minutes })}</span>
+                    <span>{t('student.dashboard.passingMarks', { pass: currentExam.passing_marks, total: currentExam.total_marks })}</span>
                   </div>
 
                   {/* If exam is completed successfully (Passed) -> Remove start button, show Already Submitted + View Certificate */}
@@ -741,7 +751,7 @@ export const StudentDashboard: React.FC = () => {
                       <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-xs">
                         <span className="text-emerald-900 dark:text-emerald-200 font-semibold flex items-center gap-1.5">
                           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                          Already Submitted
+                          {t('student.dashboard.alreadySubmitted')}
                         </span>
                         {cardData?.latestAttempt && (
                           <span className="font-black text-emerald-700 dark:text-emerald-300">
@@ -751,7 +761,7 @@ export const StudentDashboard: React.FC = () => {
                       </div>
                       <Link to="/student/certificates" className="block">
                         <Button variant="primary" size="sm" leftIcon={<Award className="w-3.5 h-3.5" />} className="w-full font-bold bg-emerald-600 hover:bg-emerald-700 shadow-sm">
-                          View Certificate
+                          {t('student.dashboard.viewCertificate')}
                         </Button>
                       </Link>
                     </div>
@@ -759,42 +769,42 @@ export const StudentDashboard: React.FC = () => {
                     /* Attempts exhausted -> Remove start button */
                     <div className="pt-1">
                       <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center font-bold text-slate-600 dark:text-slate-300">
-                        Already Submitted (No attempts left)
+                        {t('student.dashboard.noAttemptsLeft')}
                       </div>
                     </div>
                   ) : isInProgress ? (
                     /* Not completed yet - in progress -> Clickable Resume button */
                     <Link to={`/student/examinations/${currentExam.id}`} className="block pt-1">
                       <Button variant="primary" size="sm" className="w-full font-bold bg-amber-600 hover:bg-amber-700">
-                        Resume Exam
+                        {t('student.dashboard.resumeExam')}
                       </Button>
                     </Link>
                   ) : isFailedRetake ? (
                     /* Not completed yet - retake available -> Clickable Retake button */
                     <Link to="/student/examinations" className="block pt-1">
                       <Button variant="primary" size="sm" className="w-full font-bold">
-                        Retake Exam ({cardData?.attemptsLeft || 1} left)
+                        {t('student.dashboard.retakeExamLeft', { left: cardData?.attemptsLeft || 1 })}
                       </Button>
                     </Link>
                   ) : isLocked ? (
                     /* Not completed yet - locked by progress */
                     <Link to="/student/examinations" className="block pt-1">
                       <Button variant="outline" size="sm" disabled className="w-full font-bold">
-                        Locked ({cardData?.progressPercent ?? 0}% sessions done)
+                        {t('student.dashboard.lockedSessionsDone', { percent: cardData?.progressPercent ?? 0 })}
                       </Button>
                     </Link>
                   ) : (
                     /* Not yet completed - Available -> Clickable Start button */
                     <Link to="/student/examinations" className="block pt-1">
                       <Button variant="primary" size="sm" className="w-full font-bold">
-                        Start Exam
+                        {t('student.dashboard.startExam')}
                       </Button>
                     </Link>
                   )}
                 </div>
               );
             })() : (
-              <p className="text-xs text-slate-500">No scheduled exams at this time.</p>
+              <p className="text-xs text-slate-500">{t('student.dashboard.noScheduledExams')}</p>
             )}
           </Card>
 
@@ -803,20 +813,20 @@ export const StudentDashboard: React.FC = () => {
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Trophy className="w-4 h-4 text-amber-500" />
-                <span>Top Learners</span>
+                <span>{t('student.dashboard.topLearners')}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setIsOverallLbOpen(true)}
                 className="text-[11px] font-bold text-[#1b6b3a] dark:text-emerald-400 hover:underline"
               >
-                View full leaderboard
+                {t('student.dashboard.viewFullLeaderboard')}
               </button>
             </div>
 
             {topLearners.length === 0 ? (
               <p className="text-xs text-slate-400 py-3 text-center">
-                Complete courses and assessments to appear on the Top Learners board.
+                {t('student.dashboard.noLeaderboardYet')}
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -845,12 +855,12 @@ export const StudentDashboard: React.FC = () => {
                           {entry.display_name}
                           {entry.is_current_user && (
                             <span className="ml-1 text-[10px] text-[#1b6b3a] dark:text-emerald-400">
-                              (You)
+                              {t('student.dashboard.youTag')}
                             </span>
                           )}
                         </p>
                         <p className="text-[10px] text-slate-500">
-                          {entry.courses_completed} completed • {entry.avg_score}% avg
+                          {entry.courses_completed} {t('status.completed')} • {entry.avg_score}% avg
                         </p>
                       </div>
                     </div>
@@ -862,9 +872,9 @@ export const StudentDashboard: React.FC = () => {
                   if (!myEntry) return null;
                   return (
                     <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                      <span className="text-slate-500 font-medium">Your overall rank</span>
+                      <span className="text-slate-500 font-medium">{t('student.dashboard.yourOverallRank')}</span>
                       <Badge variant="success">
-                        #{myEntry.rank} • {myEntry.courses_completed} completed ({myEntry.avg_score}%)
+                        #{myEntry.rank} • {myEntry.courses_completed} {t('status.completed')} ({myEntry.avg_score}%)
                       </Badge>
                     </div>
                   );
@@ -877,16 +887,16 @@ export const StudentDashboard: React.FC = () => {
           <Card className="p-5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                Recent Announcements
+                {t('student.dashboard.recentAnnouncements')}
               </h3>
               <Link to="/student/notifications" className="text-[11px] font-semibold text-brand-600 hover:underline">
-                View All
+                {t('common.viewAll')}
               </Link>
             </div>
 
             <div className="space-y-3">
               {notifications.length === 0 ? (
-                <p className="text-xs text-slate-400 py-3 text-center">No announcements yet.</p>
+                <p className="text-xs text-slate-400 py-3 text-center">{t('student.dashboard.noAnnouncementsYet')}</p>
               ) : (
                 notifications.slice(0, 4).map((n) => (
                   <div key={n.id} className="text-xs space-y-1">

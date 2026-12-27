@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Award, BookOpen, ShieldAlert } from 'lucide-react';
 import { dataProvider } from '../../lib/dataProvider';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { Course } from '../../types/database';
 import { Button } from '../../components/ui/Button';
@@ -11,6 +12,7 @@ import { CourseGradesPanel } from '../../components/common/CourseGradesPanel';
 
 export const AdminCourseGrades: React.FC = () => {
   const { courseId } = useParams<{ courseId: string }>();
+  const { t } = useLanguage();
   const { canAccessCourse, isLoading: permLoading } = usePermissions();
   const [course, setCourse] = useState<Course | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -31,7 +33,7 @@ export const AdminCourseGrades: React.FC = () => {
         <p>No course selected.</p>
         <Link to="/admin/courses">
           <Button variant="outline" size="sm" className="mt-4">
-            Back to Courses
+            {t('admin.grades.backToCourses')}
           </Button>
         </Link>
       </div>
@@ -43,14 +45,14 @@ export const AdminCourseGrades: React.FC = () => {
       <Card className="p-10 max-w-xl mx-auto text-center space-y-3 border-rose-200 dark:border-rose-900">
         <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto" />
         <h2 className="text-base font-black text-slate-900 dark:text-white">
-          Course Not Assigned
+          {t('admin.grades.courseNotAssigned')}
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          You can only view grades for courses assigned to you.
+          {t('admin.grades.courseNotAssignedDesc')}
         </p>
         <Link to="/admin/courses">
           <Button variant="outline" size="sm">
-            Return to My Courses
+            {t('admin.grades.returnMyCourses')}
           </Button>
         </Link>
       </Card>
@@ -66,13 +68,13 @@ export const AdminCourseGrades: React.FC = () => {
             className="inline-flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-[#1b6b3a] transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Courses</span>
+            <span>{t('admin.grades.backToCourses')}</span>
           </Link>
 
           <div className="flex items-center gap-2">
             {course?.category && <Badge variant="brand">{course.category}</Badge>}
             <Badge variant={course?.is_published ? 'success' : 'warning'}>
-              {course?.is_published ? 'Published' : 'Draft'}
+              {course?.is_published ? t('status.published') : t('status.draft')}
             </Badge>
           </div>
         </div>
@@ -83,11 +85,11 @@ export const AdminCourseGrades: React.FC = () => {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              {isLoading ? 'Loading Course...' : course?.title || 'Course Grades'}
+              {isLoading ? t('admin.grades.loadingCourse') : course?.title || t('admin.courses.gradesBtn')}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5" />
-              <span>Grades Tab • Student Performance &amp; Grading Settings</span>
+              <span>{t('admin.grades.gradesTabSubtitle')}</span>
             </p>
           </div>
         </div>

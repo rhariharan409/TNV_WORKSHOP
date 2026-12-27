@@ -326,7 +326,7 @@ export const Examinations: React.FC = () => {
                 )}
 
                 {/* Exam Metadata Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
                     <span className="text-slate-400 block text-[10px] uppercase font-bold">Duration</span>
                     <span className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1 mt-0.5">
@@ -479,7 +479,7 @@ export const Examinations: React.FC = () => {
             )}
 
             {/* Exam Parameters */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-center">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-center">
               <div>
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">Duration</span>
                 <span className="font-extrabold text-slate-900 dark:text-white text-sm">

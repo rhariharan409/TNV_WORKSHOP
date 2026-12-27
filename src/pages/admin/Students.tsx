@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, Profile } from '../../types/database';
@@ -41,6 +42,7 @@ interface StudentRow {
 
 export const AdminStudents: React.FC = () => {
   const { user, role } = useAuth();
+  const { t } = useLanguage();
   const { isRestrictedAdmin, isAnyAdmin } = usePermissions();
   const canBulkAddStudents =
     isAnyAdmin && ['admin', 'super_admin', 'master_admin'].includes(String(role || user?.role || ''));
@@ -124,16 +126,16 @@ export const AdminStudents: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Student Management
+            {t('admin.students.title')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Displaying students enrolled in your courses ({user?.full_name || 'Admin'}). Multi-course enrollments are grouped per student.
+            {t('admin.students.subtitle', { name: user?.full_name || t('role.admin') })}
           </p>
         </div>
 
         <div className={FORM_BUTTON_GROUP_CLASS}>
           <Badge variant="brand" className="text-xs px-3 py-1 font-bold">
-            Enrolled Students: {studentRows.length}
+            {t('admin.students.enrolledCount', { count: studentRows.length })}
           </Badge>
           {canBulkAddStudents && (
             <Button
@@ -143,7 +145,7 @@ export const AdminStudents: React.FC = () => {
               onClick={() => setBulkAddModalOpen(true)}
               leftIcon={<UserPlus className="w-4 h-4" />}
             >
-              Bulk Add Students
+              {t('admin.students.bulkAddBtn')}
             </Button>
           )}
         </div>
@@ -156,7 +158,7 @@ export const AdminStudents: React.FC = () => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Search by student name, email, college..."
+              placeholder={t('admin.students.searchPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-xs dark:bg-slate-900 dark:border-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
@@ -167,7 +169,7 @@ export const AdminStudents: React.FC = () => {
             value={courseFilter}
             onChange={(e) => setCourseFilter(e.target.value)}
             options={[
-              { value: 'all', label: 'All My Courses' },
+              { value: 'all', label: t('admin.students.allCourses') },
               ...courses.map((c) => ({ value: c.id, label: c.title })),
             ]}
           />
@@ -176,10 +178,10 @@ export const AdminStudents: React.FC = () => {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             options={[
-              { value: 'all', label: 'All Enrollment Statuses' },
-              { value: 'active', label: 'Actively Learning' },
-              { value: 'completed', label: 'Curriculum Completed' },
-              { value: 'pending', label: 'Pending Approval' },
+              { value: 'all', label: t('admin.students.allStatuses') },
+              { value: 'active', label: t('admin.students.statusActive') },
+              { value: 'completed', label: t('admin.students.statusCompleted') },
+              { value: 'pending', label: t('admin.students.statusPending') },
             ]}
           />
         </div>
@@ -191,25 +193,25 @@ export const AdminStudents: React.FC = () => {
           <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
               <tr>
-                <th className="py-3.5 px-4">Student</th>
-                <th className="py-3.5 px-4">College & Contact</th>
-                <th className="py-3.5 px-4">Enrolled Course(s)</th>
-                <th className="py-3.5 px-4">Tracks</th>
-                <th className="py-3.5 px-4">Enrolled Date</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
+                <th className="py-3.5 px-4">{t('admin.students.colStudent')}</th>
+                <th className="py-3.5 px-4">{t('admin.students.colCollegeContact')}</th>
+                <th className="py-3.5 px-4">{t('admin.students.colCourses')}</th>
+                <th className="py-3.5 px-4">{t('admin.students.colTracks')}</th>
+                <th className="py-3.5 px-4">{t('admin.students.colEnrolledDate')}</th>
+                <th className="py-3.5 px-4 text-right">{t('admin.students.colActions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
               {isLoading ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-400">
-                    Loading student directory...
+                    {t('admin.students.loading')}
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
-                    No students found matching your filters for your courses.
+                    {t('admin.students.empty')}
                   </td>
                 </tr>
               ) : (
@@ -230,7 +232,7 @@ export const AdminStudents: React.FC = () => {
                         {row.student.college_name || '—'}
                       </span>
                       <span className="text-[11px] text-slate-400">
-                        {row.student.phone || 'No phone recorded'}
+                        {row.student.phone || t('admin.students.noPhone')}
                       </span>
                     </td>
 
@@ -242,7 +244,7 @@ export const AdminStudents: React.FC = () => {
                             variant={enr.is_completed ? 'success' : 'outline'}
                             className="text-[10px] py-0.5"
                           >
-                            {enr.course?.title || 'Course'}
+                            {enr.course?.title || t('common.course')}
                           </Badge>
                         ))}
                       </div>
@@ -250,7 +252,7 @@ export const AdminStudents: React.FC = () => {
 
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span className="font-bold text-brand-600 dark:text-brand-400">
-                        {row.enrollments.length} {row.enrollments.length === 1 ? 'Course' : 'Courses'}
+                        {row.enrollments.length} {row.enrollments.length === 1 ? t('admin.students.courseSingular') : t('admin.students.coursePlural')}
                       </span>
                     </td>
 
@@ -265,7 +267,7 @@ export const AdminStudents: React.FC = () => {
                         onClick={() => setSelectedStudentForDetails(row)}
                         leftIcon={<Eye className="w-3.5 h-3.5" />}
                       >
-                        Inspect Progress
+                        {t('admin.students.inspectProgress')}
                       </Button>
                     </td>
                   </tr>
@@ -280,35 +282,35 @@ export const AdminStudents: React.FC = () => {
       <Modal
         isOpen={Boolean(selectedStudentForDetails)}
         onClose={() => setSelectedStudentForDetails(null)}
-        title={`Student Profile: ${selectedStudentForDetails?.student.full_name}`}
-        description="Comprehensive course progress, assignments, and curriculum status"
+        title={t('admin.students.modalTitle', { name: selectedStudentForDetails?.student.full_name || '' })}
+        description={t('admin.students.modalDesc')}
         maxWidth="lg"
       >
         <div className="space-y-6 text-xs max-h-[70vh] overflow-y-auto pr-2">
           {/* Student Info Box */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
             <div>
-              <span className="text-slate-400 block mb-0.5">Email:</span>
+              <span className="text-slate-400 block mb-0.5">{t('admin.students.emailLabel')}</span>
               <span className="font-bold text-slate-900 dark:text-white truncate block">
                 {selectedStudentForDetails?.student.email}
               </span>
             </div>
             <div>
-              <span className="text-slate-400 block mb-0.5">Phone:</span>
+              <span className="text-slate-400 block mb-0.5">{t('admin.students.phoneLabel')}</span>
               <span className="font-bold text-slate-900 dark:text-white">
                 {selectedStudentForDetails?.student.phone || '—'}
               </span>
             </div>
             <div>
-              <span className="text-slate-400 block mb-0.5">College:</span>
+              <span className="text-slate-400 block mb-0.5">{t('admin.students.collegeLabel')}</span>
               <span className="font-bold text-slate-900 dark:text-white truncate block">
                 {selectedStudentForDetails?.student.college_name || '—'}
               </span>
             </div>
             <div>
-              <span className="text-slate-400 block mb-0.5">Enrolled Tracks:</span>
+              <span className="text-slate-400 block mb-0.5">{t('admin.students.tracksLabel')}</span>
               <span className="font-bold text-brand-600 dark:text-brand-400">
-                {selectedStudentForDetails?.enrollments.length} Courses
+                {selectedStudentForDetails?.enrollments.length} {t('admin.students.coursePlural')}
               </span>
             </div>
           </div>
@@ -316,7 +318,7 @@ export const AdminStudents: React.FC = () => {
           {/* Enrolled Courses Breakdown */}
           <div className="space-y-4">
             <h4 className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">
-              Enrolled Courses & Academic Progression
+              {t('admin.students.breakdownTitle')}
             </h4>
 
             {selectedStudentForDetails?.enrollments.map((enr) => (
@@ -330,18 +332,18 @@ export const AdminStudents: React.FC = () => {
                       {enr.course?.title}
                     </h5>
                     <p className="text-[11px] text-slate-400">
-                      Enrolled on: {formatDate(enr.enrolled_at)}
+                      {t('admin.students.enrolledOnLabel', { date: formatDate(enr.enrolled_at) })}
                     </p>
                   </div>
 
                   <Badge variant={enr.is_completed ? 'success' : 'brand'}>
-                    {enr.is_completed ? 'COMPLETED' : 'IN PROGRESS'}
+                    {enr.is_completed ? t('admin.students.badgeCompleted') : t('admin.students.badgeInProgress')}
                   </Badge>
                 </div>
 
                 <div className="space-y-1.5">
                   <div className="flex justify-between items-center text-[11px]">
-                    <span className="text-slate-500">Course Session Progress:</span>
+                    <span className="text-slate-500">{t('admin.students.progressLabel')}</span>
                     <span className="font-bold text-slate-900 dark:text-white">
                       {enr.progress_percentage}%
                     </span>
@@ -354,7 +356,7 @@ export const AdminStudents: React.FC = () => {
 
           <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
             <Button variant="outline" size="sm" onClick={() => setSelectedStudentForDetails(null)}>
-              Close
+              {t('common.close')}
             </Button>
           </div>
         </div>

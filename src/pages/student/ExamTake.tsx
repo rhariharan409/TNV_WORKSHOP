@@ -383,7 +383,7 @@ export const ExamTake: React.FC = () => {
           </div>
 
           {/* Scoreboard Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-md mx-auto p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-w-md mx-auto p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
             <div>
               <span className="text-[10px] uppercase font-bold text-slate-400 block">Marks Scored</span>
               <span className="text-xl font-black text-slate-900 dark:text-white">
@@ -821,13 +821,13 @@ export const ExamTake: React.FC = () => {
                 </span>
                 <button
                   onClick={() => setMobilePaletteOpen(false)}
-                  className="text-xs font-bold text-slate-500"
+                  className="min-h-[44px] px-3 inline-flex items-center text-xs font-bold text-slate-500"
                 >
                   Close
                 </button>
               </div>
 
-              <div className="grid grid-cols-6 gap-2">
+              <div className="grid grid-cols-5 sm:grid-cols-6 gap-2">
                 {questions.map((q, idx) => {
                   const isCurrent = currentIdx === idx;
                   const isAnswered = answers[q.id] !== undefined;

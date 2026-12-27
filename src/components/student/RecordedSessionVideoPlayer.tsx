@@ -157,7 +157,7 @@ export const RecordedSessionVideoPlayer: React.FC<RecordedSessionVideoPlayerProp
 
   return (
     <Card className="overflow-hidden border-slate-200 dark:border-slate-800 shadow-xl bg-white dark:bg-slate-900 rounded-2xl">
-      <div className="relative aspect-video w-full bg-black flex items-center justify-center min-h-[440px] sm:min-h-[500px] lg:min-h-[580px] xl:min-h-[660px]">
+      <div className="relative aspect-video w-full bg-black flex items-center justify-center min-h-[200px] sm:min-h-[340px] lg:min-h-[580px] xl:min-h-[660px]">
         {isDirectVideo ? (
           <video
             key={videoUrl}

@@ -179,7 +179,7 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
         {parseResult && (
           <div className="space-y-4">
             {/* Summary Strip */}
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                 <span className="text-[10px] font-bold uppercase text-slate-400 block">
                   Total Participants
@@ -223,7 +223,7 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
                   No uploaded participant emails matched enrolled students in this course.
                 </div>
               ) : (
-                <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="max-h-56 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 dark:bg-slate-800 text-[10px] uppercase font-bold text-slate-500 sticky top-0">
                       <tr>
@@ -279,7 +279,7 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
                   <AlertTriangle className="w-4 h-4 text-amber-600" />
                   <span>Row-Wise Errors &amp; Unmatched Rows ({parseResult.unmatched.length} — skipped on save)</span>
                 </h4>
-                <div className="max-h-40 overflow-y-auto rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20">
+                <div className="max-h-40 overflow-auto rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-amber-100/60 dark:bg-amber-950/50 text-[10px] uppercase font-bold text-amber-800 dark:text-amber-300 sticky top-0">
                       <tr>

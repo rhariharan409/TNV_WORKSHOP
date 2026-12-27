@@ -6,6 +6,7 @@ import {
   isCourseGradeNotStarted,
 } from '../../lib/gradingUtils.js';
 import { useToast } from '../../context/ToastContext';
+import { useLanguage } from '../../context/LanguageContext';
 import {
   CourseStudentGrade,
   GradeBand,
@@ -53,6 +54,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
   courseTitle,
 }) => {
   const { showToast } = useToast();
+  const { t } = useLanguage();
 
   const [grades, setGrades] = useState<CourseStudentGrade[]>([]);
   const [config, setConfig] = useState<GradingConfig>(() =>
@@ -237,10 +239,10 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
         <div>
           <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Award className="w-5 h-5 text-[#1b6b3a] dark:text-emerald-400" />
-            <span>Student Grades &amp; Weighting</span>
+            <span>{t('admin.grades.panelTitle')}</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Missing components (e.g. courses without quizzes or recorded attendance) automatically redistribute weight. Results stay provisional until course completion.
+            {t('admin.grades.panelSubtitle')}
           </p>
         </div>
 
@@ -252,7 +254,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
             onClick={openSettingsModal}
             leftIcon={<Sliders className="w-3.5 h-3.5" />}
           >
-            Grading Settings
+            {t('admin.grades.gradingSettingsBtn')}
           </Button>
           <Button
             type="button"
@@ -262,56 +264,60 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
             onClick={handleExportCSV}
             leftIcon={<Download className="w-3.5 h-3.5" />}
           >
-            Export CSV
+            {t('admin.paid.exportCsv')}
           </Button>
         </div>
       </div>
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Card className="p-4 rounded-2xl border-slate-200 dark:border-slate-800 space-y-1">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase text-slate-500">
-            <span>Enrolled Students</span>
+            <span>{t('admin.grades.kpiEnrolledStudents')}</span>
             <Users className="w-4 h-4 text-slate-400" />
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white">{grades.length}</div>
-          <p className="text-[11px] text-slate-500">{summary.finalCount} finalized</p>
+          <p className="text-[11px] text-slate-500">{t('admin.grades.finalizedCount', { count: summary.finalCount })}</p>
         </Card>
 
         <Card className="p-4 rounded-2xl border-slate-200 dark:border-slate-800 space-y-1">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase text-slate-500">
-            <span>Average Score</span>
+            <span>{t('admin.grades.kpiAverageScore')}</span>
             <TrendingUp className="w-4 h-4 text-[#1b6b3a] dark:text-emerald-400" />
           </div>
           <div className="text-2xl font-black text-[#1b6b3a] dark:text-emerald-400">
             {summary.avg}%
           </div>
-          <p className="text-[11px] text-slate-500">Weighted overall score</p>
+          <p className="text-[11px] text-slate-500">{t('admin.grades.weightedScore')}</p>
         </Card>
 
         <Card className="p-4 rounded-2xl border-slate-200 dark:border-slate-800 space-y-1">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase text-slate-500">
-            <span>Passing Rate</span>
+            <span>{t('admin.grades.kpiPassingRate')}</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white">
             {summary.passRate}%
           </div>
           <p className="text-[11px] text-slate-500">
-            {summary.passedCount} meeting {config.pass_mark}% pass mark
+            {t('admin.grades.meetingPassMark', { count: summary.passedCount, passMark: config.pass_mark })}
           </p>
         </Card>
 
         <Card className="p-4 rounded-2xl border-slate-200 dark:border-slate-800 space-y-1">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase text-slate-500">
-            <span>Configured Weights</span>
+            <span>{t('admin.grades.kpiConfiguredWeights')}</span>
             <Sliders className="w-4 h-4 text-amber-500" />
           </div>
           <div className="text-xs font-bold text-slate-800 dark:text-slate-200 leading-snug pt-0.5">
-            Exam {config.weights.exams}% • Assign {config.weights.assignments}% • Quiz{' '}
-            {config.weights.quizzes}% • Att {config.weights.attendance}%
+            {t('admin.grades.weightsSummary', {
+              exams: config.weights.exams,
+              assignments: config.weights.assignments,
+              quizzes: config.weights.quizzes,
+              attendance: config.weights.attendance,
+            })}
           </div>
-          <p className="text-[11px] text-slate-500">Pass mark: {config.pass_mark}%</p>
+          <p className="text-[11px] text-slate-500">{t('admin.grades.passMarkLabel', { passMark: config.pass_mark })}</p>
         </Card>
       </div>
 
@@ -322,7 +328,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
           <Input
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search student name or email..."
+            placeholder={t('admin.grades.searchStudentPlaceholder')}
             className="pl-9 text-xs"
           />
         </div>
@@ -331,11 +337,11 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as any)}
           options={[
-            { value: 'all', label: 'All Statuses' },
-            { value: 'passed', label: 'Passed Only' },
-            { value: 'failed', label: 'Below Pass Mark / F' },
-            { value: 'provisional', label: 'Provisional (In Progress)' },
-            { value: 'final', label: 'Finalized (Course Completed)' },
+            { value: 'all', label: t('admin.grades.allStatuses') },
+            { value: 'passed', label: t('admin.grades.statusPassedOnly') },
+            { value: 'failed', label: t('admin.grades.statusFailedOnly') },
+            { value: 'provisional', label: t('admin.grades.statusProvisional') },
+            { value: 'final', label: t('admin.grades.statusFinalized') },
           ]}
         />
 
@@ -343,8 +349,8 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
           value={gradeFilter}
           onChange={(e) => setGradeFilter(e.target.value)}
           options={[
-            { value: 'all', label: 'All Grade Letters' },
-            ...uniqueLetters.map((lbl) => ({ value: lbl, label: `Grade ${lbl}` })),
+            { value: 'all', label: t('admin.grades.allGradeLetters') },
+            ...uniqueLetters.map((lbl) => ({ value: lbl, label: t('admin.grades.gradeOption', { letter: lbl }) })),
           ]}
         />
       </div>
@@ -352,15 +358,15 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
       {/* Student Grades Table / Mobile Cards */}
       <Card className="overflow-hidden border-slate-200 dark:border-slate-800 rounded-2xl">
         {isLoading ? (
-          <div className="p-10 text-center text-xs text-slate-500">Calculating student grades...</div>
+          <div className="p-10 text-center text-xs text-slate-500">{t('admin.grades.calculating')}</div>
         ) : filteredGrades.length === 0 ? (
           <div className="p-10 text-center space-y-2">
             <Award className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
             <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
-              No matching student grade records
+              {t('admin.grades.noMatchingTitle')}
             </p>
             <p className="text-xs text-slate-500">
-              Enrolled students appear here automatically once enrolled in this course.
+              {t('admin.grades.noMatchingDesc')}
             </p>
           </div>
         ) : (
@@ -370,15 +376,15 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/80 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 dark:border-slate-800">
                   <tr>
-                    <th className="p-3.5">Student</th>
-                    <th className="p-3.5 text-center">Progress</th>
-                    <th className="p-3.5 text-center">Exam</th>
-                    <th className="p-3.5 text-center">Assignments</th>
-                    <th className="p-3.5 text-center">Quizzes</th>
-                    <th className="p-3.5 text-center">Attendance</th>
-                    <th className="p-3.5 text-center">Final Score</th>
-                    <th className="p-3.5 text-center">Grade</th>
-                    <th className="p-3.5 text-right">Status</th>
+                    <th className="p-3.5">{t('admin.dashboard.colStudent')}</th>
+                    <th className="p-3.5 text-center">{t('admin.dashboard.colProgress')}</th>
+                    <th className="p-3.5 text-center">{t('admin.grades.colExam')}</th>
+                    <th className="p-3.5 text-center">{t('admin.dashboard.colAssignments')}</th>
+                    <th className="p-3.5 text-center">{t('admin.grades.colQuizzes')}</th>
+                    <th className="p-3.5 text-center">{t('admin.grades.colAttendance')}</th>
+                    <th className="p-3.5 text-center">{t('admin.grades.colFinalScore')}</th>
+                    <th className="p-3.5 text-center">{t('admin.grades.colGrade')}</th>
+                    <th className="p-3.5 text-right">{t('admin.paid.colStatus')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -401,7 +407,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                           <span className="text-slate-400">—</span>
                         ) : isCourseGradeAwaitingFinalExam(row) ? (
                           <span className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold italic">
-                            Not attempted
+                            {t('admin.grades.notAttempted')}
                           </span>
                         ) : (
                           <span className="font-semibold">{row.exam_pct}%</span>
@@ -423,7 +429,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                       </td>
                       <td className="p-3.5 text-center">
                         {row.attendance_pct === null ? (
-                          <span className="text-[11px] text-slate-400 italic">Not counted</span>
+                          <span className="text-[11px] text-slate-400 italic">{t('admin.grades.notCounted')}</span>
                         ) : (
                           <span className="font-semibold">{row.attendance_pct}%</span>
                         )}
@@ -433,9 +439,9 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                       </td>
                       <td className="p-3.5 text-center">
                         {isCourseGradeAwaitingFinalExam(row) ? (
-                          <Badge variant="warning">Attend Final Exam</Badge>
+                          <Badge variant="warning">{t('admin.grades.attendFinalExam')}</Badge>
                         ) : isCourseGradeNotStarted(row) ? (
-                          <Badge variant="outline">Not Started</Badge>
+                          <Badge variant="outline">{t('status.not_started')}</Badge>
                         ) : (
                           <Badge variant={getGradeBadgeVariant(row.grade_letter, row.passed)}>
                             {row.grade_letter}
@@ -446,11 +452,11 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                         <div className="inline-flex flex-col items-end gap-1">
                           {isCourseGradeAwaitingFinalExam(row) ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                              <Clock className="w-3 h-3" /> Final Exam Pending
+                              <Clock className="w-3 h-3" /> {t('admin.grades.finalExamPending')}
                             </span>
                           ) : isCourseGradeNotStarted(row) ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                              <Clock className="w-3 h-3" /> Not Started
+                              <Clock className="w-3 h-3" /> {t('status.not_started')}
                             </span>
                           ) : (
                             <span
@@ -465,12 +471,12 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                               ) : (
                                 <XCircle className="w-3 h-3" />
                               )}
-                              {row.passed ? 'Passed' : 'Failed'}
+                              {row.passed ? t('status.passed') : t('status.failed')}
                             </span>
                           )}
                           {row.is_provisional && !isCourseGradeNotStarted(row) && !isCourseGradeAwaitingFinalExam(row) && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                              <Clock className="w-2.5 h-2.5" /> Provisional
+                              <Clock className="w-2.5 h-2.5" /> {t('admin.grades.provisional')}
                             </span>
                           )}
                         </div>
@@ -494,9 +500,9 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {isCourseGradeAwaitingFinalExam(row) ? (
-                        <Badge variant="warning">Attend Final Exam</Badge>
+                        <Badge variant="warning">{t('admin.grades.attendFinalExam')}</Badge>
                       ) : isCourseGradeNotStarted(row) ? (
-                        <Badge variant="outline">Not Started</Badge>
+                        <Badge variant="outline">{t('status.not_started')}</Badge>
                       ) : (
                         <Badge variant={getGradeBadgeVariant(row.grade_letter, row.passed)}>
                           {row.grade_letter} ({row.final_score}%)
@@ -505,49 +511,49 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl">
                     <div>
-                      <span className="text-slate-400">Exam:</span>{' '}
+                      <span className="text-slate-400">{t('admin.grades.colExam')}:</span>{' '}
                       <span className="font-bold">
                         {isCourseGradeAwaitingFinalExam(row)
-                          ? 'Pending'
+                          ? t('status.pending')
                           : row.exam_pct === null
                           ? '—'
                           : `${row.exam_pct}%`}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-400">Assign:</span>{' '}
+                      <span className="text-slate-400">{t('admin.dashboard.colAssignments')}:</span>{' '}
                       <span className="font-bold">
                         {row.assignment_pct === null ? '—' : `${row.assignment_pct}%`}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-400">Quiz:</span>{' '}
+                      <span className="text-slate-400">{t('admin.grades.colQuizzes')}:</span>{' '}
                       <span className="font-bold">{row.quiz_pct === null ? '—' : `${row.quiz_pct}%`}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400">Att:</span>{' '}
+                      <span className="text-slate-400">{t('admin.grades.colAttendance')}:</span>{' '}
                       <span className="font-bold">
-                        {row.attendance_pct === null ? 'Not counted' : `${row.attendance_pct}%`}
+                        {row.attendance_pct === null ? t('admin.grades.notCounted') : `${row.attendance_pct}%`}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] text-slate-500">
-                      Progress: <strong>{Math.round(row.progress_percentage)}%</strong>
+                      {t('admin.dashboard.colProgress')}: <strong>{Math.round(row.progress_percentage)}%</strong>
                     </span>
                     <div className="flex items-center gap-1.5">
                       {isCourseGradeAwaitingFinalExam(row) ? (
-                        <Badge variant="warning">Final Exam Pending</Badge>
+                        <Badge variant="warning">{t('admin.grades.finalExamPending')}</Badge>
                       ) : isCourseGradeNotStarted(row) ? (
-                        <Badge variant="outline">Not Started</Badge>
+                        <Badge variant="outline">{t('status.not_started')}</Badge>
                       ) : (
                         <>
-                          {row.is_provisional && <Badge variant="warning">Provisional</Badge>}
+                          {row.is_provisional && <Badge variant="warning">{t('admin.grades.provisional')}</Badge>}
                           <Badge variant={row.passed ? 'success' : 'destructive'}>
-                            {row.passed ? 'Passed' : 'Failed'}
+                            {row.passed ? t('status.passed') : t('status.failed')}
                           </Badge>
                         </>
                       )}
@@ -564,8 +570,8 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
       <Modal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        title="Grading Settings"
-        description="Configure component weights (must total 100%), pass mark, and grade letter thresholds."
+        title={t('admin.grades.modalTitle')}
+        description={t('admin.grades.modalDesc')}
         maxWidth="lg"
       >
         <form onSubmit={handleSaveSettings} className="space-y-5">
@@ -579,7 +585,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                Component Weights (%)
+                {t('admin.grades.componentWeightsTitle')}
               </h4>
               <span
                 className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
@@ -588,14 +594,14 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                     : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
                 }`}
               >
-                Total: {weightTotal}% / 100%
+                {t('admin.grades.totalPercentLabel', { total: weightTotal })}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                  Exams (%)
+                  {t('admin.grades.examsPct')}
                 </label>
                 <Input
                   type="number"
@@ -610,7 +616,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
               </div>
               <div>
                 <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                  Assignments (%)
+                  {t('admin.grades.assignmentsPct')}
                 </label>
                 <Input
                   type="number"
@@ -625,7 +631,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
               </div>
               <div>
                 <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                  Quizzes (%)
+                  {t('admin.grades.quizzesPct')}
                 </label>
                 <Input
                   type="number"
@@ -640,7 +646,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
               </div>
               <div>
                 <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                  Attendance (%)
+                  {t('admin.grades.attendancePct')}
                 </label>
                 <Input
                   type="number"
@@ -659,7 +665,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
           {/* Pass Mark */}
           <div className="max-w-xs">
             <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200 block mb-1">
-              Pass Mark (%)
+              {t('admin.grades.passMarkLabel', { passMark: '%' }).replace('%', '').trim()}
             </label>
             <Input
               type="number"
@@ -674,9 +680,9 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
           {/* Grade Bands */}
           <div className="space-y-2">
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-              Grade Bands (Minimum Score %)
+              {t('admin.grades.gradeBandsTitle')}
             </h4>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {draftBands.map((band, idx) => (
                 <div
                   key={idx}
@@ -719,12 +725,12 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
               onClick={handleResetDefaults}
               leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
             >
-              Reset Defaults
+              {t('admin.grades.resetDefaultsBtn')}
             </Button>
 
             <div className="flex items-center gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setIsSettingsOpen(false)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -733,7 +739,7 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
                 isLoading={isSavingSettings}
                 disabled={Math.round(weightTotal * 100) / 100 !== 100}
               >
-                Save Settings
+                {t('admin.grades.saveSettingsBtn')}
               </Button>
             </div>
           </div>

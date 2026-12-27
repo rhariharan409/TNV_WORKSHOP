@@ -827,7 +827,7 @@ export const CourseView: React.FC = () => {
               <div className="flex items-center gap-2 min-w-0">
                 <Link
                   to="/student/my-courses"
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 flex items-center gap-1 font-bold text-xs shrink-0"
+                  className="min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 gap-1 font-bold text-xs shrink-0"
                   title="Return to My Courses"
                 >
                   <ArrowLeft className="w-4 h-4" />

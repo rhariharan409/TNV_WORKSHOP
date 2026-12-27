@@ -14,6 +14,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { exportToCSV } from '../../lib/csvExport';
@@ -38,6 +39,7 @@ function getExpectedRupees(p: Payment): number {
 
 export const PaidCourseEnrollmentsPage: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const {
     can,
     isMasterAdmin,
@@ -311,12 +313,12 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
             <CreditCard className="w-7 h-7 text-[#1b6b3a]" />
-            <span>Paid Course Enrollments</span>
+            <span>{t('admin.paid.title')}</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             {canApprove
-              ? 'Verify reference codes & received amounts in your bank statement before approving student access.'
-              : 'View paid course enrollment submissions and verification status for your assigned courses.'}
+              ? t('admin.paid.subtitleCanApprove')
+              : t('admin.paid.subtitleViewOnly')}
           </p>
         </div>
 
@@ -327,7 +329,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
           disabled={filteredPayments.length === 0}
           leftIcon={<Download className="w-4 h-4 text-[#1b6b3a]" />}
         >
-          Export CSV
+          {t('admin.paid.exportCsv')}
         </Button>
       </div>
 
@@ -338,7 +340,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
             {bannerMsg}
           </span>
           <button onClick={() => setBannerMsg(null)} className="text-emerald-700 underline text-[11px]">
-            Dismiss
+            {t('common.dismiss')}
           </button>
         </div>
       )}
@@ -354,9 +356,9 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
         {(
           [
-            { key: 'pending', label: 'Pending Approval', count: counts.pending, icon: Clock },
-            { key: 'approved', label: 'Approved', count: counts.approved, icon: CheckCircle2 },
-            { key: 'rejected', label: 'Rejected', count: counts.rejected, icon: XCircle },
+            { key: 'pending', label: t('admin.paid.tabPending'), count: counts.pending, icon: Clock },
+            { key: 'approved', label: t('admin.paid.tabApproved'), count: counts.approved, icon: CheckCircle2 },
+            { key: 'rejected', label: t('admin.paid.tabRejected'), count: counts.rejected, icon: XCircle },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -395,7 +397,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Search student name, email, ref code, or UTR..."
+              placeholder={t('admin.paid.searchPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
@@ -406,7 +408,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
             value={courseFilter}
             onChange={(e) => setCourseFilter(e.target.value)}
             options={[
-              { value: 'all', label: 'All Courses' },
+              { value: 'all', label: t('admin.paid.allCourses') },
               ...courses.map((c) => ({ value: c.id, label: c.title })),
             ]}
           />
@@ -427,7 +429,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                 onClick={() => setDateFilter('')}
                 className="text-xs font-bold text-slate-500 hover:text-slate-800 px-2"
               >
-                Clear
+                {t('common.clear')}
               </button>
             )}
           </div>
@@ -440,17 +442,17 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
           <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
               <tr>
-                <th className="py-3.5 px-4">Student</th>
-                <th className="py-3.5 px-4">Contact</th>
-                <th className="py-3.5 px-4">Course</th>
-                <th className="py-3.5 px-4">Expected</th>
-                <th className="py-3.5 px-4">Ref Code / UTR</th>
-                <th className="py-3.5 px-4">Submitted</th>
-                <th className="py-3.5 px-4 text-center">Screenshot</th>
-                <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4">Approved By / Info</th>
+                <th className="py-3.5 px-4">{t('admin.paid.colStudent')}</th>
+                <th className="py-3.5 px-4">{t('admin.paid.colContact')}</th>
+                <th className="py-3.5 px-4">{t('admin.paid.colCourse')}</th>
+                <th className="py-3.5 px-4">{t('admin.paid.colExpected')}</th>
+                <th className="py-3.5 px-4">{t('admin.paid.colRefUtr')}</th>
+                <th className="py-3.5 px-4">{t('admin.paid.colSubmitted')}</th>
+                <th className="py-3.5 px-4 text-center">{t('admin.paid.colScreenshot')}</th>
+                <th className="py-3.5 px-4">{t('admin.paid.colStatus')}</th>
+                <th className="py-3.5 px-4">{t('admin.paid.colApprovedInfo')}</th>
                 {activeTab === 'pending' && canApprove && (
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-4 text-right">{t('admin.paid.colActions')}</th>
                 )}
               </tr>
             </thead>
@@ -458,13 +460,20 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
               {isLoading ? (
                 <tr>
                   <td colSpan={10} className="py-10 text-center text-slate-400">
-                    Loading paid course enrollments...
+                    {t('admin.paid.loading')}
                   </td>
                 </tr>
               ) : filteredPayments.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="py-12 text-center text-slate-400">
-                    No {activeTab} paid course enrollments match the selected filters.
+                    {t('admin.paid.empty', {
+                      tab:
+                        activeTab === 'pending'
+                          ? t('admin.paid.tabPending')
+                          : activeTab === 'approved'
+                          ? t('admin.paid.tabApproved')
+                          : t('admin.paid.tabRejected'),
+                    })}
                   </td>
                 </tr>
               ) : (
@@ -482,7 +491,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                     >
                       <td className="py-3.5 px-4">
                         <span className="font-bold text-slate-900 dark:text-white block">
-                          {p.student?.full_name || 'Student'}
+                          {p.student?.full_name || t('common.student')}
                         </span>
                       </td>
 
@@ -491,13 +500,13 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                           {p.student?.email || '—'}
                         </span>
                         <span className="text-[11px] text-slate-400">
-                          {p.student?.phone || 'No phone'}
+                          {p.student?.phone || t('admin.paid.noPhone')}
                         </span>
                       </td>
 
                       <td className="py-3.5 px-4">
                         <span className="font-bold text-slate-900 dark:text-white block max-w-[180px] truncate">
-                          {p.course?.title || 'Course'}
+                          {p.course?.title || t('common.course')}
                         </span>
                       </td>
 
@@ -544,10 +553,10 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                             className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1b6b3a] hover:underline"
                           >
                             <ImageIcon className="w-3.5 h-3.5" />
-                            View
+                            {t('common.view')}
                           </button>
                         ) : (
-                          <span className="text-[11px] text-slate-400">No file</span>
+                          <span className="text-[11px] text-slate-400">{t('common.noFile')}</span>
                         )}
                       </td>
 
@@ -558,19 +567,19 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                       <td className="py-3.5 px-4 text-[11px]">
                         {p.status === 'rejected' ? (
                           <span className="text-rose-600 dark:text-rose-400">
-                            {p.rejection_reason || p.admin_notes || 'Rejected'}
+                            {p.rejection_reason || p.admin_notes || t('status.rejected')}
                           </span>
                         ) : p.approved_at || p.verified_at ? (
                           <div>
                             <span className="font-bold text-slate-800 dark:text-slate-200 block">
-                              {p.approver?.full_name || 'Verified Admin'}
+                              {p.approver?.full_name || t('admin.paid.verifiedAdmin')}
                             </span>
                             <span className="text-slate-400">
                               {formatDate(p.approved_at || p.verified_at)}
                             </span>
                           </div>
                         ) : (
-                          <span className="text-slate-400">Awaiting review</span>
+                          <span className="text-slate-400">{t('admin.paid.awaitingReview')}</span>
                         )}
                       </td>
 
@@ -584,7 +593,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                             className="bg-[#1b6b3a] hover:bg-[#14532d] text-white font-bold"
                             leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
                           >
-                            Verify &amp; Approve
+                            {t('admin.paid.verifyApproveBtn')}
                           </Button>
                           <Button
                             type="button"
@@ -597,7 +606,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                             className="border-rose-300 text-rose-600 hover:bg-rose-50"
                             leftIcon={<XCircle className="w-3.5 h-3.5" />}
                           >
-                            Reject
+                            {t('admin.paid.rejectBtn')}
                           </Button>
                         </td>
                       )}
@@ -614,7 +623,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
       <Modal
         isOpen={Boolean(zoomedProof)}
         onClose={() => setZoomedProof(null)}
-        title={`Payment Proof — ${zoomedProof?.payment.student?.full_name || 'Student'}`}
+        title={t('admin.paid.proofModalTitle', { name: zoomedProof?.payment.student?.full_name || t('common.student') })}
         description={
           zoomedProof
             ? `${zoomedProof.payment.course?.title || ''} • ₹${getExpectedRupees(
@@ -637,7 +646,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
             </div>
             <div className="flex justify-end">
               <Button variant="outline" size="sm" onClick={() => setZoomedProof(null)}>
-                Close
+                {t('common.close')}
               </Button>
             </div>
           </div>
@@ -648,44 +657,44 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
       <Modal
         isOpen={Boolean(approveTarget)}
         onClose={() => setApproveTarget(null)}
-        title="Verify Bank Receipt & Approve Enrollment"
-        description="Verify in the bank statement, not just the screenshot."
+        title={t('admin.paid.approveModalTitle')}
+        description={t('admin.paid.approveModalDesc')}
         maxWidth="md"
       >
         {approveTarget && (
           <form onSubmit={handleConfirmApprove} className="space-y-4 text-xs">
             <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-bold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>Verify in the bank statement, not just the screenshot.</span>
+              <span>{t('admin.paid.bankWarning')}</span>
             </div>
 
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-1.5">
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Student:</span>
+                <span className="text-slate-500">{t('admin.students.colStudent')}:</span>
                 <span className="font-bold text-slate-900 dark:text-white text-right">
                   {approveTarget.student?.full_name} ({approveTarget.student?.email})
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Course:</span>
+                <span className="text-slate-500">{t('admin.paid.colCourse')}:</span>
                 <span className="font-bold text-slate-900 dark:text-white text-right">
                   {approveTarget.course?.title}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Expected Amount:</span>
+                <span className="text-slate-500">{t('admin.paid.expectedAmountLabel')}</span>
                 <span className="font-black text-[#1b6b3a] text-sm">
                   ₹{getExpectedRupees(approveTarget).toFixed(2)} INR
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Reference Code:</span>
+                <span className="text-slate-500">{t('admin.paid.refCodeLabel')}</span>
                 <span className="font-mono font-bold text-slate-900 dark:text-white">
                   {approveTarget.reference_code || '—'}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">UTR:</span>
+                <span className="text-slate-500">{t('admin.paid.utrLabel')}</span>
                 <span className="font-mono font-bold text-slate-900 dark:text-white">
                   {approveTarget.utr || '—'}
                 </span>
@@ -704,7 +713,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
             )}
 
             <Input
-              label="Enter the amount you see in the bank statement for this reference *"
+              label={t('admin.paid.receivedAmountLabel')}
               type="number"
               step="0.01"
               min="0.01"
@@ -718,8 +727,8 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
             />
 
             <Input
-              label="Verification Notes (Optional, max 500 chars)"
-              placeholder="e.g. Verified in HDFC statement batch #14"
+              label={t('admin.paid.notesLabel')}
+              placeholder={t('admin.paid.notesPlaceholder')}
               maxLength={500}
               value={approveNotes}
               onChange={(e) => setApproveNotes(e.target.value)}
@@ -738,7 +747,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                   onClick={handleSwitchApproveToReject}
                   className="border-rose-300 text-rose-700 hover:bg-rose-100"
                 >
-                  Reject / Request correction
+                  {t('admin.paid.rejectCorrectionBtn')}
                 </Button>
               </div>
             )}
@@ -751,13 +760,13 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                 className="mt-0.5 rounded border-emerald-400 text-[#1b6b3a] focus:ring-[#1b6b3a]"
               />
               <span className="font-bold text-emerald-900 dark:text-emerald-200">
-                I confirm ₹{getExpectedRupees(approveTarget).toLocaleString('en-IN')} was received in the bank account.
+                {t('admin.paid.confirmCheckbox', { amount: getExpectedRupees(approveTarget).toLocaleString('en-IN') })}
               </span>
             </label>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <Button type="button" variant="outline" size="sm" onClick={() => setApproveTarget(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -768,7 +777,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                 leftIcon={<ShieldCheck className="w-4 h-4" />}
                 className="bg-[#1b6b3a] hover:bg-[#14532d] text-white font-bold"
               >
-                Approve &amp; Unlock Course
+                {t('admin.paid.approveUnlockBtn')}
               </Button>
             </div>
           </form>
@@ -779,22 +788,22 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
       <Modal
         isOpen={Boolean(rejectTarget)}
         onClose={() => setRejectTarget(null)}
-        title="Reject / Request Payment Correction"
-        description="Provide a clear reason so the student can resubmit valid payment proof."
+        title={t('admin.paid.rejectModalTitle')}
+        description={t('admin.paid.rejectModalDesc')}
         maxWidth="md"
       >
         {rejectTarget && (
           <form onSubmit={handleConfirmReject} className="space-y-4 text-xs">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                Rejection Reason *
+                {t('admin.paid.rejectReasonLabel')}
               </label>
               <textarea
                 rows={3}
                 maxLength={500}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="e.g. Amount mismatched / UTR not found in bank statement..."
+                placeholder={t('admin.paid.rejectReasonPlaceholder')}
                 className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                 required
               />
@@ -802,7 +811,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <Button type="button" variant="outline" size="sm" onClick={() => setRejectTarget(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -812,7 +821,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                 disabled={!rejectReason.trim()}
                 className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
               >
-                Confirm Rejection
+                {t('admin.paid.confirmRejectBtn')}
               </Button>
             </div>
           </form>

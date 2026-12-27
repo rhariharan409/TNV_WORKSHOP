@@ -64,15 +64,17 @@
   border-color: var(--sp-border) !important;
 }
 
-/* View-switch buttons ("Switch to Student View", "Switch to Instructor View", "Open Admin Console") & footer card */
+/* View-switch buttons ("Switch to Student View", "Switch to Instructor View", "Open Admin Console"), mobile drawer controls & footer card */
 .dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside a[class*="bg-[#0e4624]"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside button[class*="bg-[#0e4624]"],
 .dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside div[class*="bg-[#082e17]"] {
   background-color: var(--sp-surface) !important;
   border-color: var(--sp-border) !important;
   color: var(--sp-text) !important;
 }
 
-.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside a[class*="bg-[#0e4624]"]:hover {
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside a[class*="bg-[#0e4624]"]:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside button[class*="bg-[#0e4624]"]:hover {
   background-color: #2c3035 !important;
 }
 

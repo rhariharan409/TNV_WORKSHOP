@@ -10,12 +10,18 @@ import {
 } from '../lib/localization';
 import { TRANSLATIONS, TranslationKey } from '../i18n/translations';
 
+export type TranslationParams = Record<string, string | number | null | undefined>;
+
 interface LanguageContextType {
   language: SupportedLanguage;
   languageMeta: LanguageOption;
   languages: LanguageOption[];
   setLanguage: (lang: SupportedLanguage) => void;
-  t: (key: TranslationKey, fallback?: string) => string;
+  t: (
+    key: TranslationKey,
+    varsOrFallback?: TranslationParams | string,
+    fallback?: string
+  ) => string;
 }
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
@@ -28,6 +34,14 @@ function readSavedLanguage(): SupportedLanguage {
   } catch {
     return DEFAULT_LANGUAGE;
   }
+}
+
+function interpolateTemplate(template: string, params?: TranslationParams): string {
+  if (!params) return template;
+  return template.replace(/\{(\w+)\}/g, (_match, token) => {
+    const val = params[token];
+    return val === undefined || val === null ? '' : String(val);
+  });
 }
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -49,9 +63,26 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const t = useCallback(
-    (key: TranslationKey, fallback?: string): string => {
+    (
+      key: TranslationKey,
+      varsOrFallback?: TranslationParams | string,
+      fallback?: string
+    ): string => {
       const dict = TRANSLATIONS[language] || TRANSLATIONS.en;
-      return dict[key] || TRANSLATIONS.en[key] || fallback || key;
+      const params =
+        typeof varsOrFallback === 'object' && varsOrFallback !== null
+          ? varsOrFallback
+          : undefined;
+      const resolvedFallback =
+        typeof varsOrFallback === 'string' ? varsOrFallback : fallback;
+
+      const raw = dict[key] || TRANSLATIONS.en[key] || resolvedFallback || '';
+      if (!raw) {
+        // Last resort: return English key lookup or readable tail if missing at runtime
+        const enFallback = TRANSLATIONS.en[key];
+        return enFallback ? interpolateTemplate(enFallback, params) : String(key).split('.').pop() || '';
+      }
+      return interpolateTemplate(raw, params);
     },
     [language]
   );

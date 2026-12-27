@@ -263,23 +263,23 @@ export const LandingPage: React.FC = () => {
               </p>
 
               {/* CTA Buttons */}
-              <div className="flex flex-wrap items-center gap-3.5 pt-1">
-                <Link to="/register">
+              <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3.5 pt-1">
+                <Link to="/register" className="w-full sm:w-auto">
                   <Button
                     variant="yellow"
                     size="lg"
-                    className="rounded-full"
+                    className="w-full sm:w-auto rounded-full"
                     rightIcon={<ArrowRight className="w-4 h-4" />}
                   >
                     {t('landing.startLearning')}
                   </Button>
                 </Link>
 
-                <a href="/#courses" onClick={scrollToCourses}>
+                <a href="/#courses" onClick={scrollToCourses} className="w-full sm:w-auto">
                   <Button
                     variant="outline"
                     size="lg"
-                    className="rounded-full bg-transparent dark:bg-transparent border-2 border-white/80 dark:border-white/80 text-white dark:text-white font-bold hover:bg-white/10 dark:hover:bg-white/10 hover:text-white focus:ring-white focus:ring-offset-0"
+                    className="w-full sm:w-auto rounded-full bg-transparent dark:bg-transparent border-2 border-white/80 dark:border-white/80 text-white dark:text-white font-bold hover:bg-white/10 dark:hover:bg-white/10 hover:text-white focus:ring-white focus:ring-offset-0"
                   >
                     {t('landing.exploreCourses')}
                   </Button>
@@ -288,7 +288,7 @@ export const LandingPage: React.FC = () => {
             </div>
 
             {/* Right Column: Interactive Palm-Leaf Manuscript (stacks underneath on mobile) */}
-            <div className="lg:col-span-6 flex justify-center lg:justify-end">
+            <div className="lg:col-span-6 flex justify-center lg:justify-end min-w-0">
               <PalmLeafBook pages={HERO_BOOK_PAGES} />
             </div>
           </div>
@@ -298,7 +298,7 @@ export const LandingPage: React.FC = () => {
         {/* Slim Stats Strip below Hero */}
         <div className="bg-tnv-green-dark/90 border-t border-white/20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-2.5">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
               {heroStats.map((stat) => (
                 <div key={stat.value} className="space-y-0.5">
                   <p className="font-sans text-lg sm:text-xl font-extrabold text-brand-yellow tracking-normal">
@@ -795,7 +795,7 @@ export const LandingPage: React.FC = () => {
                           value={verifyCertId}
                           onChange={(e) => setVerifyCertId(e.target.value)}
                           placeholder={t('how.verifyPlaceholder')}
-                          className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-300 bg-white text-[15px] text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-[#1b6b3a] focus:ring-2 focus:ring-[#1b6b3a]/25"
+                          className="w-full min-h-[44px] h-11 pl-10 pr-4 rounded-xl border border-slate-300 bg-white text-base lg:text-[15px] text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-[#1b6b3a] focus:ring-2 focus:ring-[#1b6b3a]/25"
                         />
                       </div>
                       <Button

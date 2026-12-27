@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedRoleLabel } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -9,6 +11,7 @@ import { CheckCircle2, Trophy, AlertCircle } from 'lucide-react';
 
 export const ProfilePage: React.FC = () => {
   const { user, refreshProfile } = useAuth();
+  const { t } = useLanguage();
 
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -59,12 +62,12 @@ export const ProfilePage: React.FC = () => {
   return (
     <div className="max-w-3xl mx-auto space-y-8">
       <div>
-        <Badge variant="brand">Academic Record</Badge>
+        <Badge variant="brand">{t('student.profile.badge')}</Badge>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1">
-          Student Profile & Credentials
+          {t('student.profile.title')}
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Your official academic details are used for certificate generation and college attendance validation.
+          {t('student.profile.subtitle')}
         </p>
       </div>
 
@@ -77,14 +80,14 @@ export const ProfilePage: React.FC = () => {
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">{user?.full_name}</h2>
             <p className="text-xs text-slate-500">{user?.email}</p>
             <span className="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-              {user?.role ? user.role.replace(/_/g, ' ') : 'Student'}
+              {user?.role ? getLocalizedRoleLabel(user.role, t) : t('role.student')}
             </span>
           </div>
         </div>
 
         {saved && (
           <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" /> Profile details saved successfully.
+            <CheckCircle2 className="w-4 h-4" /> {t('student.profile.savedMsg')}
           </div>
         )}
 
@@ -97,13 +100,13 @@ export const ProfilePage: React.FC = () => {
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
-              label="Full Name (Printed on Certificate)"
+              label={t('student.profile.fullNameLabel')}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
             />
             <Input
-              label="Phone Number (WhatsApp Channel)"
+              label={t('student.profile.phoneLabel')}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               required
@@ -112,13 +115,13 @@ export const ProfilePage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
-              label="College / Institute Name"
+              label={t('student.profile.collegeLabel')}
               value={collegeName}
               onChange={(e) => setCollegeName(e.target.value)}
               required
             />
             <Input
-              label="Department / Degree"
+              label={t('student.profile.deptLabel')}
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
               required
@@ -126,7 +129,7 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           <Input
-            label="Year of Study"
+            label={t('student.profile.yearLabel')}
             value={yearOfStudy}
             onChange={(e) => setYearOfStudy(e.target.value)}
             required
@@ -140,10 +143,10 @@ export const ProfilePage: React.FC = () => {
                 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 cursor-pointer"
               >
                 <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
-                <span>Show me on leaderboard</span>
+                <span>{t('student.profile.leaderboardLabel')}</span>
               </label>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Other students will see your first name and last initial only.
+                {t('student.profile.leaderboardDesc')}
               </p>
             </div>
 
@@ -157,7 +160,7 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           <Button type="submit" variant="primary" size="md" isLoading={isSaving}>
-            Save Profile Information
+            {t('student.profile.saveBtn')}
           </Button>
         </form>
       </Card>
