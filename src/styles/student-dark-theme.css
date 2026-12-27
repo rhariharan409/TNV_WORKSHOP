@@ -1,0 +1,457 @@
+/* ==========================================================================
+   Portal Dark Theme ("Graphite + Gold") Override
+   Additive dark-mode-only stylesheet scoped to student, admin (admin /
+   super_admin / master_admin), and instructor portals via [data-portal].
+   Light mode, layout, copy, public pages, and logic are untouched.
+   ========================================================================== */
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]),
+.dark body:has([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) {
+  --sp-bg: #101112;
+  --sp-sidebar: #151719;
+  --sp-card: #1b1d20;
+  --sp-surface: #25282c;
+  --sp-border: #34383e;
+  --sp-text: #eceeef;
+  --sp-text-muted: #a8adb4;
+  --sp-green: #5fd396;
+  --sp-green-btn: #1f7a47;
+  --sp-green-btn-hover: #258d53;
+  --sp-green-btn-text: #ffffff;
+  --sp-gold: #f5c518;
+  --sp-gold-hover: #e6b800;
+  --sp-gold-ink: #1b1602;
+}
+
+.dark body:has([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) {
+  background-color: var(--sp-bg);
+  color: var(--sp-text);
+  color-scheme: dark;
+}
+
+/* Custom dark scrollbar inside portals */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) ::-webkit-scrollbar-thumb {
+  background-color: var(--sp-border);
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) ::-webkit-scrollbar-thumb:hover {
+  background-color: #4a5058;
+}
+
+/* 1. Page & Shell Backgrounds (#101112) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]).bg-slate-950,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .bg-slate-950,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-950 {
+  background-color: var(--sp-bg) !important;
+  color: var(--sp-text);
+}
+
+/* 2. Portals Sidebar (#151719, active bar #f5c518, active tile #25282c) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside {
+  background-color: var(--sp-sidebar) !important;
+  border-color: var(--sp-border) !important;
+  color: var(--sp-text) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside > div {
+  border-color: var(--sp-border) !important;
+}
+
+/* Switcher strips & profile footer containers inside Sidebars */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside div[class*="bg-[#0a3a1d]"] {
+  background-color: var(--sp-sidebar) !important;
+  border-color: var(--sp-border) !important;
+}
+
+/* View-switch buttons ("Switch to Student View", "Switch to Instructor View", "Open Admin Console") & footer card */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside a[class*="bg-[#0e4624]"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside div[class*="bg-[#082e17]"] {
+  background-color: var(--sp-surface) !important;
+  border-color: var(--sp-border) !important;
+  color: var(--sp-text) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside a[class*="bg-[#0e4624]"]:hover {
+  background-color: #2c3035 !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside span[class*="text-[#f5c518]"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside svg[class*="text-[#f5c518]"] {
+  color: var(--sp-gold) !important;
+}
+
+/* AdminSidebar gold badge avatar */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside div[class*="bg-[#f5c518]"].rounded-full {
+  background-color: var(--sp-gold) !important;
+  color: var(--sp-gold-ink) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside [class*="text-emerald-300"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside [class*="text-emerald-200"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside [class*="text-emerald-100"] {
+  color: var(--sp-text-muted) !important;
+}
+
+/* Sidebar nav links */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside nav a {
+  color: var(--sp-text-muted) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside nav a:hover {
+  background-color: var(--sp-surface) !important;
+  color: var(--sp-text) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside nav a:hover svg {
+  color: var(--sp-text) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside nav a[aria-current="page"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside nav a[class*="bg-[#09351a]"] {
+  background-color: var(--sp-surface) !important;
+  color: var(--sp-text) !important;
+  border-left-color: var(--sp-gold) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside nav a[aria-current="page"] svg,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside nav a[aria-current="page"] span.rounded-full {
+  color: var(--sp-gold) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside nav a[aria-current="page"] span.rounded-full {
+  background-color: var(--sp-gold) !important;
+}
+
+/* Sidebar close / logout icon buttons */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) aside button:hover {
+  background-color: var(--sp-surface) !important;
+  color: var(--sp-text) !important;
+}
+
+/* 3. Top Headers (DashboardHeader & CourseView sticky header) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) header {
+  background-color: rgba(21, 23, 25, 0.94) !important;
+  border-color: var(--sp-border) !important;
+}
+
+/* Header view-switch pills (Student View / Instructor View / Admin Console) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) header a.dark\:bg-slate-800 {
+  background-color: var(--sp-surface) !important;
+  border: 1px solid var(--sp-border) !important;
+  color: var(--sp-text) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) header a.dark\:bg-slate-800:hover {
+  background-color: #2e3238 !important;
+}
+
+/* 4. Cards, Stat Cards, Course Overview Boxes, Popups, Modals & Dropdown Panels (#1b1d20) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-emerald-950\/25,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-900:not([data-preserve-surface="true"]),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-900\/95,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-900\/90,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-900\/70,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .bg-white:not(img):not([data-preserve-surface="true"]):not([data-preserve-surface="true"] *) {
+  background-color: var(--sp-card) !important;
+}
+
+/* Modal overlay backdrop */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .fixed.inset-0[class*="bg-slate-900/"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .fixed.inset-0[class*="bg-slate-950/"] {
+  background-color: rgba(10, 11, 12, 0.78) !important;
+}
+
+/* Gradient hero/card surfaces (Welcome banners, Doubts WhatsApp card, Leaderboard/Role highlights) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) [class*="dark:from-"]:not([data-preserve-surface="true"]):not([data-preserve-surface="true"] *) {
+  background-image: none !important;
+  background-color: var(--sp-card) !important;
+}
+
+/* 5. Inner Tiles, Course Overview Stat Wells, Filters (#25282c) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .bg-slate-50:not([data-portal]):not([data-preserve-surface="true"]):not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .bg-slate-100:not([data-preserve-surface="true"]):not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-800,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-800\/30,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-800\/40,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-800\/50,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-800\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-800\/70,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-800\/80,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-900\/30,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-900\/40,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-900\/50,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-slate-900\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-emerald-950\/20,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-brand-950\/20,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .bg-\[\#eef3f8\]:not(button) {
+  background-color: var(--sp-surface) !important;
+}
+
+/* Subtle hover inside inner tiles, table rows & dropdown items */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:hover\:bg-slate-800:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:hover\:bg-slate-800\/60:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:hover\:bg-slate-800\/30:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:hover\:bg-slate-800\/20:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:hover\:bg-slate-700:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .hover\:bg-emerald-50\/30:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .hover\:bg-slate-50\/50:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .hover\:bg-slate-50\/60:hover {
+  background-color: var(--sp-surface) !important;
+}
+
+/* 6. Borders & Dividers (#34383e) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-slate-800,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-slate-800\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-slate-700,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-slate-700\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-slate-700\/80,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-slate-600,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-emerald-800\/40,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-emerald-800\/45,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-emerald-800\/50,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-emerald-800\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-emerald-800\/70,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-emerald-800\/80,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-emerald-900\/40,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-emerald-900\/50,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-emerald-900\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-emerald-700\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-brand-900,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-brand-900\/50,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:border-brand-900\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .border-slate-100:not([class*="border-l-[#"]):not([class*="border-t-"]):not([data-preserve-surface="true"]):not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .border-slate-200:not([class*="border-l-[#"]):not([class*="border-t-"]):not([data-preserve-surface="true"]):not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .border-slate-200\/80:not([class*="border-l-[#"]):not([data-preserve-surface="true"]):not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .border-slate-200\/90:not([class*="border-l-[#"]):not([data-preserve-surface="true"]):not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:divide-slate-800 > :not([hidden]) ~ :not([hidden]),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:divide-slate-800\/40 > :not([hidden]) ~ :not([hidden]),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:divide-slate-800\/60 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--sp-border) !important;
+}
+
+/* Preserve Card green & gold left accent stripes */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) [class*="border-l-[#1b6b3a]"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) [class*="border-l-emerald-"] {
+  border-left-color: var(--sp-green-btn) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) [class*="border-l-[#f5c518]"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) [class*="border-l-amber-"] {
+  border-left-color: var(--sp-gold) !important;
+}
+
+/* 7. Main & Secondary Text (#eceeef / #a8adb4) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) h1:not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) h2:not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) h3:not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) h4:not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-white,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-slate-100,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-slate-200,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .text-slate-900:not([class*="bg-[#f5c518]"]):not([class*="bg-[#f5c518]"] *):not([data-preserve-surface="true"]):not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .text-slate-800:not([class*="bg-[#f5c518]"]):not([class*="bg-[#f5c518]"] *):not([data-preserve-surface="true"]):not([data-preserve-surface="true"] *) {
+  color: var(--sp-text) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .text-slate-400:not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .text-slate-500:not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .text-slate-600:not([data-preserve-surface="true"] *):not([class*="bg-[#f5c518]"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-slate-300,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-slate-400,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-slate-500 {
+  color: var(--sp-text-muted) !important;
+}
+
+/* 8. Forms, Inputs, Selects, Textareas & DateTimePicker (#25282c fill, #34383e border, #eceeef text) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) select,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) textarea {
+  background-color: var(--sp-surface) !important;
+  border: 1px solid var(--sp-border) !important;
+  color: var(--sp-text) !important;
+  color-scheme: dark;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) input::placeholder,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) textarea::placeholder {
+  color: var(--sp-text-muted) !important;
+  opacity: 0.85;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) select:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) textarea:hover {
+  border-color: #4b515a !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) select:focus,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) textarea:focus {
+  background-color: var(--sp-surface) !important;
+  border-color: var(--sp-green) !important;
+  box-shadow: 0 0 0 2px rgba(95, 211, 150, 0.22) !important;
+  outline: none !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) input[aria-invalid="true"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) select[aria-invalid="true"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) textarea[aria-invalid="true"] {
+  border-color: #fb7185 !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) input:disabled,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) select:disabled,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) textarea:disabled {
+  background-color: #1e2024 !important;
+  border-color: var(--sp-border) !important;
+  color: var(--sp-text-muted) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) select option {
+  background-color: var(--sp-card);
+  color: var(--sp-text);
+}
+
+/* 9. Tables */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) table {
+  border-color: var(--sp-border) !important;
+  color: var(--sp-text) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) thead,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) th {
+  background-color: var(--sp-surface) !important;
+  color: var(--sp-text-muted) !important;
+  border-color: var(--sp-border) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) tbody,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) td {
+  background-color: var(--sp-card);
+  color: var(--sp-text);
+  border-color: var(--sp-border) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) tbody tr:hover td {
+  background-color: var(--sp-surface) !important;
+}
+
+/* 10. Progress Bars (track #34383e, fill #5fd396) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .sp-progress-track {
+  background-color: var(--sp-border) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .sp-progress-fill {
+  background-color: var(--sp-green) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .sp-progress-fill[data-variant="warning"] {
+  background-color: var(--sp-gold) !important;
+}
+
+/* 11. Green Text, Links & Ticks (#5fd396) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .text-brand-600:not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-brand-400,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-brand-300,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-emerald-400,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-emerald-300,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-emerald-200,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .text-emerald-600:not(button):not(.rounded-full):not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .text-\[\#1b6b3a\]:not(button):not([class*="bg-[#1b6b3a]"]):not([data-preserve-surface="true"] *) {
+  color: var(--sp-green) !important;
+}
+
+/* Keep icons crisp white when inside solid green badge/circle/button */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) [class*="bg-[#1b6b3a]"] svg,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .bg-emerald-600 svg,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .bg-brand-600 svg {
+  color: var(--sp-green-btn-text) !important;
+}
+
+/* Icon wells with emerald/green tint */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-emerald-950\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-emerald-950\/50,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-emerald-950\/40,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-brand-950\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-brand-950\/50,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-brand-950\/40,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-brand-950\/30 {
+  background-color: rgba(95, 211, 150, 0.14) !important;
+  border-color: rgba(95, 211, 150, 0.32) !important;
+}
+
+/* 12. Green Buttons & Avatars (#1f7a47 with #ffffff text) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button[class*="bg-[#1b6b3a]"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) a[class*="bg-[#1b6b3a]"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button.bg-emerald-600,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) a.bg-emerald-600,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button.bg-brand-600,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) div[class*="bg-[#1b6b3a]"].rounded-full,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) div[class*="bg-[#1b6b3a]"].rounded-2xl {
+  background-color: var(--sp-green-btn) !important;
+  color: var(--sp-green-btn-text) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button[class*="bg-[#1b6b3a]"]:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) a[class*="bg-[#1b6b3a]"]:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button.bg-emerald-600:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) a.bg-emerald-600:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button.bg-brand-600:hover {
+  background-color: var(--sp-green-btn-hover) !important;
+}
+
+/* Secondary & Outline buttons in Graphite */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button.dark\:bg-slate-800 {
+  background-color: var(--sp-surface) !important;
+  border-color: var(--sp-border) !important;
+  color: var(--sp-text) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button.dark\:bg-slate-800:hover {
+  background-color: #2e3238 !important;
+}
+
+/* 13. Gold Accents & Gold Buttons (#f5c518 with #1b1602 text) */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) a[class*="bg-[#f5c518]"],
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button[class*="bg-[#f5c518]"] {
+  background-color: var(--sp-gold) !important;
+  color: var(--sp-gold-ink) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) a[class*="bg-[#f5c518]"] *,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button[class*="bg-[#f5c518]"] * {
+  color: var(--sp-gold-ink) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) a[class*="bg-[#f5c518]"]:hover,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) button[class*="bg-[#f5c518]"]:hover {
+  background-color: var(--sp-gold-hover) !important;
+}
+
+/* Pending items, amber badges, warning banners, exam alerts */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-amber-950\/60,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-amber-950\/50,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-amber-950\/40,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-amber-950\/30,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-amber-950\/20,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-amber-900\/50,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:bg-amber-900\/60 {
+  background-color: rgba(245, 197, 24, 0.14) !important;
+  border-color: rgba(245, 197, 24, 0.4) !important;
+}
+
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .text-amber-500:not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .text-amber-600:not([data-preserve-surface="true"] *),
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-amber-400,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-amber-300,
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) .dark\:text-amber-200 {
+  color: var(--sp-gold) !important;
+}
+
+/* Preserve readable white QR wrapper on PaidCoursePayPage and paper certificates in CertificateRenderer */
+.dark :is([data-portal="student"], [data-portal="admin"], [data-portal="instructor"]) [data-preserve-surface="true"].bg-white {
+  background-color: #ffffff !important;
+  border-color: var(--sp-border) !important;
+}

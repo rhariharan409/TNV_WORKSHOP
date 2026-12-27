@@ -120,6 +120,7 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
   if (usesUploadedOverlay) {
     return (
       <div
+        data-preserve-surface="true"
         className={cn(
           'relative rounded-3xl shadow-2xl overflow-hidden print:shadow-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800',
           className
@@ -203,6 +204,7 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
 
   return (
     <div
+      data-preserve-surface="true"
       className={cn(
         'relative w-full rounded-[24px] text-center shadow-xl overflow-hidden transition-all duration-300 text-slate-900',
         compact ? 'p-5 sm:p-7' : 'p-6 sm:p-10',

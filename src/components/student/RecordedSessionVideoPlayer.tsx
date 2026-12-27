@@ -214,9 +214,9 @@ export const RecordedSessionVideoPlayer: React.FC<RecordedSessionVideoPlayerProp
           )}
         </div>
 
-        <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden relative">
+        <div className="sp-progress-track w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden relative">
           <div
-            className={`h-full transition-all duration-300 ${
+            className={`sp-progress-fill h-full ${
               isCompleted || pct >= 80 ? 'bg-emerald-600' : 'bg-[#1b6b3a]'
             }`}
             style={{ width: `${pct}%` }}

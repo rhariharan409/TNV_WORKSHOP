@@ -278,9 +278,9 @@ export const Examinations: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
+                    <div className="sp-progress-track w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
                       <div
-                        className="bg-brand-600 h-full rounded-full transition-all duration-500"
+                        className="sp-progress-fill bg-brand-600 h-full rounded-full"
                         style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
                       ></div>
                     </div>

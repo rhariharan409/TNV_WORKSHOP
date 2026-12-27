@@ -18,7 +18,9 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   size = 'md',
   variant = 'brand',
 }) => {
-  const percentage = Math.min(Math.max(Math.round((value / max) * 100), 0), 100);
+  const safeMax = Number.isFinite(Number(max)) && Number(max) > 0 ? Number(max) : 100;
+  const safeValue = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const percentage = Math.min(Math.max(Math.round((safeValue / safeMax) * 100), 0), 100);
 
   const sizes = {
     sm: 'h-1.5',
@@ -40,9 +42,16 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
           <span>{percentage}%</span>
         </div>
       )}
-      <div className={cn('w-full rounded-full bg-slate-100 overflow-hidden dark:bg-slate-800', sizes[size])}>
+      <div
+        role="progressbar"
+        aria-valuenow={percentage}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className={cn('sp-progress-track w-full rounded-full bg-slate-100 overflow-hidden dark:bg-slate-800', sizes[size])}
+      >
         <div
-          className={cn('h-full rounded-full transition-all duration-500 ease-out', variants[variant])}
+          data-variant={variant}
+          className={cn('sp-progress-fill h-full rounded-full', variants[variant])}
           style={{ width: `${percentage}%` }}
         />
       </div>

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
-import { Feedback } from '../../types/database';
+import { Course, Feedback } from '../../types/database';
 import { formatDate } from '../../lib/utils';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -36,11 +38,12 @@ type IssueCategoryType = (typeof ISSUE_CATEGORIES)[number];
 
 export const FeedbackPage: React.FC = () => {
   const { user } = useAuth();
+  const { language } = useLanguage();
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [category, setCategory] = useState<IssueCategoryType>('Technical Issue');
   const [subject, setSubject] = useState<string>('');
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
-  const [enrolledCourses, setEnrolledCourses] = useState<{ id: string; title: string }[]>([]);
+  const [allCourses, setAllCourses] = useState<Course[]>([]);
   const [description, setDescription] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState('');
@@ -54,16 +57,31 @@ export const FeedbackPage: React.FC = () => {
   const loadData = async () => {
     if (!user?.id) return;
     try {
-      const [list, enrs] = await Promise.all([
+      const [list, enrs, publishedCourses] = await Promise.all([
         dataProvider.getFeedbacks(user.id),
         dataProvider.getStudentCourseEnrollments(user.id).catch(() => []),
+        dataProvider.getCourses({ publishedOnly: true }).catch(() => []),
       ]);
       setFeedbacks(list);
-      const courses = (enrs || []).map((e: any) => ({
-        id: e.course_id,
-        title: e.course?.title || 'Enrolled Course',
-      }));
-      setEnrolledCourses(courses);
+      const courseMap = new Map<string, Course>();
+      for (const c of publishedCourses || []) {
+        if (c?.id) courseMap.set(c.id, c);
+      }
+      for (const e of enrs || []) {
+        const rawC = Array.isArray((e as any).course) ? (e as any).course[0] : (e as any).course;
+        const cId = e.course_id || rawC?.id;
+        if (cId && !courseMap.has(cId)) {
+          courseMap.set(cId, {
+            ...(rawC || {}),
+            id: cId,
+            title: rawC?.title || (e as any).course_title || 'Enrolled Course',
+          } as Course);
+        }
+      }
+      const merged = Array.from(courseMap.values()).sort((a, b) =>
+        (a.title || '').localeCompare(b.title || '')
+      );
+      setAllCourses(merged);
     } catch (e) {
       console.warn('Error loading feedback data:', e);
     } finally {
@@ -149,6 +167,11 @@ export const FeedbackPage: React.FC = () => {
     }
   };
 
+  const localizedCourses = allCourses.map((c) => {
+    const localized = localizeCourse(c, language);
+    return { id: c.id, title: localized.title || c.title || 'Course' };
+  });
+
   const isCourseRelatedCategory = ['Course Content', 'Exam/Quiz', 'Certificate'].includes(category);
 
   return (
@@ -197,12 +220,12 @@ export const FeedbackPage: React.FC = () => {
 
             {isCourseRelatedCategory && (
               <Select
-                label="Related Enrolled Course (Optional)"
+                label="Related Course (Optional)"
                 value={selectedCourseId}
                 onChange={(e) => setSelectedCourseId(e.target.value)}
                 options={[
                   { value: '', label: '-- General / Not Course-Specific --' },
-                  ...enrolledCourses.map((c) => ({
+                  ...localizedCourses.map((c) => ({
                     value: c.id,
                     label: c.title,
                   })),
@@ -224,7 +247,7 @@ export const FeedbackPage: React.FC = () => {
               <option value="" disabled>
                 Select a subject...
               </option>
-              {enrolledCourses.map((c) => (
+              {localizedCourses.map((c) => (
                 <option key={c.id} value={c.title}>
                   {c.title}
                 </option>

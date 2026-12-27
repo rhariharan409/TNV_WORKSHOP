@@ -527,7 +527,10 @@ export const PaidCoursePayPage: React.FC = () => {
           {/* Dynamic QR Code (Level M, 4-module white quiet zone, >= 240px) */}
           <div className="flex flex-col items-center justify-center p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-3">
             {upiLink && !isIntentExpired ? (
-              <div className="p-2 bg-white rounded-2xl shadow-sm border border-slate-200">
+              <div
+                data-preserve-surface="true"
+                className="p-2 bg-white rounded-2xl shadow-sm border border-slate-200"
+              >
                 <QRCodeSVG
                   value={upiLink}
                   size={240}

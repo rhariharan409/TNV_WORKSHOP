@@ -102,7 +102,7 @@ export const PaidEnrollmentGuard: React.FC<PaidEnrollmentGuardProps> = ({ childr
 
   if (isChecking) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-slate-50 dark:bg-slate-950">
+      <div data-portal="student" className="flex h-screen w-full items-center justify-center bg-slate-50 dark:bg-slate-950">
         <div className="flex flex-col items-center gap-3">
           <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#1b6b3a] border-t-transparent" />
           <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
@@ -126,7 +126,7 @@ export const PaidEnrollmentGuard: React.FC<PaidEnrollmentGuardProps> = ({ childr
     enrollment?.status === 'rejected' || latestPayment?.status === 'rejected';
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
+    <div data-portal="student" className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
       <Card className="max-w-md w-full p-6 sm:p-8 text-center space-y-5 border-slate-200 dark:border-slate-800 shadow-lg">
         <div
           className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center ${

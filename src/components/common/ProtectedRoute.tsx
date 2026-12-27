@@ -36,9 +36,20 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   const { can, isLoading: permissionsLoading } = usePermissions();
   const location = useLocation();
 
+  const portalAttr = location.pathname.startsWith('/admin')
+    ? 'admin'
+    : location.pathname.startsWith('/instructor')
+    ? 'instructor'
+    : location.pathname.startsWith('/student')
+    ? 'student'
+    : undefined;
+
   if (isLoading || (requiredPermission && permissionsLoading)) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-slate-50 dark:bg-slate-950">
+      <div
+        data-portal={portalAttr}
+        className="flex h-screen w-full items-center justify-center bg-slate-50 dark:bg-slate-950"
+      >
         <div className="flex flex-col items-center gap-3">
           <div className="h-9 w-9 animate-spin rounded-full border-4 border-brand-600 border-t-transparent"></div>
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest">

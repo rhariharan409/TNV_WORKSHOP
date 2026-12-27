@@ -7,7 +7,10 @@ export const StudentLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
+    <div
+      data-portal="student"
+      className="min-h-screen md:h-screen md:overflow-hidden flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors"
+    >
       <div className="flex flex-1 min-h-screen md:min-h-0 md:h-full relative overflow-x-hidden md:overflow-x-visible">
         <StudentSidebar mobileOpen={sidebarOpen} onCloseMobile={() => setSidebarOpen(false)} />
         <div className="flex-1 flex flex-col min-w-0 w-full md:h-full md:overflow-y-auto">

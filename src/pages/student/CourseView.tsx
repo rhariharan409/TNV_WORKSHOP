@@ -767,34 +767,38 @@ export const CourseView: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="max-w-5xl mx-auto py-24 text-center space-y-4">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-600 border-t-transparent mx-auto"></div>
-        <p className="text-xs text-slate-500 font-extrabold uppercase tracking-wider">
-          Initializing TNV Learning Environment...
-        </p>
+      <div data-portal="student" className="min-h-screen bg-slate-50 dark:bg-slate-950">
+        <div className="max-w-5xl mx-auto py-24 text-center space-y-4">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-600 border-t-transparent mx-auto"></div>
+          <p className="text-xs text-slate-500 font-extrabold uppercase tracking-wider">
+            Initializing TNV Learning Environment...
+          </p>
+        </div>
       </div>
     );
   }
 
   if (!course) {
     return (
-      <div className="max-w-md mx-auto py-24 text-center space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
-          <BookOpen className="w-6 h-6" />
+      <div data-portal="student" className="min-h-screen bg-slate-50 dark:bg-slate-950">
+        <div className="max-w-md mx-auto py-24 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+            <BookOpen className="w-6 h-6" />
+          </div>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Course Not Found</h2>
+          <p className="text-xs text-slate-500">
+            The requested course could not be loaded. Please return to your enrolled courses directory.
+          </p>
+          <Button variant="primary" size="sm" onClick={() => navigate('/student/my-courses')}>
+            Return to My Courses
+          </Button>
         </div>
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Course Not Found</h2>
-        <p className="text-xs text-slate-500">
-          The requested course could not be loaded. Please return to your enrolled courses directory.
-        </p>
-        <Button variant="primary" size="sm" onClick={() => navigate('/student/my-courses')}>
-          Return to My Courses
-        </Button>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-16">
+    <div data-portal="student" className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-16">
       {/* ======================================================== */}
       {/* 1. TOP TNV ACADEMY HEADER BAR (100% Full-Screen View) */}
       {/* ======================================================== */}
@@ -891,9 +895,9 @@ export const CourseView: React.FC = () => {
 
         {/* Progress Bar under Top Header (hidden when 0 modules) */}
         {modules.length > 0 && (
-          <div className="w-full bg-slate-100 dark:bg-slate-800 h-1">
+          <div className="sp-progress-track w-full bg-slate-100 dark:bg-slate-800 h-1">
             <div
-              className="bg-brand-600 h-1 transition-all duration-500 ease-out"
+              className="sp-progress-fill bg-brand-600 h-1"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
