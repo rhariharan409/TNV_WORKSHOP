@@ -1,6 +1,11 @@
 import { jsPDF } from 'jspdf';
 import type { CertificateTemplate } from '../types/database';
 import {
+  CERT_ISSUER_NAME,
+  CERT_ORGANIZATION_NAME,
+  LOGO_MARK,
+} from "../config/brand.js";
+import {
   CERTIFICATE_BASE_DIMENSIONS,
   CERTIFICATE_BASE_POSITIONS,
   drawUploadedTemplateCertificateToPdfDoc,
@@ -10,7 +15,9 @@ import {
   validateUploadedTemplateDimensions,
 } from './certificateBaseLayout.js';
 
-export const DEFAULT_ORGANIZATION_NAME = 'TNV Workshop Academy';
+export const DEFAULT_ORGANIZATION_NAME = CERT_ORGANIZATION_NAME;
+export const CERTIFICATE_ISSUER_DISPLAY = CERT_ISSUER_NAME;
+export const CERTIFICATE_LOGO_PATH = LOGO_MARK;
 export const MAX_CERTIFICATE_PDF_BYTES = 1.85 * 1024 * 1024;
 
 export {
@@ -31,6 +38,9 @@ export interface CertificateOverlayPayload {
   overallScore?: number | string | null;
   grade?: string | null;
   place?: string | null;
+  batchName?: string | null;
+  batchDateRange?: string | null;
+  creditsScore?: string | null;
   templateFilePath?: string | null;
 }
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, LearningMaterial } from '../../types/database';
 import { Card } from '../../components/ui/Card';
@@ -28,6 +29,7 @@ interface InstructorMaterialsProps {
 
 export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ courseId: propCourseId }) => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [searchParams] = useSearchParams();
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>(propCourseId || '');
@@ -107,19 +109,19 @@ export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ course
       const mats = await dataProvider.getLearningMaterials(selectedCourseId);
       setMaterials(mats);
     } catch (err: any) {
-      alert(err.message || 'Failed to save learning material.');
+      alert(err.message || t('instructor.materials.errSaveFailed'));
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDelete = async (id: string, matTitle: string) => {
-    if (!confirm(`Delete learning material "${matTitle}"?`)) return;
+    if (!confirm(t('instructor.materials.confirmDelete', { title: matTitle }))) return;
     try {
       await dataProvider.deleteLearningMaterial(id);
       setMaterials(materials.filter((m) => m.id !== id));
     } catch (err: any) {
-      alert(err.message || 'Failed to delete material.');
+      alert(err.message || t('instructor.materials.errDeleteFailed'));
     }
   };
 
@@ -129,14 +131,14 @@ export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ course
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
-            Course Resources
+            {t('instructor.materials.badge')}
           </span>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5 mt-1">
             <FolderGit2 className="w-7 h-7 text-[#1b6b3a]" />
-            <span>Learning Materials & Notes</span>
+            <span>{t('instructor.materials.title')}</span>
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Upload PDFs, slides, cheat sheets, code links, and lecture notes for your assigned courses.
+            {t('instructor.materials.subtitle')}
           </p>
         </div>
 
@@ -147,7 +149,7 @@ export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ course
           onClick={() => setIsModalOpen(true)}
           leftIcon={<Plus className="w-4 h-4" />}
         >
-          Add Learning Material
+          {t('instructor.materials.addBtn')}
         </Button>
       </div>
 
@@ -155,7 +157,7 @@ export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ course
       {!propCourseId && (
         <div className="flex items-center gap-3">
           <label className="text-xs font-bold text-slate-700 dark:text-slate-300 shrink-0">
-            Filter by Course:
+            {t('instructor.materials.filterCourse')}
           </label>
           <Select
             value={selectedCourseId}
@@ -180,16 +182,16 @@ export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ course
         </div>
       ) : courses.length === 0 ? (
         <Card className="p-12 text-center text-xs text-slate-500">
-          No courses assigned yet. Contact administrator to assign courses.
+          {t('instructor.materials.noCourses')}
         </Card>
       ) : materials.length === 0 ? (
         <Card className="p-12 text-center text-xs text-slate-500 space-y-3">
           <FolderGit2 className="w-10 h-10 text-slate-300 mx-auto" />
           <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">
-            No materials uploaded for this course yet.
+            {t('instructor.materials.emptyTitle')}
           </p>
           <p className="text-slate-400">
-            Click &quot;Add Learning Material&quot; above to attach documents or links for your students.
+            {t('instructor.materials.emptyDesc')}
           </p>
         </Card>
       ) : (
@@ -215,7 +217,7 @@ export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ course
                         rel="noopener noreferrer"
                         className="text-[#1b6b3a] hover:underline flex items-center gap-1"
                       >
-                        <span>Open Link</span>
+                        <span>{t('instructor.materials.openLink')}</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     )}
@@ -226,7 +228,7 @@ export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ course
               <button
                 onClick={() => handleDelete(mat.id, mat.title)}
                 className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                title="Delete material"
+                title={t('instructor.materials.titleDelete')}
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -239,41 +241,41 @@ export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ course
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title="Add Learning Material"
+        title={t('instructor.materials.modalTitle')}
       >
         <div className="space-y-4">
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-              Material Title
+              {t('instructor.materials.titleLabel')}
             </label>
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Session 1 Cheat Sheet & Setup Guide"
+              placeholder={t('instructor.materials.titlePlaceholder')}
               className="text-xs"
             />
           </div>
 
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-              Format Type
+              {t('instructor.materials.formatLabel')}
             </label>
             <Select
               value={type}
               onChange={(e) => setType(e.target.value as any)}
               className="text-xs"
             >
-              <option value="pdf">PDF Document</option>
-              <option value="document">Document / Word</option>
-              <option value="slide">Presentation Slides</option>
-              <option value="code_repo">Code Repository / GitHub</option>
-              <option value="external_link">External Web Link</option>
+              <option value="pdf">{t('instructor.materials.formatPdf')}</option>
+              <option value="document">{t('instructor.materials.formatDoc')}</option>
+              <option value="slide">{t('instructor.materials.formatSlide')}</option>
+              <option value="code_repo">{t('instructor.materials.formatRepo')}</option>
+              <option value="external_link">{t('instructor.materials.formatLink')}</option>
             </Select>
           </div>
 
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-              Resource URL (Google Drive / GitHub / Web link)
+              {t('instructor.materials.urlLabel')}
             </label>
             <Input
               value={url}
@@ -285,7 +287,7 @@ export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ course
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <Button variant="outline" size="sm" onClick={() => setIsModalOpen(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -293,7 +295,7 @@ export const InstructorMaterials: React.FC<InstructorMaterialsProps> = ({ course
               disabled={!title.trim() || !url.trim() || isSaving}
               onClick={handleSaveMaterial}
             >
-              {isSaving ? 'Saving...' : 'Add Material'}
+              {isSaving ? t('admin.courseCreate.saving') : t('instructor.materials.addBtn')}
             </Button>
           </div>
         </div>

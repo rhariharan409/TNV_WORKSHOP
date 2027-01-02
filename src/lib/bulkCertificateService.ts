@@ -1,4 +1,4 @@
-import type { AdminSettings, Certificate, CertificateTemplate, Course, Profile } from '../types/database';
+import type { AdminSettings, Batch, Certificate, CertificateTemplate, Course, Profile } from '../types/database';
 import type { CertificateData } from './certificateGenerator';
 import {
   evaluateCertificateEligibility,
@@ -22,6 +22,10 @@ export interface BulkCandidateInput {
   courseId: string;
   courseTitle: string;
   course?: Partial<Course> | null;
+  batchId?: string | null;
+  batch?: Partial<Batch> | null;
+  creditsEarned?: number | null;
+  includeCreditsScore?: boolean;
   score?: number | null;
   isForceIssued?: boolean;
   allModulesCompleted?: boolean;
@@ -130,6 +134,7 @@ export interface BulkExecutionDeps {
       adminSettings?: Partial<AdminSettings> | null;
       fallbackStudent?: Partial<Profile> | null;
       fallbackCourseTitle?: string;
+      includeCreditsScore?: boolean;
     }
   ) => CertificateData;
   renderPdfBase64: (data: CertificateData) => Promise<string>;
@@ -371,6 +376,10 @@ export async function runBulkCertificateBatch(params: {
 
       const enrichedCert: Certificate = {
         ...certRecord,
+        batch_id: certRecord.batch_id ?? candidate.batchId ?? null,
+        batch: certRecord.batch || (candidate.batch as Batch | undefined),
+        credits_earned:
+          (certRecord as any).credits_earned ?? candidate.creditsEarned ?? undefined,
         student: certRecord.student || (candidate.student as Profile | undefined),
         course: mergedCourse as Course | undefined,
       };
@@ -386,6 +395,7 @@ export async function runBulkCertificateBatch(params: {
           department: candidate.student?.department,
         },
         fallbackCourseTitle: candidate.courseTitle,
+        includeCreditsScore: candidate.includeCreditsScore,
       });
 
       const pdfBase64 = await pdfRenderer(payload);

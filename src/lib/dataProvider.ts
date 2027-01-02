@@ -5,6 +5,7 @@ import {
   forceRefreshSession,
 } from './supabase';
 import { isAuthExpiredError } from './authSession';
+import { CERT_ORGANIZATION_NAME, LOGO_MARK, SITE_NAME } from '../config/brand';
 import { parseGoogleDriveLink } from './utils';
 import { isPlaceholderQuestion } from './csvQuestionParser';
 import { sanitizePaymentText } from './upiLink';
@@ -83,7 +84,26 @@ import {
   CourseLeaderboardEntry,
   OverallLeaderboardEntry,
   CourseCategory,
+  DeliveryMode,
+  Batch,
+  BatchEnrollment,
+  BatchSeatSummary,
+  BatchCatalogItem,
+  BatchDetailResponse,
+  BatchHomeResponse,
+  AdminBatchWithStats,
+  AdminBatchApplicantsResponse,
+  AdminBatchTimelineResponse,
+  StudentBatchCreditsDetail,
+  AdminBatchCreditsOverview,
+  FinalizeBatchPreview,
+  BatchLeaderboardEntry,
+  AdminBatchCertificatesOverview,
+  AdminBatchReportData,
+  BatchRefundQueueItem,
+  SchedulerHealth,
 } from '../types/database';
+import { matchesDeliveryMode } from './batchUtils';
 import { generateUUID } from './utils';
 import {
   DEFAULT_COURSE_CATEGORIES,
@@ -317,7 +337,7 @@ export const dataProvider = {
       slug: workshop.slug || uniqueSlug,
       description: workshop.description || '',
       short_description: workshop.short_description || '',
-      thumbnail_url: workshop.thumbnail_url || '/tnv-logo.png',
+      thumbnail_url: workshop.thumbnail_url || LOGO_MARK,
       duration: workshop.duration || '6 Weeks (36 Hours)',
       instructor_name: workshop.instructor_name || user?.user_metadata?.full_name || 'Course Instructor',
       instructor_title: workshop.instructor_title || 'Chief Architect',
@@ -716,6 +736,7 @@ export const dataProvider = {
       .from('payments')
       .select('*, student:profiles!payments_student_id_fkey(id, full_name, email, phone, college_name, department), course:courses(id, title, slug, price, is_paid, course_code, instructor_name), approver:profiles!payments_approved_by_fkey(id, full_name, email, role)')
       .not('course_id', 'is', null)
+      .is('batch_id', null)
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -799,11 +820,728 @@ export const dataProvider = {
   },
 
   // ==========================================
+  // 3B. BATCH-BASED LEARNING & BATCH PAYMENTS
+  // ==========================================
+  async getBatches(options?: {
+    courseId?: string;
+    status?: string;
+    adminId?: string;
+    instructorId?: string;
+    isSuperAdmin?: boolean;
+  }): Promise<Batch[]> {
+    if (!isSupabaseConfigured()) return [];
+    let q = supabase
+      .from('batches')
+      .select('*, course:courses(id, title, slug, delivery_mode, thumbnail_url, instructor_name, certificate_template_id)')
+      .order('starts_on', { ascending: true });
+
+    if (options?.courseId) q = q.eq('course_id', options.courseId);
+    if (options?.status) q = q.eq('status', options.status);
+
+    const { data, error } = await q;
+    if (error) {
+      throw new Error(`Failed to fetch batches: ${error.message}`);
+    }
+
+    let rows = (data || []).map((row: any) => ({
+      ...row,
+      course: Array.isArray(row.course) ? row.course[0] : row.course,
+    })) as Batch[];
+
+    if (options?.adminId && !options?.isSuperAdmin) {
+      const assignedIds = await this.getAdminAssignedCourseIds(options.adminId);
+      rows = rows.filter((b) => assignedIds.has(b.course_id) || b.created_by === options.adminId);
+    } else if (options?.instructorId) {
+      const assignedCourseIds = new Set(await this.getInstructorAssignedCourseIds(options.instructorId));
+      rows = rows.filter((b) => assignedCourseIds.has(b.course_id));
+    }
+
+    return rows;
+  },
+
+  async getBatchSeatSummary(batchId: string, nowIso?: string): Promise<BatchSeatSummary> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to check batch seats.');
+    }
+    const { data, error } = await supabase.rpc('get_batch_seat_summary', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to check batch seat availability.');
+    }
+    return data as BatchSeatSummary;
+  },
+
+  async enrollInBatch(batchId: string, nowIso?: string): Promise<{
+    success: boolean;
+    code: string;
+    status: string;
+    enrollment_id: string;
+    reserved_until?: string | null;
+    waitlist_position?: number | null;
+    seats_used: number;
+    seats_total: number;
+    message: string;
+  }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to enroll in a batch.');
+    }
+    const { data, error } = await supabase.rpc('enroll_in_batch', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to enroll in batch.');
+    }
+    return data;
+  },
+
+  async cancelBatchEnrollment(batchId: string, reason?: string, nowIso?: string): Promise<{
+    success: boolean;
+    status: string;
+    promoted_count: number;
+    seats_used: number;
+  }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to cancel batch enrollment.');
+    }
+    const { data, error } = await supabase.rpc('cancel_enrollment', {
+      p_batch_id: batchId,
+      p_reason: sanitizePaymentText(reason, 500) || null,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to cancel batch enrollment.');
+    }
+    return data;
+  },
+
+  async getMyBatchEnrollments(studentId: string): Promise<BatchEnrollment[]> {
+    if (!isSupabaseConfigured() || !studentId) return [];
+    const { data, error } = await supabase
+      .from('batch_enrollments')
+      .select('*, batch:batches(*, course:courses(id, title, slug, thumbnail_url, delivery_mode)), payment:payments(*)')
+      .eq('student_id', studentId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw new Error(`Failed to fetch batch enrollments: ${error.message}`);
+    }
+    return (data || []).map((row: any) => ({
+      ...row,
+      batch: Array.isArray(row.batch) ? row.batch[0] : row.batch,
+      payment: Array.isArray(row.payment) ? row.payment[0] : row.payment,
+    })) as BatchEnrollment[];
+  },
+
+  async batchCreatePaymentIntent(batchId: string, nowIso?: string): Promise<PaymentIntentResult> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required for batch payments.');
+    }
+    const { data, error } = await supabase.rpc('batch_create_payment_intent', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Could not start batch payment session.');
+    }
+    return data as PaymentIntentResult;
+  },
+
+  async batchSubmitPaymentProof(
+    paymentId: string,
+    proofPath?: string,
+    utr?: string,
+    nowIso?: string
+  ): Promise<Payment> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to submit batch payment proof.');
+    }
+    const cleanUtr = sanitizePaymentText(utr, 20).replace(/\s+/g, '') || null;
+    const cleanPath = sanitizePaymentText(proofPath, 300) || null;
+    const { data, error } = await supabase.rpc('batch_submit_payment_proof', {
+      p_payment_id: paymentId,
+      p_proof_path: cleanPath,
+      p_utr: cleanUtr,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to submit batch payment proof.');
+    }
+    return data as Payment;
+  },
+
+  async getPaidBatchEnrollments(adminId?: string, instructorId?: string): Promise<Payment[]> {
+    if (!isSupabaseConfigured()) {
+      return [];
+    }
+
+    const { data, error } = await supabase
+      .from('payments')
+      .select('*, student:profiles!payments_student_id_fkey(id, full_name, email, phone, college_name, department), course:courses(id, title, slug, price, is_paid, course_code, instructor_name), batch:batches(id, name, course_id, mode, price, starts_on, timezone), approver:profiles!payments_approved_by_fkey(id, full_name, email, role)')
+      .not('batch_id', 'is', null)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw new Error(`Failed to load paid batch enrollments: ${error.message}`);
+    }
+
+    let rows = (data || []).map((row: any) => ({
+      ...row,
+      batch: Array.isArray(row.batch) ? row.batch[0] : row.batch,
+      course: Array.isArray(row.course) ? row.course[0] : row.course,
+    })) as Payment[];
+
+    if (adminId) {
+      const assignedIds = await this.getAdminAssignedCourseIds(adminId);
+      rows = rows.filter((r) => {
+        const cId = r.course_id || r.batch?.course_id;
+        return Boolean(cId && assignedIds.has(cId));
+      });
+    } else if (instructorId) {
+      const assignedIds = new Set(await this.getInstructorAssignedCourseIds(instructorId));
+      rows = rows.filter((r) => {
+        const cId = r.course_id || r.batch?.course_id;
+        return Boolean(cId && assignedIds.has(cId));
+      });
+    }
+
+    return rows;
+  },
+
+  async batchApprovePayment(
+    paymentId: string,
+    receivedAmountRupees: number,
+    notes?: string,
+    nowIso?: string
+  ): Promise<Payment> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to approve batch payments.');
+    }
+    if (!Number.isFinite(receivedAmountRupees) || receivedAmountRupees <= 0) {
+      throw new Error('Please enter the exact amount received in your bank statement.');
+    }
+    const cleanNotes = sanitizePaymentText(notes, 500) || null;
+    const { data, error } = await supabase.rpc('batch_approve_payment', {
+      p_payment_id: paymentId,
+      p_received_amount: receivedAmountRupees,
+      p_notes: cleanNotes,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to approve batch payment.');
+    }
+    await this.logActivity('batch_payment_approved', 'payment', paymentId, {
+      received_amount: receivedAmountRupees,
+      notes: cleanNotes,
+    });
+    return data as Payment;
+  },
+
+  async batchRejectPayment(
+    paymentId: string,
+    reason: string,
+    nowIso?: string
+  ): Promise<Payment> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to reject batch payments.');
+    }
+    const cleanReason = sanitizePaymentText(reason, 500);
+    if (!cleanReason) {
+      throw new Error('Rejection reason is required.');
+    }
+    const { data, error } = await supabase.rpc('batch_reject_payment', {
+      p_payment_id: paymentId,
+      p_reason: cleanReason,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to reject batch payment.');
+    }
+    await this.logActivity('batch_payment_rejected', 'payment', paymentId, {
+      reason: cleanReason,
+    });
+    return data as Payment;
+  },
+
+  async logActivity(
+    action: string,
+    entityType: string,
+    entityId?: string | null,
+    details?: Record<string, any>
+  ): Promise<void> {
+    if (!isSupabaseConfigured()) return;
+    try {
+      const {
+        data: { user: authUser },
+      } = await supabase.auth.getUser();
+      if (!authUser?.id) return;
+      await supabase.from('activity_logs').insert({
+        user_id: authUser.id,
+        action,
+        entity_type: entityType,
+        entity_id: entityId || null,
+        details: details || {},
+      });
+    } catch {
+      // Non-fatal fallback
+    }
+  },
+
+  async adminGetBatchesWithStats(nowIso?: string): Promise<AdminBatchWithStats[]> {
+    if (!isSupabaseConfigured()) return [];
+    const { data, error } = await supabase.rpc(
+      'admin_get_batches_with_stats',
+      nowIso ? { p_now: nowIso } : {}
+    );
+    if (error) {
+      throw new Error(error.message || 'Failed to load batch management list.');
+    }
+    return Array.isArray(data) ? (data as AdminBatchWithStats[]) : [];
+  },
+
+  async adminUpsertBatch(
+    payload: Record<string, any>,
+    items?: Array<Record<string, any>> | null
+  ): Promise<Batch> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to save batch settings.');
+    }
+    const { data, error } = await supabase.rpc('admin_upsert_batch', {
+      p_payload: payload,
+      p_items: items ?? null,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to save batch settings.');
+    }
+    return data as Batch;
+  },
+
+  async adminCloseBatchEnrollment(batchId: string, nowIso?: string): Promise<Batch> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_close_batch_enrollment', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to close batch enrollment.');
+    }
+    return data as Batch;
+  },
+
+  async adminDuplicateBatch(
+    sourceBatchId: string,
+    newName: string,
+    shiftDays = 7
+  ): Promise<Batch> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_duplicate_batch', {
+      p_source_batch_id: sourceBatchId,
+      p_new_name: newName,
+      p_shift_days: shiftDays,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to duplicate batch.');
+    }
+    return data as Batch;
+  },
+
+  async adminCancelBatch(
+    batchId: string,
+    reason: string,
+    nowIso?: string
+  ): Promise<{ success: boolean; notified_students: number; refund_followup_count: number }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_cancel_batch', {
+      p_batch_id: batchId,
+      p_reason: reason,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to cancel batch.');
+    }
+    return data as any;
+  },
+
+  async adminArchiveBatch(batchId: string): Promise<Batch> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_archive_batch', {
+      p_batch_id: batchId,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to archive batch.');
+    }
+    return data as Batch;
+  },
+
+  async adminDeleteEmptyBatch(batchId: string): Promise<void> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { error } = await supabase.rpc('admin_delete_empty_batch', {
+      p_batch_id: batchId,
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to delete empty batch.');
+    }
+  },
+
+  async adminUpdateBatchSeats(
+    batchId: string,
+    newSeatsTotal: number,
+    nowIso?: string
+  ): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_update_batch_seats', {
+      p_batch_id: batchId,
+      p_new_seats_total: newSeatsTotal,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to update batch seats.');
+    }
+    return data;
+  },
+
+  async adminGetBatchApplicants(
+    batchId: string,
+    nowIso?: string
+  ): Promise<AdminBatchApplicantsResponse> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_get_batch_applicants', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to load batch applicants.');
+    }
+    return data as AdminBatchApplicantsResponse;
+  },
+
+  async adminDecideBatchApplication(
+    enrollmentId: string,
+    decision: 'approve' | 'reject' | 'remove',
+    reason?: string,
+    nowIso?: string
+  ): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_decide_batch_application', {
+      p_enrollment_id: enrollmentId,
+      p_decision: decision,
+      p_reason: reason?.trim() || null,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to update applicant seat.');
+    }
+    return data;
+  },
+
+  async adminAddStudentToBatch(
+    batchId: string,
+    studentEmail: string,
+    overrideCapacity = false,
+    overrideReason?: string,
+    nowIso?: string
+  ): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_add_student_to_batch', {
+      p_batch_id: batchId,
+      p_student_email: studentEmail.trim(),
+      p_override_capacity: overrideCapacity,
+      p_override_reason: overrideReason?.trim() || null,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to add student to batch.');
+    }
+    return data;
+  },
+
+  async getServerTime(): Promise<string> {
+    if (!isSupabaseConfigured()) {
+      return new Date().toISOString();
+    }
+    const { data, error } = await supabase.rpc('get_server_time');
+    if (error || !data) {
+      throw new Error(error?.message || 'Unable to fetch server clock time');
+    }
+    return String(data);
+  },
+
+  async getPublicBatchesCatalog(nowIso?: string): Promise<BatchCatalogItem[]> {
+    if (!isSupabaseConfigured()) return [];
+    const { data, error } = await supabase.rpc(
+      'get_public_batches_catalog',
+      nowIso ? { p_now: nowIso } : {}
+    );
+    if (error) {
+      throw new Error(error.message || 'Failed to load batch catalog.');
+    }
+    return Array.isArray(data) ? (data as BatchCatalogItem[]) : [];
+  },
+
+  async getBatchDetailForStudent(
+    batchId: string,
+    nowIso?: string
+  ): Promise<BatchDetailResponse> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to load batch details.');
+    }
+    const { data, error } = await supabase.rpc('get_batch_detail_for_student', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to load batch details.');
+    }
+    return data as BatchDetailResponse;
+  },
+
+  async getStudentBatchHome(
+    batchId: string,
+    nowIso?: string
+  ): Promise<BatchHomeResponse> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to load batch workspace.');
+    }
+    const { data, error } = await supabase.rpc('get_student_batch_home', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to load Batch Home.');
+    }
+    return data as BatchHomeResponse;
+  },
+
+  async batchGetLiveMeetingLink(
+    liveSessionId: string,
+    nowIso?: string
+  ): Promise<{
+    live_session_id: string;
+    is_open: boolean;
+    opens_at?: string | null;
+    closes_at?: string | null;
+    meeting_link?: string | null;
+  }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to check live class access.');
+    }
+    const { data, error } = await supabase.rpc('batch_get_live_meeting_link', {
+      p_live_session_id: liveSessionId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Unable to verify live class access.');
+    }
+    return data as any;
+  },
+
+  async batchLogJoin(liveSessionId: string, nowIso?: string): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to record live class join.');
+    }
+    const { data, error } = await supabase.rpc('batch_log_join', {
+      p_live_session_id: liveSessionId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Unable to join batch live class.');
+    }
+    return data;
+  },
+
+  async batchSubmitCheckIn(
+    liveSessionId: string,
+    code: string,
+    nowIso?: string
+  ): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to submit check-in code.');
+    }
+    const { data, error } = await supabase.rpc('batch_submit_check_in', {
+      p_live_session_id: liveSessionId,
+      p_code: sanitizePaymentText(code, 20),
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to submit attendance check-in.');
+    }
+    return data;
+  },
+
+  async batchSubmitAssignment(
+    assignmentId: string,
+    submissionText?: string,
+    fileUrl?: string,
+    nowIso?: string
+  ): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to submit batch assignment.');
+    }
+    const { data, error } = await supabase.rpc('batch_submit_assignment', {
+      p_assignment_id: assignmentId,
+      p_submission_text: submissionText?.trim() || null,
+      p_file_url: fileUrl?.trim() || null,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to submit batch assignment.');
+    }
+    return data;
+  },
+
+  async batchGetExamQuestions(examId: string, nowIso?: string): Promise<any[]> {
+    if (!isSupabaseConfigured()) return [];
+    const { data, error } = await supabase.rpc('batch_get_exam_questions', {
+      p_exam_id: examId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Unable to load batch exam questions.');
+    }
+    return Array.isArray(data) ? data : [];
+  },
+
+  async batchStartExam(examId: string, nowIso?: string): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to start batch exam.');
+    }
+    const { data, error } = await supabase.rpc('batch_start_exam', {
+      p_exam_id: examId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Unable to start batch exam.');
+    }
+    return data;
+  },
+
+  async batchSubmitExam(
+    attemptId: string,
+    answers: Record<string, any> | Array<Record<string, any>>,
+    nowIso?: string
+  ): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to submit batch exam.');
+    }
+    const { data, error } = await supabase.rpc('batch_submit_exam', {
+      p_attempt_id: attemptId,
+      p_answers: answers || {},
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Unable to submit batch exam.');
+    }
+    return data;
+  },
+
+  async submitBatchExcuseRequest(
+    batchId: string,
+    batchItemId: string,
+    reason: string
+  ): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to submit excuse request.');
+    }
+    const {
+      data: { user: authUser },
+    } = await supabase.auth.getUser();
+    if (!authUser?.id) {
+      throw new Error('Authentication required.');
+    }
+    const cleanReason = sanitizePaymentText(reason, 600);
+    if (!cleanReason) {
+      throw new Error('Please enter a brief reason for your excuse request.');
+    }
+    const { data, error } = await supabase
+      .from('batch_excuse_requests')
+      .insert({
+        batch_id: batchId,
+        batch_item_id: batchItemId,
+        student_id: authUser.id,
+        reason: cleanReason,
+      })
+      .select()
+      .single();
+    if (error) {
+      throw new Error(error.message || 'Failed to submit excuse request.');
+    }
+    return data;
+  },
+
+  async getStudentBatchCertificates(studentId: string): Promise<Certificate[]> {
+    if (!isSupabaseConfigured() || !studentId) return [];
+    const { data, error } = await supabase
+      .from('certificates')
+      .select('*, student:profiles(id, full_name, email, college_name, department), course:courses(id, title, place, certificate_template_id, delivery_mode), batch:batches(id, name, starts_on, ends_on, timezone, pass_credits)')
+      .eq('student_id', studentId)
+      .not('batch_id', 'is', null)
+      .order('issue_date', { ascending: false });
+
+    if (error) {
+      throw new Error(`Failed to fetch batch certificates: ${error.message}`);
+    }
+
+    const batchIds = Array.from(
+      new Set((data || []).map((r: any) => r.batch_id).filter(Boolean))
+    );
+    const creditsByBatch = new Map<string, number>();
+    if (batchIds.length > 0) {
+      try {
+        const { data: ledgerRows } = await supabase
+          .from('batch_credit_ledger')
+          .select('batch_id, credits_awarded, reason')
+          .eq('student_id', studentId)
+          .in('batch_id', batchIds);
+        (ledgerRows || []).forEach((l: any) => {
+          if (l.reason !== 'excused') {
+            creditsByBatch.set(
+              l.batch_id,
+              (creditsByBatch.get(l.batch_id) || 0) + Number(l.credits_awarded || 0)
+            );
+          }
+        });
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    return (data || []).map((row: any) => ({
+      ...row,
+      course: Array.isArray(row.course) ? row.course[0] : row.course,
+      batch: Array.isArray(row.batch) ? row.batch[0] : row.batch,
+      credits_earned: row.batch_id && creditsByBatch.has(row.batch_id)
+        ? Number((creditsByBatch.get(row.batch_id) || 0).toFixed(2))
+        : null,
+    })) as Certificate[];
+  },
+
+  // ==========================================
   // 4. COURSES, MODULES, SESSIONS & ENROLLMENT (Supabase Connected)
   // ==========================================
-  async getCourses(options?: { workshopId?: string; adminId?: string; publishedOnly?: boolean; isSuperAdmin?: boolean } | string): Promise<Course[]> {
+  async getCourses(options?: { workshopId?: string; adminId?: string; publishedOnly?: boolean; isSuperAdmin?: boolean; deliveryMode?: DeliveryMode | 'all' } | string): Promise<Course[]> {
     if (isSupabaseConfigured()) {
       const opts = typeof options === 'string' ? { workshopId: options } : options || {};
+      const deliveryMode: DeliveryMode | 'all' = opts.deliveryMode ?? 'self_paced';
       let courses: any[] = [];
       try {
         let query = supabase.from('courses').select('*');
@@ -831,6 +1569,9 @@ export const dataProvider = {
       if (opts.publishedOnly) {
         filteredCourses = filteredCourses.filter((c: any) => !isCourseDraft(c));
       }
+      filteredCourses = filteredCourses.filter((c: any) =>
+        matchesDeliveryMode(c, deliveryMode)
+      );
 
       // Fetch enrollment counts and module/session counts (safely selecting course_id)
       const [enrsRes, modsRes, sessRes] = await Promise.all([
@@ -1128,7 +1869,7 @@ export const dataProvider = {
         duration_hours: parsedDurationHours,
         category: course.category || 'Cloud Computing',
         level: course.level || 'all_levels',
-        thumbnail_url: course.thumbnail_url || '/tnv-logo.png',
+        thumbnail_url: course.thumbnail_url || LOGO_MARK,
         created_by: user?.id || null,
         status: course.status || (course.is_published ? 'published' : 'draft'),
         published_at: course.is_published ? new Date().toISOString() : null,
@@ -1790,11 +2531,18 @@ export const dataProvider = {
     throw new Error('Supabase is not configured');
   },
 
-  async getCourseEnrollments(courseId?: string, studentId?: string, adminId?: string): Promise<CourseEnrollment[]> {
+  async getCourseEnrollments(
+    courseId?: string,
+    studentId?: string,
+    adminId?: string,
+    deliveryMode: DeliveryMode | 'all' = 'self_paced'
+  ): Promise<CourseEnrollment[]> {
     if (!studentId && getCurrentUserRole() === 'instructor') {
       const json = await getInstructorData();
       if (json?.enrollments) {
-        let results = json.enrollments as CourseEnrollment[];
+        let results = (json.enrollments as CourseEnrollment[]).filter((e) =>
+          matchesDeliveryMode(e, deliveryMode)
+        );
         if (courseId) {
           results = results.filter((e: any) => e.course_id === courseId);
         }
@@ -1814,7 +2562,9 @@ export const dataProvider = {
         console.warn('Notice fetching course enrollments:', error.message);
       }
 
-      let results = (data || []) as CourseEnrollment[];
+      let results = ((data || []) as CourseEnrollment[]).filter((e) =>
+        matchesDeliveryMode(e, deliveryMode)
+      );
 
       // When called without studentId (e.g. by an instructor or admin drilldown), check if RLS restricted results
       if (!studentId && typeof window !== 'undefined') {
@@ -1825,7 +2575,9 @@ export const dataProvider = {
           try {
             const json = await getInstructorData();
             if (json && json.enrollments && json.enrollments.length > results.length) {
-              results = json.enrollments;
+              results = (json.enrollments as CourseEnrollment[]).filter((e) =>
+                matchesDeliveryMode(e, deliveryMode)
+              );
               if (courseId) {
                 results = results.filter((e: any) => e.course_id === courseId);
               }
@@ -1986,7 +2738,10 @@ export const dataProvider = {
       } catch { }
     }
   },
-  async getStudentCourseEnrollments(studentId: string): Promise<CourseEnrollment[]> {
+  async getStudentCourseEnrollments(
+    studentId: string,
+    deliveryMode: DeliveryMode | 'all' = 'self_paced'
+  ): Promise<CourseEnrollment[]> {
     if (isSupabaseConfigured()) {
       const { data: enrollments, error } = await supabase
         .from('course_enrollments')
@@ -2073,36 +2828,38 @@ export const dataProvider = {
         });
       }
 
-      return enrollments.map((enr) => {
-        const stats = sessionsByCourse[enr.course_id] || { total: 0, completed: 0 };
-        const realPct = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
-        const modCount = modCountsByCourse[enr.course_id] || 0;
+      return enrollments
+        .map((enr) => {
+          const stats = sessionsByCourse[enr.course_id] || { total: 0, completed: 0 };
+          const realPct = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
+          const modCount = modCountsByCourse[enr.course_id] || 0;
 
-        const rawC = Array.isArray(enr.course) ? enr.course[0] : enr.course;
-        const resolvedCourse = (rawC && rawC.id) ? rawC : (fetchedCoursesMap[enr.course_id] || null);
+          const rawC = Array.isArray(enr.course) ? enr.course[0] : enr.course;
+          const resolvedCourse = (rawC && rawC.id) ? rawC : (fetchedCoursesMap[enr.course_id] || null);
 
-        // Fallback placeholder with actual course_id if course details couldn't be loaded
-        const fallbackCourse = resolvedCourse
-          ? { ...resolvedCourse, modules_count: modCount }
-          : (enr.course_id ? {
-              id: enr.course_id,
-              title: enr.course_title || 'Enrolled Course',
-              description: '',
-              category: 'Technical Track',
-              modules_count: modCount,
-            } as Course : null);
+          // Fallback placeholder with actual course_id if course details couldn't be loaded
+          const fallbackCourse = resolvedCourse
+            ? { ...resolvedCourse, modules_count: modCount }
+            : (enr.course_id ? {
+                id: enr.course_id,
+                title: enr.course_title || 'Enrolled Course',
+                description: '',
+                category: 'Technical Track',
+                modules_count: modCount,
+              } as Course : null);
 
-        return {
-          ...enr,
-          course: fallbackCourse,
-          progress_percentage: realPct,
-          is_completed: stats.total > 0 && stats.completed >= stats.total,
-          total_sessions: stats.total,
-          completed_sessions: stats.completed,
-          modules_count: modCount,
-          next_activity: stats.nextSessionTitle || 'Complete upcoming modules',
-        } as any;
-      });
+          return {
+            ...enr,
+            course: fallbackCourse,
+            progress_percentage: realPct,
+            is_completed: stats.total > 0 && stats.completed >= stats.total,
+            total_sessions: stats.total,
+            completed_sessions: stats.completed,
+            modules_count: modCount,
+            next_activity: stats.nextSessionTitle || 'Complete upcoming modules',
+          } as any;
+        })
+        .filter((enr) => matchesDeliveryMode(enr, deliveryMode));
     }
     return [];
   },
@@ -2894,7 +3651,7 @@ export const dataProvider = {
       id: studentId,
       full_name: 'Enrolled Student',
       email: 'student@tnvworkshop.edu.in',
-      college_name: 'TNV Workshop Academy',
+      college_name: CERT_ORGANIZATION_NAME,
       department: 'Information Technology',
     };
 
@@ -2952,7 +3709,10 @@ export const dataProvider = {
     return demoCert;
   },
 
-  async getCourseCompletionsAudit(adminId?: string): Promise<any[]> {
+  async getCourseCompletionsAudit(
+    adminId?: string,
+    deliveryMode: DeliveryMode | 'all' = 'self_paced'
+  ): Promise<any[]> {
     if (isSupabaseConfigured()) {
       // 1. Fetch all course enrollments with course & student profile
       const q = supabase
@@ -2978,6 +3738,7 @@ export const dataProvider = {
         const assignedIds = await this.getAdminAssignedCourseIds(adminId);
         enrollments = enrollments.filter((e) => assignedIds.has(e.course_id || e.course?.id));
       }
+      enrollments = enrollments.filter((e) => matchesDeliveryMode(e, deliveryMode));
 
       // 2. Fetch all modules, sessions, assignments, submissions, quiz attempts, and certificates
       const courseIds = [...new Set(enrollments.map((e) => e.course_id).filter(Boolean))];
@@ -5331,11 +6092,17 @@ export const dataProvider = {
     });
   },
 
-  async getLiveSessions(courseId?: string, adminId?: string): Promise<LiveSession[]> {
+  async getLiveSessions(
+    courseId?: string,
+    adminId?: string,
+    deliveryMode: DeliveryMode | 'all' = 'self_paced'
+  ): Promise<LiveSession[]> {
     if (getCurrentUserRole() === 'instructor') {
       const json = await getInstructorData();
       if (json?.sessions && Array.isArray(json.sessions)) {
-        let list = json.sessions as LiveSession[];
+        let list = (json.sessions as LiveSession[]).filter((s) =>
+          matchesDeliveryMode(s, deliveryMode)
+        );
         if (courseId) {
           list = list.filter((s: any) => s.course_id === courseId);
         }
@@ -5346,7 +6113,7 @@ export const dataProvider = {
     if (isSupabaseConfigured()) {
       let q = supabase
         .from('live_sessions')
-        .select('*, course:courses(title, slug, instructor_name, is_published)');
+        .select('*, course:courses(title, slug, instructor_name, is_published, delivery_mode)');
 
       if (courseId) q = q.eq('course_id', courseId);
 
@@ -5355,22 +6122,28 @@ export const dataProvider = {
         console.warn('Live sessions order failed, retrying simple select:', error.message);
         let fallbackQ = supabase
           .from('live_sessions')
-          .select('*, course:courses(title, slug, instructor_name, is_published)');
+          .select('*, course:courses(title, slug, instructor_name, is_published, delivery_mode)');
         if (courseId) fallbackQ = fallbackQ.eq('course_id', courseId);
 
         const fallbackRes = await fallbackQ;
         if (!fallbackRes.error && fallbackRes.data) {
-          const normalized = this.normalizeLiveSessions(fallbackRes.data);
+          const normalized = this.normalizeLiveSessions(fallbackRes.data).filter((s) =>
+            matchesDeliveryMode(s, deliveryMode)
+          );
           return assignedIds ? normalized.filter((s) => assignedIds.has(s.course_id)) : normalized;
         }
         throw new Error(formatLiveSessionError(fallbackRes.error || error, 'Failed to fetch live sessions.'));
       }
-      const normalized = this.normalizeLiveSessions(data || []);
+      const normalized = this.normalizeLiveSessions(data || []).filter((s) =>
+        matchesDeliveryMode(s, deliveryMode)
+      );
       return assignedIds ? normalized.filter((s) => assignedIds.has(s.course_id)) : normalized;
     }
 
     // Local fallback ONLY when Supabase is not configured
-    let local = getLocalStore<LiveSession[]>('live_sessions', []);
+    let local = getLocalStore<LiveSession[]>('live_sessions', []).filter((s) =>
+      matchesDeliveryMode(s, deliveryMode)
+    );
     if (courseId) {
       local = local.filter((s) => s.course_id === courseId);
     }
@@ -6075,10 +6848,10 @@ export const dataProvider = {
       try {
         let { data, error } = await supabase
           .from('certificates')
-          .select('*, student:profiles(id, full_name, email, college_name, department, role), workshop:workshops(id, title, duration, created_by), course:courses(id, title, place, created_by, certificate_template_id)')
+          .select('*, student:profiles(id, full_name, email, college_name, department, role), workshop:workshops(id, title, duration, created_by), course:courses(id, title, place, created_by, certificate_template_id), batch:batches(id, name, starts_on, ends_on, timezone, pass_credits)')
           .order('issue_date', { ascending: false });
 
-        if (error && (error.message.includes('certificate_template_id') || error.message.includes('place'))) {
+        if (error && (error.message.includes('certificate_template_id') || error.message.includes('place') || error.message.includes('batches'))) {
           const fallbackRes = await supabase
             .from('certificates')
             .select('*, student:profiles(id, full_name, email, college_name, department, role), workshop:workshops(id, title, duration, created_by), course:courses(id, title, created_by)')
@@ -6151,17 +6924,20 @@ export const dataProvider = {
     return null;
   },
 
-  async getStudentCertificates(studentId: string): Promise<Certificate[]> {
+  async getStudentCertificates(
+    studentId: string,
+    deliveryMode: DeliveryMode | 'all' = 'self_paced'
+  ): Promise<Certificate[]> {
     let dbCerts: Certificate[] = [];
     if (isSupabaseConfigured()) {
       try {
         let { data, error } = await supabase
           .from('certificates')
-          .select('*, student:profiles(id, full_name, email, college_name, department), workshop:workshops(id, title, duration), course:courses(id, title, place, certificate_template_id)')
+          .select('*, student:profiles(id, full_name, email, college_name, department), workshop:workshops(id, title, duration), course:courses(id, title, place, certificate_template_id, delivery_mode)')
           .eq('student_id', studentId)
           .order('issue_date', { ascending: false });
 
-        if (error && (error.message.includes('certificate_template_id') || error.message.includes('place'))) {
+        if (error && (error.message.includes('certificate_template_id') || error.message.includes('place') || error.message.includes('delivery_mode'))) {
           const fallbackRes = await supabase
             .from('certificates')
             .select('*, student:profiles(id, full_name, email, college_name, department), workshop:workshops(id, title, duration), course:courses(id, title)')
@@ -6227,7 +7003,7 @@ export const dataProvider = {
       }
     }
 
-    return result;
+    return result.filter((cert) => matchesDeliveryMode(cert, deliveryMode));
   },
 
   async checkEligibility(studentId: string, workshopId: string): Promise<{
@@ -6340,11 +7116,11 @@ export const dataProvider = {
       // Fallback: direct select with non-PII field projection
       let { data: fallbackData, error: fallbackErr } = await supabase
         .from('certificates')
-        .select('id, certificate_number, issue_date, completion_date, status, revoked_reason, overall_score, grade, is_force_issued, student:profiles(full_name, college_name, department), course:courses(id, title, place, certificate_template_id), workshop:workshops(title)')
+        .select('id, batch_id, certificate_number, issue_date, completion_date, status, revoked_reason, overall_score, grade, is_force_issued, student:profiles(full_name, college_name, department), course:courses(id, title, place, certificate_template_id), batch:batches(id, name, starts_on, ends_on, timezone, pass_credits), workshop:workshops(title)')
         .eq('certificate_number', cleanNum)
         .maybeSingle();
 
-      if (fallbackErr && (fallbackErr.message.includes('certificate_template_id') || fallbackErr.message.includes('place'))) {
+      if (fallbackErr && (fallbackErr.message.includes('certificate_template_id') || fallbackErr.message.includes('place') || fallbackErr.message.includes('batches'))) {
         const retry = await supabase
           .from('certificates')
           .select('id, certificate_number, issue_date, completion_date, status, revoked_reason, overall_score, grade, is_force_issued, student:profiles(full_name, college_name, department), course:courses(id, title), workshop:workshops(title)')
@@ -6369,14 +7145,23 @@ export const dataProvider = {
           fallbackData.overall_score !== undefined && fallbackData.overall_score !== null
             ? Number(fallbackData.overall_score)
             : null;
+        const batchObj = Array.isArray((fallbackData as any).batch)
+          ? (fallbackData as any).batch[0]
+          : (fallbackData as any).batch;
         return {
           certificate_number: fallbackData.certificate_number,
           student_name: (fallbackData.student as any)?.full_name || 'Verified Scholar',
           college_name: (fallbackData.student as any)?.college_name || undefined,
           department: (fallbackData.student as any)?.department || undefined,
-          workshop_title: courseTitle || workshopTitle || 'TNV Workshop Program',
+          workshop_title: courseTitle || workshopTitle || `${SITE_NAME} Program`,
           course_title: courseTitle,
           place: coursePlace,
+          batch_id: (fallbackData as any).batch_id ?? null,
+          batch_name: batchObj?.name ?? null,
+          batch_starts_on: batchObj?.starts_on ?? null,
+          batch_ends_on: batchObj?.ends_on ?? null,
+          batch_timezone: batchObj?.timezone ?? null,
+          pass_credits: batchObj?.pass_credits ?? null,
           issue_date: fallbackData.issue_date,
           completion_date: fallbackData.completion_date,
           status: fallbackData.status,
@@ -6556,8 +7341,13 @@ export const dataProvider = {
 
     const invokeWithFreshToken = async () => {
       const token = await ensureValidAccessToken();
+      const bodyWithBrand = {
+        ...params,
+        siteName: SITE_NAME,
+        issuerName: CERT_ORGANIZATION_NAME,
+      };
       let res = await supabase.functions.invoke('send-certificate-email', {
-        body: params,
+        body: bodyWithBrand,
         ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
       });
 
@@ -6566,7 +7356,7 @@ export const dataProvider = {
         const refreshed = await forceRefreshSession();
         if (refreshed?.access_token) {
           res = await supabase.functions.invoke('send-certificate-email', {
-            body: params,
+            body: bodyWithBrand,
             headers: { Authorization: `Bearer ${refreshed.access_token}` },
           });
         }
@@ -6624,10 +7414,12 @@ export const dataProvider = {
 
   async autoIssueAndEmailCertificate(params: {
     courseId: string;
+    batchId?: string;
     studentId?: string;
     manualResend?: boolean;
     batchKey?: string;
     overrideToEmail?: string;
+    includeCreditsScore?: boolean;
   }): Promise<{
     success: boolean;
     alreadySent?: boolean;
@@ -6643,8 +7435,13 @@ export const dataProvider = {
     }
 
     const token = await ensureValidAccessToken();
+    const bodyWithBrand = {
+      ...params,
+      siteName: SITE_NAME,
+      issuerName: CERT_ORGANIZATION_NAME,
+    };
     let res = await supabase.functions.invoke('auto-issue-and-email-certificate', {
-      body: params,
+      body: bodyWithBrand,
       ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
     });
 
@@ -6652,7 +7449,7 @@ export const dataProvider = {
       const refreshed = await forceRefreshSession();
       if (refreshed?.access_token) {
         res = await supabase.functions.invoke('auto-issue-and-email-certificate', {
-          body: params,
+          body: bodyWithBrand,
           headers: { Authorization: `Bearer ${refreshed.access_token}` },
         });
       }
@@ -8088,15 +8885,18 @@ export const dataProvider = {
     };
   },
 
-  async getStudentDashboardMetrics(studentId: string) {
+  async getStudentDashboardMetrics(
+    studentId: string,
+    deliveryMode: DeliveryMode | 'all' = 'self_paced'
+  ) {
     const [courseEnrs, workshopEnrs, assignments, subs, exams, attempts, certs, notifs] = await Promise.all([
-      this.getStudentCourseEnrollments(studentId),
+      this.getStudentCourseEnrollments(studentId, deliveryMode),
       this.getStudentEnrollments(studentId),
       this.getAssignments(),
       this.getAssignmentSubmissions(undefined, studentId),
       this.getExaminations(),
       this.getExamAttempts(studentId),
-      this.getCertificates(),
+      this.getStudentCertificates(studentId, deliveryMode),
       this.getNotifications(studentId),
     ]);
 
@@ -8104,13 +8904,20 @@ export const dataProvider = {
     const completedCourses = courseEnrs.filter((e) => e.is_completed).length;
     const inProgressCourses = courseEnrs.filter((e) => !e.is_completed && (e.progress_percentage || 0) > 0).length;
 
+    const enrolledCourseIds = new Set(courseEnrs.map((e) => e.course_id).filter(Boolean));
+    const scopedAssignments = assignments.filter(
+      (a) => matchesDeliveryMode(a, deliveryMode) && (!a.course_id || enrolledCourseIds.has(a.course_id))
+    );
     const submittedAsnIds = new Set(subs.map((s) => s.assignment_id));
-    const pendingAssignments = assignments.filter((a) => !submittedAsnIds.has(a.id)).length;
+    const pendingAssignments = scopedAssignments.filter((a) => !submittedAsnIds.has(a.id)).length;
 
     const attemptedExamIds = new Set(attempts.map((a) => a.exam_id));
-    const enrolledCourseIds = new Set(courseEnrs.map((e) => e.course_id).filter(Boolean));
     const activePublishedExams = exams.filter(
-      (e) => e.course_id && enrolledCourseIds.has(e.course_id) && isPublishedExamWithQuestions(e)
+      (e) =>
+        matchesDeliveryMode(e, deliveryMode) &&
+        e.course_id &&
+        enrolledCourseIds.has(e.course_id) &&
+        isPublishedExamWithQuestions(e)
     );
     const upcomingExams = activePublishedExams.filter((e) => !attemptedExamIds.has(e.id)).length;
 
@@ -8508,7 +9315,10 @@ export const dataProvider = {
     return assignments.map((a) => a.course_id);
   },
 
-  async getInstructorCourses(instructorId: string): Promise<Course[]> {
+  async getInstructorCourses(
+    instructorId: string,
+    deliveryMode: DeliveryMode | 'all' = 'self_paced'
+  ): Promise<Course[]> {
     // Check if current user is admin/super_admin, if so return all courses
     if (typeof window !== 'undefined') {
       try {
@@ -8516,11 +9326,11 @@ export const dataProvider = {
         const parsedSession = authSession ? JSON.parse(authSession) : null;
         const role = parsedSession?.role || null;
         if (role === 'super_admin' || role === 'master_admin') {
-          const allCourses = await this.getCourses();
+          const allCourses = await this.getCourses({ deliveryMode });
           return allCourses;
         }
         if (role === 'admin' && parsedSession?.id) {
-          return this.getCourses({ adminId: parsedSession.id });
+          return this.getCourses({ adminId: parsedSession.id, deliveryMode });
         }
       } catch { }
     }
@@ -8529,30 +9339,45 @@ export const dataProvider = {
       try {
         const json = await getInstructorData(false, instructorId);
         if (json?.assignedCourses && json.assignedCourses.length > 0) {
-          return json.assignedCourses;
+          return (json.assignedCourses as Course[]).filter((c) =>
+            matchesDeliveryMode(c, deliveryMode)
+          );
         }
       } catch { }
     }
 
     const courseIds = await this.getInstructorAssignedCourseIds(instructorId);
-    const allCourses = await this.getCourses();
+    const allCourses = await this.getCourses({ deliveryMode });
     const filtered = allCourses.filter((c) => courseIds.includes(c.id));
     if (filtered.length > 0) return filtered;
     return allCourses.filter((c) => c.is_published);
   },
 
-  async getInstructorDashboardMetrics(instructorId: string) {
+  async getInstructorDashboardMetrics(
+    instructorId: string,
+    deliveryMode: DeliveryMode | 'all' = 'self_paced'
+  ) {
     if (typeof window !== 'undefined') {
       try {
         const json = await getInstructorData(false, instructorId);
         if (json) {
-          const assignedCourses = json.assignedCourses || [];
-          const enrollments = json.enrollments || [];
+          const assignedCourses = (json.assignedCourses || []).filter((c: any) =>
+            matchesDeliveryMode(c, deliveryMode)
+          );
+          const enrollments = (json.enrollments || []).filter((e: any) =>
+            matchesDeliveryMode(e, deliveryMode)
+          );
           const submissions = json.submissions || [];
-          const assignments = json.assignments || [];
-          const exams = json.examinations || [];
+          const assignments = (json.assignments || []).filter((a: any) =>
+            matchesDeliveryMode(a, deliveryMode)
+          );
+          const exams = (json.examinations || []).filter((e: any) =>
+            matchesDeliveryMode(e, deliveryMode)
+          );
           const attempts = json.examAttempts || [];
-          const sessions = json.sessions || [];
+          const sessions = (json.sessions || []).filter((s: any) =>
+            matchesDeliveryMode(s, deliveryMode)
+          );
 
           const pendingEvaluations = submissions.filter(
             (s: any) => s.status === 'submitted' || s.status === 'under_review'
@@ -8575,16 +9400,16 @@ export const dataProvider = {
       } catch { }
     }
 
-    const assignedCourses = await this.getInstructorCourses(instructorId);
+    const assignedCourses = await this.getInstructorCourses(instructorId, deliveryMode);
     const assignedCourseIds = new Set(assignedCourses.map((c) => c.id));
 
     const [allEnrollments, allAssignments, allSubmissions, allExams, allAttempts, allSessions] = await Promise.all([
-      this.getCourseEnrollments(),
+      this.getCourseEnrollments(undefined, undefined, undefined, deliveryMode),
       this.getAssignments(),
       this.getAssignmentSubmissions(),
       this.getExaminations(),
       this.getExamAttempts(),
-      this.getLiveSessions(),
+      this.getLiveSessions(undefined, undefined, deliveryMode),
     ]);
 
     const scopedEnrollments = allEnrollments.filter((e) => assignedCourseIds.has(e.course_id));
@@ -9317,7 +10142,499 @@ export const dataProvider = {
       failed: Array.isArray(data.failed) ? data.failed : [],
     };
   },
+
+  async getSchedulerHealth(nowIso?: string): Promise<SchedulerHealth> {
+    const fallbackNow = nowIso || new Date().toISOString();
+    if (!isSupabaseConfigured()) {
+      return {
+        server_time: fallbackNow,
+        runs: [],
+        outbox: { queued: 0, sending: 0, sent: 0, failed: 0, sent_last_24h: 0 },
+      };
+    }
+
+    const { data, error } = await supabase.rpc(
+      'get_scheduler_health',
+      nowIso ? { p_now: nowIso } : {}
+    );
+    if (error) {
+      throw new Error(error.message || 'Failed to load scheduler health');
+    }
+
+    return {
+      server_time: data?.server_time || fallbackNow,
+      stale_alert: Boolean(data?.stale_alert),
+      last_minute_tick_at: data?.last_minute_tick_at || null,
+      latest_by_job: Array.isArray(data?.latest_by_job) ? data.latest_by_job : [],
+      runs: Array.isArray(data?.runs) ? data.runs : [],
+      outbox: {
+        queued: Number(data?.outbox?.queued || 0),
+        sending: Number(data?.outbox?.sending || 0),
+        sent: Number(data?.outbox?.sent || 0),
+        failed: Number(data?.outbox?.failed || 0),
+        sent_last_24h: Number(data?.outbox?.sent_last_24h || 0),
+      },
+    };
+  },
+
+  async adminRunSchedulerNow(job = 'all', nowIso?: string): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required to run scheduler jobs.');
+    }
+    const { data, error } = await supabase.rpc('admin_run_scheduler_now', {
+      p_job: job,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to execute scheduler jobs.');
+    }
+    return data;
+  },
+
+  async adminGetBatchTimeline(batchId: string): Promise<AdminBatchTimelineResponse> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_get_batch_timeline', {
+      p_batch_id: batchId,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to load batch timeline.');
+    }
+    return data as AdminBatchTimelineResponse;
+  },
+
+  async adminSaveBatchItem(batchId: string, item: Record<string, any>): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_save_batch_item', {
+      p_batch_id: batchId,
+      p_item: item,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to save schedule item.');
+    }
+    return data;
+  },
+
+  async adminDeleteBatchItem(batchId: string, itemId: string): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_delete_batch_item', {
+      p_batch_id: batchId,
+      p_item_id: itemId,
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to delete schedule item.');
+    }
+    return data;
+  },
+
+  async adminBulkApplyBatchSchedule(
+    batchId: string,
+    items: Array<Record<string, any>>,
+    source: 'wizard' | 'import' = 'wizard'
+  ): Promise<{ success: boolean; inserted: number; skipped_duplicates: number }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_bulk_apply_batch_schedule', {
+      p_batch_id: batchId,
+      p_items: items,
+      p_source: source,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to apply batch schedule.');
+    }
+    return data as any;
+  },
+
+  async batchManageCalendarToken(
+    batchId: string,
+    action: 'status' | 'rotate' | 'revoke',
+    tokenHash?: string
+  ): Promise<{ has_active_token: boolean; created_at?: string | null }> {
+    if (!isSupabaseConfigured()) {
+      return { has_active_token: false };
+    }
+    const { data, error } = await supabase.rpc('batch_manage_calendar_token', {
+      p_batch_id: batchId,
+      p_action: action,
+      p_token_hash: tokenHash || null,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to manage calendar feed token.');
+    }
+    return data as any;
+  },
+
+  async getBatchIcsPayload(batchId: string): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('get_batch_ics_payload', {
+      p_batch_id: batchId,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to build calendar export.');
+    }
+    return data;
+  },
+
+  async recalculateBatchCredits(
+    batchId: string,
+    studentId?: string,
+    nowIso?: string
+  ): Promise<any> {
+    if (!isSupabaseConfigured()) return null;
+    const { data, error } = await supabase.rpc('recalculate_batch_credits', {
+      p_batch_id: batchId,
+      p_student_id: studentId || null,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to recalculate batch credits.');
+    }
+    return data;
+  },
+
+  async batchLogRecordingWatch(batchItemId: string, nowIso?: string): Promise<any> {
+    if (!isSupabaseConfigured()) return null;
+    const { data, error } = await supabase.rpc('batch_log_recording_watch', {
+      p_batch_item_id: batchItemId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to record recording watch.');
+    }
+    return data;
+  },
+
+  async adminDecideBatchExcuse(
+    excuseId: string,
+    decision: 'approved' | 'rejected',
+    nowIso?: string
+  ): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_decide_batch_excuse', {
+      p_excuse_id: excuseId,
+      p_decision: decision,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to update excuse request.');
+    }
+    return data;
+  },
+
+  async adminOverrideBatchCredit(
+    batchId: string,
+    studentId: string,
+    batchItemId: string,
+    newCredits: number,
+    reason: string,
+    nowIso?: string
+  ): Promise<any> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_override_batch_credit', {
+      p_batch_id: batchId,
+      p_student_id: studentId,
+      p_batch_item_id: batchItemId,
+      p_new_credits: newCredits,
+      p_reason: reason,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to override credit.');
+    }
+    return data;
+  },
+
+  async adminUpdateBatchCreditRules(
+    batchId: string,
+    params: {
+      passCredits?: number | null;
+      itemId?: string | null;
+      itemCreditsMax?: number | null;
+      recordingEnabled?: boolean | null;
+      recordingPercent?: number | null;
+    },
+    nowIso?: string
+  ): Promise<{ success: boolean; students_affected: number }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_update_batch_credit_rules', {
+      p_batch_id: batchId,
+      p_pass_credits: params.passCredits ?? null,
+      p_item_id: params.itemId ?? null,
+      p_item_credits_max: params.itemCreditsMax ?? null,
+      p_recording_enabled: params.recordingEnabled ?? null,
+      p_recording_percent: params.recordingPercent ?? null,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to update batch credit rules.');
+    }
+    return data as any;
+  },
+
+  async getStudentBatchCreditsDetail(
+    batchId: string,
+    nowIso?: string
+  ): Promise<StudentBatchCreditsDetail> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('get_student_batch_credits_detail', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to load batch credits.');
+    }
+    return data as StudentBatchCreditsDetail;
+  },
+
+  async adminGetBatchCreditsOverview(
+    batchId: string,
+    nowIso?: string
+  ): Promise<AdminBatchCreditsOverview> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_get_batch_credits_overview', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to load cohort credits overview.');
+    }
+    return data as AdminBatchCreditsOverview;
+  },
+
+  // ==========================================
+  // PHASE 6: FINALIZE, BATCH CERTIFICATES, REPORTS, LEADERBOARD & REFUNDS
+  // ==========================================
+  async adminPreviewFinalizeBatch(
+    batchId: string,
+    nowIso?: string
+  ): Promise<FinalizeBatchPreview> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_preview_finalize_batch', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to generate finalize preview.');
+    }
+    return data as FinalizeBatchPreview;
+  },
+
+  async adminConfirmFinalizeBatch(
+    batchId: string,
+    nowIso?: string
+  ): Promise<{ success: boolean; batch: Batch; pass_count: number; fail_count: number; notified_students: number }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_confirm_finalize_batch', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to finalize batch.');
+    }
+    return data as any;
+  },
+
+  async adminReopenBatchResults(
+    batchId: string,
+    reason: string,
+    nowIso?: string
+  ): Promise<{ success: boolean; batch: Batch }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_reopen_batch_results', {
+      p_batch_id: batchId,
+      p_reason: reason,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to reopen batch results.');
+    }
+    return data as any;
+  },
+
+  async isBatchCertificateEligible(batchId: string, studentId: string): Promise<boolean> {
+    if (!isSupabaseConfigured()) return false;
+    const { data, error } = await supabase.rpc('is_batch_certificate_eligible', {
+      batch_id: batchId,
+      student_id: studentId,
+    });
+    if (error) {
+      throw new Error(error.message || 'Eligibility check failed.');
+    }
+    return Boolean(data);
+  },
+
+  async checkBatchCertificateEligibility(batchId: string, studentId: string): Promise<any> {
+    if (!isSupabaseConfigured()) return { is_eligible: false };
+    const { data, error } = await supabase.rpc('check_batch_certificate_eligibility', {
+      p_batch_id: batchId,
+      p_student_id: studentId,
+    });
+    if (error) {
+      throw new Error(error.message || 'Failed to check batch certificate eligibility.');
+    }
+    return data;
+  },
+
+  async issueBatchCertificate(
+    batchId: string,
+    studentId: string,
+    issuedBy?: string,
+    isForceIssued = false,
+    forceReason?: string
+  ): Promise<Certificate> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('issue_batch_certificate', {
+      p_batch_id: batchId,
+      p_student_id: studentId,
+      p_issued_by: issuedBy ?? null,
+      p_is_force_issued: isForceIssued,
+      p_force_reason: forceReason ?? null,
+    });
+    if (error || !data?.certificate) {
+      throw new Error(error?.message || 'Failed to issue batch certificate.');
+    }
+    return data.certificate as Certificate;
+  },
+
+  async adminGetBatchCertificatesOverview(
+    batchId: string
+  ): Promise<AdminBatchCertificatesOverview> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_get_batch_certificates_overview', {
+      p_batch_id: batchId,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to load batch certificates overview.');
+    }
+    return data as AdminBatchCertificatesOverview;
+  },
+
+  async getBatchLeaderboard(batchId: string): Promise<BatchLeaderboardEntry[]> {
+    if (!isSupabaseConfigured()) return [];
+    const { data, error } = await supabase.rpc('batch_leaderboard', {
+      p_batch_id: batchId,
+    });
+    if (error) {
+      throw new Error(error.message || 'Unable to load batch leaderboard.');
+    }
+    return (Array.isArray(data) ? data : []).map((row: any) => ({
+      rank: Number(row.rank ?? 1),
+      display_name: String(row.display_name || 'Student'),
+      initials: String(row.initials || 'S'),
+      earned_credits: Number(row.earned_credits ?? 0),
+      effective_max: Number(row.effective_max ?? 0),
+      pass_credits: Number(row.pass_credits ?? 0),
+      attendance_percent: Number(row.attendance_percent ?? 0),
+      is_current_user: Boolean(row.is_current_user),
+      caller_is_enrolled: Boolean(row.caller_is_enrolled),
+      hide_names: Boolean(row.hide_names),
+      rank_change:
+        row.rank_change !== null && row.rank_change !== undefined
+          ? Number(row.rank_change)
+          : null,
+      is_new_rank: Boolean(row.is_new_rank),
+    }));
+  },
+
+  async adminSetBatchLeaderboardVisibility(
+    batchId: string,
+    hideNames: boolean
+  ): Promise<Batch> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_set_batch_leaderboard_visibility', {
+      p_batch_id: batchId,
+      p_hide_names: hideNames,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to update batch leaderboard setting.');
+    }
+    return data as Batch;
+  },
+
+  async adminGetBatchReportData(
+    batchId: string,
+    nowIso?: string
+  ): Promise<AdminBatchReportData> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_get_batch_report_data', {
+      p_batch_id: batchId,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to load batch report data.');
+    }
+    return data as AdminBatchReportData;
+  },
+
+  async adminGetBatchRefundQueue(): Promise<BatchRefundQueueItem[]> {
+    if (!isSupabaseConfigured()) return [];
+    const { data, error } = await supabase.rpc('admin_get_batch_refund_queue');
+    if (error) {
+      throw new Error(error.message || 'Failed to load batch refund queue.');
+    }
+    return (Array.isArray(data) ? data : []) as BatchRefundQueueItem[];
+  },
+
+  async adminMarkPaymentRefunded(
+    paymentId: string,
+    refundReference?: string,
+    notes?: string,
+    nowIso?: string
+  ): Promise<{ success: boolean; already_refunded?: boolean }> {
+    if (!isSupabaseConfigured()) {
+      throw new Error('Supabase is required.');
+    }
+    const { data, error } = await supabase.rpc('admin_mark_payment_refunded', {
+      p_payment_id: paymentId,
+      p_refund_reference: refundReference?.trim() || null,
+      p_notes: notes?.trim() || null,
+      ...(nowIso ? { p_now: nowIso } : {}),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Failed to mark payment refunded.');
+    }
+    return data as any;
+  },
 };
+
+export async function isBatchCertificateEligible(
+  batchId: string,
+  studentId: string
+): Promise<boolean> {
+  return dataProvider.isBatchCertificateEligible(batchId, studentId);
+}
 
 export async function isCertificateEligible(
   courseId: string,

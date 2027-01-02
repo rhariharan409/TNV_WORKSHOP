@@ -105,7 +105,7 @@ export const AdminAssign: React.FC = () => {
     try {
       const [profList, courseList, caList] = await Promise.all([
         dataProvider.getProfiles(),
-        dataProvider.getCourses(),
+        dataProvider.getCourses({ deliveryMode: 'all' }),
         dataProvider.getCourseAdmins(),
       ]);
       setAllProfiles(profList);
@@ -200,7 +200,7 @@ export const AdminAssign: React.FC = () => {
   // Assign new Admin + optional courses
   const handleAssignNewAdmin = async () => {
     if (!selectedCandidateId) {
-      showToast('Please select a user to promote to Admin.', 'error');
+      showToast(t('admin.assign.toastSelectAdmin'), 'error');
       return;
     }
     setIsSubmittingAdmin(true);
@@ -209,14 +209,14 @@ export const AdminAssign: React.FC = () => {
       for (const courseId of newAdminCourseIds) {
         await dataProvider.assignAdminToCourse(courseId, selectedCandidateId);
       }
-      showToast('User assigned as Admin with selected course permissions.', 'success');
+      showToast(t('admin.assign.toastAssignedAdmin'), 'success');
       setIsAssignAdminModalOpen(false);
       setSelectedCandidateId('');
       setNewAdminCourseIds([]);
       setCandidateSearch('');
       await loadStaffData();
     } catch (err: any) {
-      showToast(err.message || 'Failed to assign Admin role.', 'error');
+      showToast(err.message || t('admin.assign.toastAssignAdminFailed'), 'error');
     } finally {
       setIsSubmittingAdmin(false);
     }
@@ -243,43 +243,43 @@ export const AdminAssign: React.FC = () => {
         await dataProvider.unassignAdminFromCourse(cId, adminForCoursesModal.id);
       }
 
-      showToast(`Updated assigned courses for ${adminForCoursesModal.full_name}.`, 'success');
+      showToast(t('admin.assign.toastUpdatedCourses', { name: adminForCoursesModal.full_name }), 'success');
       setAdminForCoursesModal(null);
       await loadStaffData();
     } catch (err: any) {
-      showToast(err.message || 'Failed to update course assignments.', 'error');
+      showToast(err.message || t('admin.assign.toastUpdateCoursesFailed'), 'error');
     } finally {
       setIsSavingAdminCourses(false);
     }
   };
 
   const handleQuickRemoveAdminCourse = async (courseId: string, adminId: string, courseTitle: string) => {
-    if (!confirm(`Remove "${courseTitle}" from this admin's assigned courses?`)) return;
+    if (!confirm(t('admin.assign.confirmUnassignCourse', { title: courseTitle }))) return;
     try {
       await dataProvider.unassignAdminFromCourse(courseId, adminId);
-      showToast('Course unassigned from admin.', 'success');
+      showToast(t('admin.assign.toastCourseUnassigned'), 'success');
       await loadStaffData();
     } catch (err: any) {
-      showToast(err.message || 'Failed to remove course assignment.', 'error');
+      showToast(err.message || t('admin.assign.toastUnassignFailed'), 'error');
     }
   };
 
   // Assign new Super Admin (master_admin only)
   const handleAssignNewSuperAdmin = async () => {
     if (!selectedSaCandidateId) {
-      showToast('Please select a user to promote to Super Admin.', 'error');
+      showToast(t('admin.assign.toastSelectSuperAdmin'), 'error');
       return;
     }
     setIsSubmittingSa(true);
     try {
       await dataProvider.assignRole(selectedSaCandidateId, 'super_admin');
-      showToast('User promoted to Super Admin.', 'success');
+      showToast(t('admin.assign.toastPromotedSuperAdmin'), 'success');
       setIsAssignSuperAdminModalOpen(false);
       setSelectedSaCandidateId('');
       setSaCandidateSearch('');
       await loadStaffData();
     } catch (err: any) {
-      showToast(err.message || 'Failed to assign Super Admin role.', 'error');
+      showToast(err.message || t('admin.assign.toastAssignSuperAdminFailed'), 'error');
     } finally {
       setIsSubmittingSa(false);
     }
@@ -500,7 +500,7 @@ export const AdminAssign: React.FC = () => {
                                         handleQuickRemoveAdminCourse(link.course_id, adm.id, cTitle)
                                       }
                                       className="p-0.5 rounded hover:bg-emerald-200/70 dark:hover:bg-emerald-800/70"
-                                      title="Unassign course"
+                                      title={t('admin.assign.titleUnassignCourse')}
                                     >
                                       <X className="w-3 h-3" />
                                     </button>

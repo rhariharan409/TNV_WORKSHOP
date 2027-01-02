@@ -2,11 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { getLocalizedEligibilityLabel } from '../../lib/localization';
+import {
+  formatLocalizedCourseDuration,
+  getLocalizedCategoryLabel,
+  getLocalizedEligibilityLabel,
+} from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, AssignmentSubmission, ExamAttempt, Examination, Assignment } from '../../types/database';
 import { formatDate } from '../../lib/utils';
-import { formatCourseDurationDisplay } from '../../lib/courseUtils';
 import {
   evaluateCertificateEligibility,
   findActiveCourseExam,
@@ -293,7 +296,7 @@ export const InstructorDashboard: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1: Published Courses */}
-          <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
+          <Card className="hover-card p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 {t('admin.dashboard.publishedCourses')}
@@ -314,7 +317,7 @@ export const InstructorDashboard: React.FC = () => {
           </Card>
 
           {/* Card 2: Enrolled Students */}
-          <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
+          <Card className="hover-card p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 {t('admin.dashboard.enrolledStudents')}
@@ -335,7 +338,7 @@ export const InstructorDashboard: React.FC = () => {
           </Card>
 
           {/* Card 3: Pending Evaluations */}
-          <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
+          <Card className="hover-card p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 {t('admin.dashboard.pendingEvaluations')}
@@ -363,7 +366,7 @@ export const InstructorDashboard: React.FC = () => {
           </Card>
 
           {/* Card 4: Technical Exams */}
-          <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
+          <Card className="hover-card p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 {t('instructor.dashboard.certificatesExams')}
@@ -516,7 +519,7 @@ export const InstructorDashboard: React.FC = () => {
                         const isEligible = eligibility.eligible;
 
                         return (
-                          <tr key={enr.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20">
+                          <tr key={enr.id} className="hover-row">
                             <td className="p-3">
                               <span className="font-bold text-slate-900 dark:text-white block">
                                 {enr.student?.full_name || t('role.enrolledStudent')}
@@ -683,11 +686,11 @@ export const InstructorDashboard: React.FC = () => {
                   to={`/instructor/courses/${course.id}`}
                   className="block group"
                 >
-                  <Card className="p-6 h-full flex flex-col justify-between border border-slate-200 dark:border-slate-800 hover:border-[#1b6b3a] dark:hover:border-emerald-500 transition-all hover:shadow-lg cursor-pointer rounded-2xl bg-white dark:bg-slate-900 group">
+                  <Card className="hover-card p-6 h-full flex flex-col justify-between border border-slate-200 dark:border-slate-800 cursor-pointer rounded-2xl bg-white dark:bg-slate-900 group">
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                          {course.category || t('common.course')}
+                          {getLocalizedCategoryLabel(course.category, t)}
                         </span>
                         <span
                           className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${course.is_published
@@ -821,7 +824,7 @@ export const InstructorDashboard: React.FC = () => {
                 onChange={(e) => setSelectedRequestCourseId(e.target.value)}
                 options={publishedCourses.map((c) => ({
                   value: c.id,
-                  label: `${c.title} (${c.category || t('common.course')} • ${formatCourseDurationDisplay(c, '—')})`,
+                  label: `${c.title} (${getLocalizedCategoryLabel(c.category, t)} • ${formatLocalizedCourseDuration(c, '—', t)})`,
                 }))}
               />
             )}

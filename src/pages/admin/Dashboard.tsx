@@ -62,7 +62,7 @@ export const AdminDashboard: React.FC = () => {
 
       const [m, cList] = await Promise.all([
         dataProvider.getAdminDashboardMetrics(adminId),
-        dataProvider.getCourses({ adminId }),
+        dataProvider.getCourses({ adminId, deliveryMode: 'all' }),
       ]);
 
       setMetrics(m);
@@ -92,7 +92,7 @@ export const AdminDashboard: React.FC = () => {
       setLoadingActivity(true);
       try {
         const [enrs, asns, subs, exams, attempts] = await Promise.all([
-          dataProvider.getCourseEnrollments(selectedCourseId),
+          dataProvider.getCourseEnrollments(selectedCourseId, undefined, undefined, 'all'),
           dataProvider.getAssignments(selectedCourseId),
           dataProvider.getAssignmentSubmissions(),
           dataProvider.getExaminations(selectedCourseId),
@@ -182,7 +182,7 @@ export const AdminDashboard: React.FC = () => {
 
       {/* 2. REAL DATABASE METRICS GRID WITH GREEN & YELLOW ACCENT BORDERS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <Card accent="green" className="p-5 space-y-2">
+        <Card accent="green" className="hover-card p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               {t('admin.dashboard.publishedCourses')}
@@ -206,7 +206,7 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </Card>
 
-        <Card accent="yellow" className="p-5 space-y-2">
+        <Card accent="yellow" className="hover-card p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               {t('admin.dashboard.enrolledStudents')}
@@ -230,7 +230,7 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </Card>
 
-        <Card accent="green" className="p-5 space-y-2">
+        <Card accent="green" className="hover-card p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               {t('admin.dashboard.pendingEvaluations')}
@@ -254,7 +254,7 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </Card>
 
-        <Card accent="yellow" className="p-5 space-y-2">
+        <Card accent="yellow" className="hover-card p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               {t('admin.dashboard.certificatesIssued')}
@@ -408,7 +408,7 @@ export const AdminDashboard: React.FC = () => {
                         const isEligible = eligibility.eligible;
 
                         return (
-                          <tr key={enr.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20">
+                          <tr key={enr.id} className="hover-row">
                             <td className="p-3">
                               <span className="font-bold text-slate-900 dark:text-white block">
                                 {enr.student?.full_name}

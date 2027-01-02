@@ -16,6 +16,8 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { sanitizePaymentText } from '../../lib/upiLink';
 import {
@@ -35,6 +37,7 @@ const APPROVED_ENROLLMENT_STATUSES = new Set(['active', 'approved', 'completed',
 export const PaidCoursePayPage: React.FC = () => {
   const { id: courseId } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const navigate = useNavigate();
 
   const [course, setCourse] = useState<Course | null>(null);
@@ -59,7 +62,7 @@ export const PaidCoursePayPage: React.FC = () => {
   const loadCheckout = useCallback(async () => {
     if (!courseId) {
       setIsLoading(false);
-      setLoadError('Course ID is missing.');
+      setLoadError(t('student.paidEnroll.missingCourseId'));
       return;
     }
 
@@ -73,7 +76,7 @@ export const PaidCoursePayPage: React.FC = () => {
       ]);
 
       if (!fetchedCourse) {
-        setLoadError('Course could not be found.');
+        setLoadError(t('student.paidEnroll.courseNotFound'));
         return;
       }
 
@@ -195,13 +198,13 @@ export const PaidCoursePayPage: React.FC = () => {
       ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
 
     if (!validType) {
-      setErrorMsg('Only JPG, PNG, or WEBP payment screenshots are accepted.');
+      setErrorMsg(t('student.paidPay.errFileType'));
       e.target.value = '';
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      setErrorMsg('Payment screenshot must be 5 MB or smaller.');
+      setErrorMsg(t('student.paidPay.errFileSize'));
       e.target.value = '';
       return;
     }
@@ -218,18 +221,18 @@ export const PaidCoursePayPage: React.FC = () => {
     if (!course || !user?.id || !intent?.payment_id) return;
 
     if (isIntentExpired) {
-      setErrorMsg('This payment session has expired. Please generate a fresh QR code.');
+      setErrorMsg(t('student.paidPay.errExpired'));
       return;
     }
 
     const cleanedUtr = sanitizePaymentText(utr, 20).replace(/\s+/g, '');
     if (!proofFile && !cleanedUtr) {
-      setErrorMsg('Please upload a payment screenshot OR enter your 12-digit UTR number.');
+      setErrorMsg(t('student.paidPay.errNeedProofOrUtr'));
       return;
     }
 
     if (cleanedUtr && !/^\d{12}$/.test(cleanedUtr)) {
-      setErrorMsg('UTR number must be exactly 12 digits.');
+      setErrorMsg(t('student.paidPay.errUtrDigits'));
       return;
     }
 
@@ -268,7 +271,7 @@ export const PaidCoursePayPage: React.FC = () => {
       <div className="max-w-3xl mx-auto py-16 text-center space-y-4">
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#1b6b3a] border-t-transparent mx-auto" />
         <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Preparing payment details...
+          {t('student.paidPay.preparing')}
         </p>
       </div>
     );
@@ -280,10 +283,10 @@ export const PaidCoursePayPage: React.FC = () => {
         <Card className="p-8 text-center space-y-4 border-slate-200 dark:border-slate-800">
           <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            Could not start payment
+            {t('student.paidPay.errorTitle')}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {loadError || 'Course not found.'}
+            {loadError || t('student.paidEnroll.courseNotFound')}
           </p>
           <div className="flex flex-col sm:flex-row gap-2 justify-center pt-2">
             <Button
@@ -293,11 +296,11 @@ export const PaidCoursePayPage: React.FC = () => {
               leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
               className="bg-[#1b6b3a] text-white"
             >
-              Retry
+              {t('staff.live.retryBtn')}
             </Button>
             <Link to="/student/available-courses">
               <Button variant="outline" size="sm">
-                Back to Courses
+                {t('sidebar.student.availableCourses')}
               </Button>
             </Link>
           </div>
@@ -305,6 +308,8 @@ export const PaidCoursePayPage: React.FC = () => {
       </div>
     );
   }
+
+  const displayCourse = localizeCourse(course, language);
 
   const isApproved =
     Boolean(enrollment?.status && APPROVED_ENROLLMENT_STATUSES.has(enrollment.status)) ||
@@ -327,17 +332,17 @@ export const PaidCoursePayPage: React.FC = () => {
     return (
       <div className="max-w-md mx-auto py-12">
         <Card className="p-8 text-center space-y-4 border-slate-200 dark:border-slate-800">
-          <Badge variant="success">Approved</Badge>
+          <Badge variant="success">{t('status.approved')}</Badge>
           <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
           <h2 className="text-xl font-black text-slate-900 dark:text-white">
-            Course Unlocked
+            {t('student.paidPay.courseUnlocked')}
           </h2>
           <p className="text-xs text-slate-500">
-            Your enrollment for "{course.title}" is approved.
+            {t('student.paidPay.approvedDesc', { title: displayCourse.title })}
           </p>
           <Link to={`/student/courses/${course.id}`} className="block">
             <Button variant="primary" size="md" className="w-full bg-[#1b6b3a] text-white">
-              Continue learning
+              {t('student.courses.continueLearning')}
             </Button>
           </Link>
         </Card>
@@ -355,25 +360,25 @@ export const PaidCoursePayPage: React.FC = () => {
             <Clock className="w-7 h-7" />
           </div>
           <div className="space-y-2">
-            <Badge variant="warning">Under review</Badge>
+            <Badge variant="warning">{t('status.under_review')}</Badge>
             <h1 className="text-xl font-black text-slate-900 dark:text-white">
-              Payment submitted, verification in progress
+              {t('student.paidPay.submittedTitle')}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              We received your proof for <strong>{course.title}</strong> (₹
+              {t('student.paidPay.submittedDesc', { title: displayCourse.title })} (₹
               {activeAmt.toLocaleString('en-IN')}
-              {activeRef ? ` • Ref: ${activeRef}` : ''}). Once an administrator confirms receipt in the bank statement, your course will unlock immediately.
+              {activeRef ? ` • ${activeRef}` : ''})
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-2.5 justify-center pt-2">
             <Link to={`/student/courses/${course.id}/enroll`}>
               <Button variant="outline" size="sm" className="w-full sm:w-auto">
-                View Course Details
+                {t('student.paidPay.viewDetailsBtn')}
               </Button>
             </Link>
             <Link to="/student/available-courses">
               <Button variant="primary" size="sm" className="w-full sm:w-auto bg-[#1b6b3a] text-white">
-                Explore Other Courses
+                {t('student.paidPay.exploreOthersBtn')}
               </Button>
             </Link>
           </div>
@@ -398,20 +403,20 @@ export const PaidCoursePayPage: React.FC = () => {
           className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-[#1b6b3a]"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Course Overview</span>
+          <span>{t('student.paidPay.backOverview')}</span>
         </Link>
 
         <Badge variant={isRejected ? 'destructive' : 'warning'}>
-          {isRejected ? 'Rejected — Retry Available' : 'Awaiting payment'}
+          {isRejected ? t('student.paidPay.retryAvailable') : t('status.awaiting_proof')}
         </Badge>
       </div>
 
       <div>
         <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-          Complete Course Payment
+          {t('student.paidPay.pageTitle')}
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          {course.title} • Amount payable:{' '}
+          {displayCourse.title} • {t('student.paidPay.amountPayable')}{' '}
           <strong className="text-slate-900 dark:text-white">
             ₹{authoritativeAmount.toLocaleString('en-IN')} INR
           </strong>
@@ -422,7 +427,7 @@ export const PaidCoursePayPage: React.FC = () => {
         <Card className="p-4 border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
-            <span className="font-bold block">Previous payment rejected</span>
+            <span className="font-bold block">{t('student.paidEnroll.prevRejected')}</span>
             <span>{latestPayment.rejection_reason}</span>
           </div>
         </Card>
@@ -433,7 +438,10 @@ export const PaidCoursePayPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>
-              Course fee is now <strong>₹{currentCoursePrice.toLocaleString('en-IN')}</strong> (your earlier open intent was ₹{authoritativeAmount.toLocaleString('en-IN')}).
+              {t('student.paidPay.priceChangedMsg', {
+                newPrice: currentCoursePrice.toLocaleString('en-IN'),
+                oldPrice: authoritativeAmount.toLocaleString('en-IN'),
+              })}
             </span>
           </div>
           <Button
@@ -444,7 +452,7 @@ export const PaidCoursePayPage: React.FC = () => {
             leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
             className="bg-[#1b6b3a] text-white shrink-0"
           >
-            Generate ₹{currentCoursePrice.toLocaleString('en-IN')} QR
+            {t('student.paidPay.generateNewQr', { price: currentCoursePrice.toLocaleString('en-IN') })}
           </Button>
         </Card>
       )}
@@ -454,7 +462,7 @@ export const PaidCoursePayPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 shrink-0" />
             <span>
-              <strong>Payment session expired.</strong> Generate a fresh payment reference and QR before paying.
+              {t('student.paidPay.expiredMsg')}
             </span>
           </div>
           <Button
@@ -465,7 +473,7 @@ export const PaidCoursePayPage: React.FC = () => {
             leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
             className="bg-[#1b6b3a] text-white shrink-0"
           >
-            Refresh QR &amp; Reference
+            {t('student.paidPay.refreshQrRef')}
           </Button>
         </Card>
       )}
@@ -480,10 +488,10 @@ export const PaidCoursePayPage: React.FC = () => {
               </span>
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  Pay ₹{authoritativeAmount.toLocaleString('en-IN')} via UPI
+                  {t('student.paidPay.step1Title', { price: authoritativeAmount.toLocaleString('en-IN') })}
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Scan the QR code below using any UPI app (amount &amp; note are pre-filled)
+                  {t('student.paidPay.step1Subtitle')}
                 </p>
               </div>
             </div>
@@ -498,15 +506,14 @@ export const PaidCoursePayPage: React.FC = () => {
           {intent?.reference_code && (
             <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs flex items-center justify-between gap-2">
               <span className="font-semibold text-amber-900 dark:text-amber-200">
-                Payment reference:{' '}
-                <strong className="font-mono">{intent.reference_code}</strong>, do not edit the note
+                {t('student.paidPay.refBanner', { code: intent.reference_code })}
               </span>
               <button
                 type="button"
                 onClick={() => handleCopyValue('ref', intent.reference_code)}
                 className="text-[11px] font-bold text-[#1b6b3a] hover:underline shrink-0"
               >
-                {copiedField === 'ref' ? 'Copied' : 'Copy'}
+                {copiedField === 'ref' ? t('shared.checkIn.copied') : t('shared.checkIn.copy')}
               </button>
             </div>
           )}
@@ -519,7 +526,7 @@ export const PaidCoursePayPage: React.FC = () => {
                 className="w-full py-3 px-4 rounded-xl bg-[#1b6b3a] hover:bg-[#14532d] text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-colors"
               >
                 <Smartphone className="w-4 h-4" />
-                <span>Pay ₹{authoritativeAmount.toLocaleString('en-IN')} via any UPI app</span>
+                <span>{t('student.paidPay.payAnyUpiBtn', { price: authoritativeAmount.toLocaleString('en-IN') })}</span>
               </a>
             </div>
           )}
@@ -543,8 +550,8 @@ export const PaidCoursePayPage: React.FC = () => {
             ) : (
               <div className="w-60 h-60 rounded-xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-xs text-slate-500 text-center p-4">
                 {isIntentExpired
-                  ? 'Payment session expired. Refresh to generate a new QR.'
-                  : 'UPI QR unavailable.'}
+                  ? t('student.paidPay.qrExpiredPlaceholder')
+                  : t('student.paidPay.qrUnavailable')}
               </div>
             )}
 
@@ -556,7 +563,7 @@ export const PaidCoursePayPage: React.FC = () => {
 
             <div className="text-center space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                Payable Amount (Server Locked)
+                {t('student.paidPay.serverLockedLabel')}
               </span>
               <span className="text-xl font-black text-[#1b6b3a] dark:text-emerald-400">
                 ₹{authoritativeAmount.toLocaleString('en-IN')} INR
@@ -574,7 +581,7 @@ export const PaidCoursePayPage: React.FC = () => {
                   className="text-xs font-bold text-[#1b6b3a] hover:underline inline-flex items-center gap-1"
                 >
                   {copiedUpi ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedUpi ? 'Copied' : 'Copy'}</span>
+                  <span>{copiedUpi ? t('shared.checkIn.copied') : t('shared.checkIn.copy')}</span>
                 </button>
               </div>
             )}
@@ -585,23 +592,23 @@ export const PaidCoursePayPage: React.FC = () => {
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-1.5 text-xs">
               <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200 mb-1">
                 <Building2 className="w-3.5 h-3.5 text-[#1b6b3a]" />
-                <span>Official Bank Account Details</span>
+                <span>{t('student.paidPay.bankDetailsHeading')}</span>
               </div>
               {rawOrgName && (
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Account Name:</span>
+                  <span className="text-slate-500">{t('student.paidPay.accountNameLabel')}</span>
                   <span className="font-bold text-slate-900 dark:text-white text-right">{rawOrgName}</span>
                 </div>
               )}
               {bankName && (
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Bank:</span>
+                  <span className="text-slate-500">{t('student.paidPay.bankLabel')}</span>
                   <span className="font-semibold text-slate-800 dark:text-slate-200 text-right">{bankName}</span>
                 </div>
               )}
               {accountNumber && (
                 <div className="flex justify-between items-center gap-2">
-                  <span className="text-slate-500">Account No:</span>
+                  <span className="text-slate-500">{t('student.paidPay.accountNoLabel')}</span>
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono font-bold text-slate-900 dark:text-white text-right">{accountNumber}</span>
                     {cleanAccountDigits && (
@@ -610,7 +617,7 @@ export const PaidCoursePayPage: React.FC = () => {
                         onClick={() => handleCopyValue('acc', cleanAccountDigits)}
                         className="text-[11px] font-bold text-[#1b6b3a] hover:underline"
                       >
-                        {copiedField === 'acc' ? 'Copied' : 'Copy'}
+                        {copiedField === 'acc' ? t('shared.checkIn.copied') : t('shared.checkIn.copy')}
                       </button>
                     )}
                   </div>
@@ -618,7 +625,7 @@ export const PaidCoursePayPage: React.FC = () => {
               )}
               {ifscCode && (
                 <div className="flex justify-between items-center gap-2">
-                  <span className="text-slate-500">IFSC:</span>
+                  <span className="text-slate-500">{t('student.paidPay.ifscLabel')}</span>
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono font-bold text-slate-900 dark:text-white text-right">{ifscCode}</span>
                     <button
@@ -626,7 +633,7 @@ export const PaidCoursePayPage: React.FC = () => {
                       onClick={() => handleCopyValue('ifsc', ifscCode)}
                       className="text-[11px] font-bold text-[#1b6b3a] hover:underline"
                     >
-                      {copiedField === 'ifsc' ? 'Copied' : 'Copy'}
+                      {copiedField === 'ifsc' ? t('shared.checkIn.copied') : t('shared.checkIn.copy')}
                     </button>
                   </div>
                 </div>
@@ -643,10 +650,10 @@ export const PaidCoursePayPage: React.FC = () => {
             </span>
             <div>
               <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Submit Payment Proof
+                {t('student.paidPay.step2Title')}
               </h2>
               <p className="text-[11px] text-slate-500">
-                Upload your UPI screenshot or enter the 12-digit UTR number
+                {t('student.paidPay.step2Subtitle')}
               </p>
             </div>
           </div>
@@ -655,7 +662,7 @@ export const PaidCoursePayPage: React.FC = () => {
             {/* Screenshot Upload */}
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                Payment Screenshot (JPG, PNG, WEBP • max 5 MB)
+                {t('student.paidPay.screenshotLabel')}
               </label>
               <label className="flex flex-col items-center justify-center p-5 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 hover:border-[#1b6b3a] transition-colors cursor-pointer">
                 {proofPreviewUrl ? (
@@ -666,17 +673,17 @@ export const PaidCoursePayPage: React.FC = () => {
                       className="max-h-40 rounded-xl mx-auto object-contain border border-slate-200"
                     />
                     <span className="text-[11px] font-bold text-[#1b6b3a] block">
-                      {proofFile?.name} (click to replace)
+                      {t('student.paidPay.clickReplace', { name: proofFile?.name || '' })}
                     </span>
                   </div>
                 ) : (
                   <>
                     <ImageIcon className="w-8 h-8 text-slate-400 mb-2" />
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                      Click to upload payment screenshot
+                      {t('student.paidPay.uploadScreenshotPrompt')}
                     </span>
                     <span className="text-[11px] text-slate-400 mt-0.5">
-                      Stored securely under private verification storage
+                      {t('student.paidPay.privateStorageHint')}
                     </span>
                   </>
                 )}
@@ -691,13 +698,13 @@ export const PaidCoursePayPage: React.FC = () => {
 
             {/* Optional 12-digit UTR */}
             <Input
-              label="12-Digit UTR / UPI Reference Number (Optional if screenshot uploaded)"
+              label={t('student.paidPay.utrInputLabel')}
               placeholder="e.g. 412345678901"
               inputMode="numeric"
               maxLength={12}
               value={utr}
               onChange={(e) => setUtr(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
-              helperText="Provide a screenshot or 12-digit UTR (or both for faster verification)."
+              helperText={t('student.paidPay.utrHelper')}
             />
 
             {errorMsg && (
@@ -710,7 +717,10 @@ export const PaidCoursePayPage: React.FC = () => {
             <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/60 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
               <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                Amount (₹{authoritativeAmount.toLocaleString('en-IN')}) and reference ({intent?.reference_code}) are locked on our server.
+                {t('student.paidPay.serverLockedBanner', {
+                  price: authoritativeAmount.toLocaleString('en-IN'),
+                  code: intent?.reference_code || '',
+                })}
               </span>
             </div>
 
@@ -723,7 +733,7 @@ export const PaidCoursePayPage: React.FC = () => {
               leftIcon={<Upload className="w-4 h-4" />}
               className="w-full bg-[#1b6b3a] hover:bg-[#14532d] text-white font-extrabold"
             >
-              Submit Payment Proof
+              {t('student.paidPay.submitProofBtn')}
             </Button>
           </form>
         </Card>

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedCategoryLabel } from '../../lib/localization';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { AssignmentSubmission, Course, Assignment } from '../../types/database';
@@ -32,6 +34,7 @@ import {
 
 export const AdminSubmissions: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { isRestrictedAdmin } = usePermissions();
   const adminId = isRestrictedAdmin ? user?.id : undefined;
 
@@ -66,8 +69,8 @@ export const AdminSubmissions: React.FC = () => {
     try {
       const [subsList, audits, cList, aList] = await Promise.all([
         dataProvider.getAssignmentSubmissions(undefined, undefined, adminId),
-        dataProvider.getCourseCompletionsAudit(adminId),
-        dataProvider.getCourses({ adminId }),
+        dataProvider.getCourseCompletionsAudit(adminId, 'all'),
+        dataProvider.getCourses({ adminId, deliveryMode: 'all' }),
         dataProvider.getAssignments(undefined, adminId),
       ]);
       setSubmissions(subsList);
@@ -141,7 +144,12 @@ export const AdminSubmissions: React.FC = () => {
       };
 
       setSelectedAudit(updatedAudit);
-      setCertSuccessMessage(`Certificate ${certNumber} successfully approved and issued to ${selectedAudit.student.full_name}!`);
+      setCertSuccessMessage(
+        t('admin.submissions.certIssuedBanner', {
+          certNumber,
+          name: selectedAudit.student.full_name,
+        })
+      );
 
       // Update in main list
       setAuditList((prev) =>
@@ -151,7 +159,7 @@ export const AdminSubmissions: React.FC = () => {
       );
     } catch (err: any) {
       console.error('Failed to issue certificate:', err);
-      alert(`Could not issue certificate: ${err?.message || 'Unknown error'}`);
+      alert(t('admin.submissions.alertIssueCertFailed', { error: err?.message || t('common.error') }));
     } finally {
       setIsIssuingCert(false);
     }
@@ -234,10 +242,10 @@ export const AdminSubmissions: React.FC = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
             <GraduationCap className="w-8 h-8 text-brand-600 dark:text-brand-400" />
-            Submissions, Activity & Certification
+            {t('admin.submissions.title')}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Audit 100% completed student activity, verify assignment repos & quiz scores, and issue official certificates.
+            {t('admin.submissions.subtitle')}
           </p>
         </div>
 
@@ -252,7 +260,7 @@ export const AdminSubmissions: React.FC = () => {
             }`}
           >
             <ShieldCheck className="w-4 h-4" />
-            <span>100% Course Completion Audits</span>
+            <span>{t('admin.submissions.tabAudit')}</span>
             <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-brand-100 text-brand-800 dark:bg-brand-900/60 dark:text-brand-300 font-bold">
               {filteredAudits.filter((a) => a.progressPercentage >= 100 || a.isCompleted).length}
             </span>
@@ -267,7 +275,7 @@ export const AdminSubmissions: React.FC = () => {
             }`}
           >
             <FileText className="w-4 h-4" />
-            <span>Individual Assignments</span>
+            <span>{t('admin.submissions.tabSubmissions')}</span>
             <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300 font-bold">
               {visibleSubmissions.length}
             </span>
@@ -279,7 +287,7 @@ export const AdminSubmissions: React.FC = () => {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-            Filter Submissions by Course ({courses.length})
+            {t('admin.submissions.filterCourseCount', { count: courses.length })}
           </span>
           {selectedCourseId && (
             <button
@@ -289,7 +297,7 @@ export const AdminSubmissions: React.FC = () => {
               }}
               className="text-xs text-brand-600 dark:text-brand-400 font-bold hover:underline"
             >
-              Reset to All Courses
+              {t('admin.submissions.resetAllCourses')}
             </button>
           )}
         </div>
@@ -306,9 +314,9 @@ export const AdminSubmissions: React.FC = () => {
                 : 'bg-emerald-50/45 dark:bg-emerald-950/25 border-emerald-200/75 dark:border-emerald-800/45 text-slate-700 dark:text-slate-300 hover:border-emerald-400'
             }`}
           >
-            <span className="text-[10px] uppercase font-bold text-slate-400 block">Overview</span>
-            <span className="font-extrabold text-xs block truncate">All Courses</span>
-            <span className="text-[10px] text-slate-500">{submissions.length} Submissions</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('admin.submissions.overviewTag')}</span>
+            <span className="font-extrabold text-xs block truncate">{t('admin.submissions.allCourses')}</span>
+            <span className="text-[10px] text-slate-500">{t('admin.submissions.submissionsCount', { count: submissions.length })}</span>
           </button>
 
           {courses.map((c) => {
@@ -330,11 +338,11 @@ export const AdminSubmissions: React.FC = () => {
                 }`}
               >
                 <span className="text-[10px] uppercase font-bold text-slate-400 block truncate">
-                  {c.category || 'Course'}
+                  {getLocalizedCategoryLabel(c.category, t)}
                 </span>
                 <span className="font-extrabold text-xs block truncate">{c.title}</span>
                 <span className="text-[10px] text-slate-500 block truncate">
-                  {cAsgns.length} asgns • {cSubs.length} subs
+                  {t('admin.submissions.asgnsSubsCount', { asgns: cAsgns.length, subs: cSubs.length })}
                 </span>
               </button>
             );
@@ -355,7 +363,7 @@ export const AdminSubmissions: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search student, email, or course..."
+                placeholder={t('admin.submissions.searchPlaceholder')}
                 className="w-full pl-9 pr-4 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
@@ -368,7 +376,7 @@ export const AdminSubmissions: React.FC = () => {
                   onChange={(e) => setOnly100Percent(e.target.checked)}
                   className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 h-4 w-4"
                 />
-                <span>Show 100% Completed Only</span>
+                <span>{t('admin.submissions.only100Label')}</span>
               </label>
             </div>
           </div>
@@ -379,28 +387,28 @@ export const AdminSubmissions: React.FC = () => {
               <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
                   <tr>
-                    <th className="py-3.5 px-4">Student Candidate</th>
-                    <th className="py-3.5 px-4">Course Enrolled</th>
-                    <th className="py-3.5 px-4">Assignment Deliverables</th>
-                    <th className="py-3.5 px-4">Assessments Passed</th>
-                    <th className="py-3.5 px-4">Progress Status</th>
-                    <th className="py-3.5 px-4">Certification</th>
-                    <th className="py-3.5 px-4 text-right">Completion Report</th>
+                    <th className="py-3.5 px-4">{t('admin.submissions.colCandidate')}</th>
+                    <th className="py-3.5 px-4">{t('admin.submissions.colCourseEnrolled')}</th>
+                    <th className="py-3.5 px-4">{t('admin.submissions.colDeliverables')}</th>
+                    <th className="py-3.5 px-4">{t('admin.submissions.colAssessments')}</th>
+                    <th className="py-3.5 px-4">{t('admin.submissions.colProgressStatus')}</th>
+                    <th className="py-3.5 px-4">{t('admin.submissions.colCertification')}</th>
+                    <th className="py-3.5 px-4 text-right">{t('admin.submissions.colCompletionReport')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
                   {isLoading ? (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-xs text-slate-500">
-                        Loading student completion audits...
+                        {t('admin.submissions.loadingAudits')}
                       </td>
                     </tr>
                   ) : filteredAudits.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-xs text-slate-500">
                         {only100Percent
-                          ? 'No 100% completed course records found. Uncheck "Show 100% Completed Only" to inspect all enrolled students.'
-                          : 'No enrolled student records found matching search.'}
+                          ? t('admin.submissions.empty100Audits')
+                          : t('admin.submissions.emptySearchAudits')}
                       </td>
                     </tr>
                   ) : (
@@ -431,17 +439,19 @@ export const AdminSubmissions: React.FC = () => {
                               {item.course.title}
                             </span>
                             <span className="text-[11px] text-slate-400">
-                              Instructor: {item.course.instructor_name || 'Course Instructor'}
+                              {t('admin.submissions.instructorPrefix', {
+                                name: item.course.instructor_name || 'Course Instructor',
+                              })}
                             </span>
                           </td>
 
                           {/* Assignment Deliverables */}
                           <td className="py-3.5 px-4 max-w-[200px]">
                             <span className="font-semibold text-slate-900 dark:text-white block truncate" title={assignmentTitles}>
-                              {item.assignments[0]?.title || 'No assignment'}
+                              {item.assignments[0]?.title || t('admin.submissions.noAssignment')}
                             </span>
                             <span className="text-[11px] text-brand-600 dark:text-brand-400 font-mono">
-                              {item.assignments.length} submission(s)
+                              {t('admin.submissions.submissionsInline', { count: item.assignments.length })}
                             </span>
                           </td>
 
@@ -451,12 +461,15 @@ export const AdminSubmissions: React.FC = () => {
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                               <span className="font-bold text-slate-900 dark:text-white">
                                 {item.assessments.length > 0
-                                  ? `${item.assessments.filter((a) => a.isPassed).length} / ${item.assessments.length} Passed`
-                                  : 'No quizzes'}
+                                  ? t('admin.submissions.passedOfTotal', {
+                                      passed: item.assessments.filter((a) => a.isPassed).length,
+                                      total: item.assessments.length,
+                                    })
+                                  : t('admin.submissions.noQuizzes')}
                               </span>
                             </div>
                             <span className="text-[11px] text-slate-400">
-                              Avg:{' '}
+                              {t('admin.submissions.avgPrefix')}{' '}
                               {item.assessments.length > 0
                                 ? `${Math.round(
                                     item.assessments.reduce((sum, a) => sum + (a.percentage || 0), 0) /
@@ -476,7 +489,7 @@ export const AdminSubmissions: React.FC = () => {
                               }`}
                             >
                               <CheckCircle2 className="w-3 h-3" />
-                              {item.progressPercentage}% Completed
+                              {t('admin.submissions.pctCompleted', { pct: item.progressPercentage })}
                             </span>
                           </td>
 
@@ -489,7 +502,7 @@ export const AdminSubmissions: React.FC = () => {
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                                Ready for Approval
+                                {t('admin.submissions.readyForApproval')}
                               </span>
                             )}
                           </td>
@@ -502,7 +515,7 @@ export const AdminSubmissions: React.FC = () => {
                               onClick={() => handleOpenReview(item)}
                               leftIcon={<FileText className="w-3.5 h-3.5" />}
                             >
-                              Review
+                              {t('admin.submissions.reviewBtn')}
                             </Button>
                           </td>
                         </tr>
@@ -525,27 +538,27 @@ export const AdminSubmissions: React.FC = () => {
             <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
               <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
                 <tr>
-                  <th className="py-3.5 px-4">Student</th>
-                  <th className="py-3.5 px-4">Assignment Title</th>
-                  <th className="py-3.5 px-4">Submitted Solution</th>
-                  <th className="py-3.5 px-4">Date</th>
-                  <th className="py-3.5 px-4">Status & Score</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-4">{t('common.student')}</th>
+                  <th className="py-3.5 px-4">{t('admin.submissions.colAssignmentTitle')}</th>
+                  <th className="py-3.5 px-4">{t('admin.submissions.colSubmittedSolution')}</th>
+                  <th className="py-3.5 px-4">{t('admin.submissions.colDate')}</th>
+                  <th className="py-3.5 px-4">{t('admin.submissions.colStatusScore')}</th>
+                  <th className="py-3.5 px-4 text-right">{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
                 {visibleSubmissions.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-xs text-slate-500">
-                      No individual assignment submissions recorded {selectedCourseId ? 'for this course' : ''} yet.
+                      {t('admin.submissions.emptySubs')}
                     </td>
                   </tr>
                 ) : (
                   visibleSubmissions.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+                    <tr key={s.id} className="hover-row">
                       <td className="py-3.5 px-4">
                         <span className="font-bold text-slate-900 dark:text-white block">
-                          {s.student?.full_name || 'Student'}
+                          {s.student?.full_name || t('common.student')}
                         </span>
                         <span className="text-[11px] text-slate-400">{s.student?.email}</span>
                       </td>
@@ -558,7 +571,7 @@ export const AdminSubmissions: React.FC = () => {
 
                       <td className="py-3.5 px-4">
                         <div className="font-mono text-[11px] truncate max-w-[220px] text-brand-600 dark:text-brand-400">
-                          {s.submission_text || (s.file_url ? 'Attachment provided' : '—')}
+                          {s.submission_text || (s.file_url ? t('admin.submissions.attachmentProvided') : '—')}
                         </div>
                       </td>
 
@@ -579,7 +592,9 @@ export const AdminSubmissions: React.FC = () => {
 
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <Button variant="primary" size="sm" onClick={() => handleOpenGradeModal(s)}>
-                          {s.status === 'evaluated' ? 'Re-Evaluate' : 'Grade Submission'}
+                          {s.status === 'evaluated'
+                            ? t('admin.submissions.reEvaluate')
+                            : t('admin.submissions.gradeSubmission')}
                         </Button>
                       </td>
                     </tr>
@@ -597,8 +612,8 @@ export const AdminSubmissions: React.FC = () => {
       <Modal
         isOpen={isAuditModalOpen && Boolean(selectedAudit)}
         onClose={() => setIsAuditModalOpen(false)}
-        title="Student Activity & Certificate Review"
-        description="Course completion report, submitted assignments, and certificate approval"
+        title={t('admin.submissions.auditModalTitle')}
+        description={t('admin.submissions.auditModalDesc')}
         maxWidth="3xl"
       >
         {selectedAudit && (
@@ -611,8 +626,8 @@ export const AdminSubmissions: React.FC = () => {
                 </span>
                 <span className="text-xs text-slate-500 font-medium">
                   {selectedAudit.isCompleted || selectedAudit.progressPercentage >= 100
-                    ? '100% Curriculum Completed'
-                    : `${selectedAudit.progressPercentage}% Progress`}
+                    ? t('admin.submissions.curriculum100Done')
+                    : t('admin.submissions.progressPct', { pct: selectedAudit.progressPercentage })}
                 </span>
               </div>
 
@@ -623,7 +638,7 @@ export const AdminSubmissions: React.FC = () => {
                   onClick={handlePrintDossier}
                   leftIcon={<Printer className="w-3.5 h-3.5" />}
                 >
-                  Print Report
+                  {t('admin.submissions.printReportBtn')}
                 </Button>
 
                 <Button
@@ -632,7 +647,7 @@ export const AdminSubmissions: React.FC = () => {
                   onClick={() => downloadStudentAuditPDF(selectedAudit)}
                   leftIcon={<Download className="w-3.5 h-3.5" />}
                 >
-                  Download PDF
+                  {t('admin.submissions.downloadPdfBtn')}
                 </Button>
 
                 <Button
@@ -640,7 +655,7 @@ export const AdminSubmissions: React.FC = () => {
                   size="sm"
                   onClick={() => setIsAuditModalOpen(false)}
                 >
-                  Close
+                  {t('common.close')}
                 </Button>
               </div>
             </div>
@@ -664,13 +679,13 @@ export const AdminSubmissions: React.FC = () => {
               <div className="border-b-2 border-brand-600 pb-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
                   <div className="text-lg font-black tracking-tight text-brand-700 dark:text-brand-400">
-                    TAMIL NADU VOLUNTEERS ACADEMY
+                    {t('admin.submissions.dossierOrgTitle')}
                   </div>
                   <div className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                    Student Course Completion & Activity Report
+                    {t('admin.submissions.dossierReportSubtitle')}
                   </div>
                   <div className="text-[10px] text-slate-400 mt-0.5">
-                    TNV Workshop Completion Summary
+                    {t('admin.submissions.dossierSummaryTag')}
                   </div>
                 </div>
 
@@ -685,33 +700,33 @@ export const AdminSubmissions: React.FC = () => {
               {/* ---------------------------------------------------- */}
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                  Part 1: Student Demographics & Enrolled Course Information
+                  {t('admin.submissions.part1Heading')}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase block font-semibold">Student Full Name</span>
+                    <span className="text-slate-400 text-[10px] uppercase block font-semibold">{t('admin.submissions.studentFullName')}</span>
                     <span className="font-bold text-slate-900 dark:text-white text-sm">
                       {selectedAudit.student.full_name}
                     </span>
                   </div>
 
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase block font-semibold">Email Address</span>
+                    <span className="text-slate-400 text-[10px] uppercase block font-semibold">{t('admin.submissions.emailAddress')}</span>
                     <span className="font-medium text-slate-800 dark:text-slate-200">
                       {selectedAudit.student.email}
                     </span>
                   </div>
 
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase block font-semibold">College / Institution</span>
+                    <span className="text-slate-400 text-[10px] uppercase block font-semibold">{t('admin.submissions.collegeInstitution')}</span>
                     <span className="font-medium text-slate-800 dark:text-slate-200">
                       {selectedAudit.student.college_name || 'Engineering Institution'}
                     </span>
                   </div>
 
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase block font-semibold">Department & Year</span>
+                    <span className="text-slate-400 text-[10px] uppercase block font-semibold">{t('admin.submissions.deptYear')}</span>
                     <span className="font-medium text-slate-800 dark:text-slate-200">
                       {selectedAudit.student.department || 'Computer Science'} • {selectedAudit.student.year_of_study || 'Final Year'}
                     </span>
@@ -719,14 +734,14 @@ export const AdminSubmissions: React.FC = () => {
 
                   <div className="sm:col-span-2 pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row justify-between gap-2">
                     <div>
-                      <span className="text-slate-400 text-[10px] uppercase block font-semibold">Enrolled Course</span>
+                      <span className="text-slate-400 text-[10px] uppercase block font-semibold">{t('admin.submissions.enrolledCourse')}</span>
                       <span className="font-bold text-brand-600 dark:text-brand-400 text-sm">
                         {selectedAudit.course.title}
                       </span>
                     </div>
 
                     <div className="text-left sm:text-right">
-                      <span className="text-slate-400 text-[10px] uppercase block font-semibold">Instructor</span>
+                      <span className="text-slate-400 text-[10px] uppercase block font-semibold">{t('admin.submissions.instructorLabel')}</span>
                       <span className="font-medium text-slate-800 dark:text-slate-200">
                         {selectedAudit.course.instructor_name || user?.full_name || 'Course Instructor'}
                       </span>
@@ -740,43 +755,46 @@ export const AdminSubmissions: React.FC = () => {
               {/* ---------------------------------------------------- */}
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                  Part 2: Course Progress Summary
+                  {t('admin.submissions.part2Heading')}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-3.5 rounded-xl bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800/80">
                     <span className="text-[10px] uppercase tracking-wider text-brand-700 dark:text-brand-400 font-bold block">
-                      Assignments Completed
+                      {t('admin.submissions.assignmentsCompleted')}
                     </span>
                     <div className="text-xl font-extrabold text-brand-900 dark:text-brand-200 mt-1">
-                      {selectedAudit.assignments.length} Done
+                      {t('admin.submissions.doneCount', { count: selectedAudit.assignments.length })}
                     </div>
                     <span className="text-[10px] text-brand-600 dark:text-brand-400 mt-0.5 block">
-                      100% Practical Track Submitted
+                      {t('admin.submissions.practicalSubmitted')}
                     </span>
                   </div>
 
                   <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/80">
                     <span className="text-[10px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-bold block">
-                      Assessments Completed
+                      {t('admin.submissions.assessmentsCompleted')}
                     </span>
                     <div className="text-xl font-extrabold text-emerald-900 dark:text-emerald-200 mt-1">
-                      {selectedAudit.assessments.filter((a) => a.isPassed).length} / {selectedAudit.assessments.length || 1} Passed
+                      {t('admin.submissions.passedCount', {
+                        passed: selectedAudit.assessments.filter((a) => a.isPassed).length,
+                        total: selectedAudit.assessments.length || 1,
+                      })}
                     </div>
                     <span className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5 block">
-                      All Milestone Quizzes Verified
+                      {t('admin.submissions.milestonesVerified')}
                     </span>
                   </div>
 
                   <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80">
                     <span className="text-[10px] uppercase tracking-wider text-blue-700 dark:text-blue-400 font-bold block">
-                      Overall Progress
+                      {t('admin.submissions.overallProgress')}
                     </span>
                     <div className="text-xl font-extrabold text-blue-900 dark:text-blue-200 mt-1">
-                      100% Complete
+                      {t('admin.submissions.complete100')}
                     </div>
                     <span className="text-[10px] text-blue-600 dark:text-blue-400 mt-0.5 block">
-                      Full Curriculum Requirements Met
+                      {t('admin.submissions.fullCurriculumMet')}
                     </span>
                   </div>
                 </div>
@@ -787,25 +805,25 @@ export const AdminSubmissions: React.FC = () => {
               {/* ---------------------------------------------------- */}
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                  Part 3: Practical Assignment Deliverables & Repository Links
+                  {t('admin.submissions.part3Heading')}
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[10px] uppercase tracking-wider">
                       <tr>
-                        <th className="py-2.5 px-3">Curriculum Module</th>
-                        <th className="py-2.5 px-3">Assignment Title</th>
-                        <th className="py-2.5 px-3">GitHub Repository / Solution Link</th>
-                        <th className="py-2.5 px-3">Status</th>
-                        <th className="py-2.5 px-3 text-right">Score</th>
+                        <th className="py-2.5 px-3">{t('admin.submissions.colModule')}</th>
+                        <th className="py-2.5 px-3">{t('admin.submissions.colAssignmentTitle')}</th>
+                        <th className="py-2.5 px-3">{t('admin.submissions.colRepoLink')}</th>
+                        <th className="py-2.5 px-3">{t('admin.submissions.colStatusScore')}</th>
+                        <th className="py-2.5 px-3 text-right">{t('admin.submissions.colCertification')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {selectedAudit.assignments.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-6 text-center text-slate-400">
-                            No assignments recorded for this course.
+                            {t('admin.submissions.noAssignmentsRecorded')}
                           </td>
                         </tr>
                       ) : (
@@ -829,17 +847,19 @@ export const AdminSubmissions: React.FC = () => {
                                   <ExternalLink className="w-3 h-3 shrink-0 no-print" />
                                 </a>
                               ) : (
-                                <span className="text-slate-400">Repository link recorded</span>
+                                <span className="text-slate-400">{t('admin.submissions.repoLinkRecorded')}</span>
                               )}
                             </td>
                             <td className="py-2.5 px-3">
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
                                 <CheckCircle2 className="w-2.5 h-2.5" />
-                                Completed
+                                {t('admin.submissions.completedBadge')}
                               </span>
                             </td>
                             <td className="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                              {asn.marksObtained !== undefined && asn.marksObtained !== null ? `${asn.marksObtained}/100` : 'Reviewed'}
+                              {asn.marksObtained !== undefined && asn.marksObtained !== null
+                                ? `${asn.marksObtained}/100`
+                                : t('admin.submissions.reviewedLabel')}
                             </td>
                           </tr>
                         ))
@@ -854,25 +874,25 @@ export const AdminSubmissions: React.FC = () => {
               {/* ---------------------------------------------------- */}
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                  Part 4: Module Assessment Performance & Percentage Record
+                  {t('admin.submissions.part4Heading')}
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[10px] uppercase tracking-wider">
                       <tr>
-                        <th className="py-2.5 px-3">Module Name</th>
-                        <th className="py-2.5 px-3">Assessment Title</th>
-                        <th className="py-2.5 px-3">Pass Benchmark</th>
-                        <th className="py-2.5 px-3">Percentage Obtained</th>
-                        <th className="py-2.5 px-3 text-right">Verification Status</th>
+                        <th className="py-2.5 px-3">{t('admin.submissions.colModule')}</th>
+                        <th className="py-2.5 px-3">{t('admin.submissions.colAssessmentTitle')}</th>
+                        <th className="py-2.5 px-3">{t('admin.submissions.colPassBenchmark')}</th>
+                        <th className="py-2.5 px-3">{t('admin.submissions.colPctObtained')}</th>
+                        <th className="py-2.5 px-3 text-right">{t('admin.submissions.colVerificationStatus')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {selectedAudit.assessments.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-6 text-center text-slate-400">
-                            No assessment quizzes recorded for this course.
+                            {t('admin.submissions.noQuizzesRecorded')}
                           </td>
                         </tr>
                       ) : (
@@ -885,7 +905,7 @@ export const AdminSubmissions: React.FC = () => {
                               {quiz.title}
                             </td>
                             <td className="py-2.5 px-3 text-slate-500">
-                              {quiz.benchmark || 50}% Min Pass
+                              {t('admin.submissions.minPassSuffix', { pct: quiz.benchmark || 50 })}
                             </td>
                             <td className="py-2.5 px-3">
                               <span className="font-extrabold text-brand-700 dark:text-brand-300 text-xs">
@@ -902,10 +922,10 @@ export const AdminSubmissions: React.FC = () => {
                               >
                                 {quiz.isPassed ? (
                                   <>
-                                    <CheckCircle2 className="w-2.5 h-2.5" /> PASSED
+                                    <CheckCircle2 className="w-2.5 h-2.5" /> {t('admin.submissions.passedUpper')}
                                   </>
                                 ) : (
-                                  'NEEDS RETAKE'
+                                  t('admin.submissions.needsRetakeUpper')
                                 )}
                               </span>
                             </td>
@@ -926,10 +946,10 @@ export const AdminSubmissions: React.FC = () => {
                     <Award className="w-6 h-6 text-brand-600 dark:text-brand-400" />
                     <div>
                       <div className="text-sm font-black tracking-tight text-slate-900 dark:text-white uppercase">
-                        Part 5: Certificate Approval
+                        {t('admin.submissions.part5Heading')}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        Final review and certificate issuance
+                        {t('admin.submissions.part5Subheading')}
                       </div>
                     </div>
                   </div>
@@ -937,15 +957,13 @@ export const AdminSubmissions: React.FC = () => {
                   {selectedAudit.certificate && (
                     <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
                       <ShieldCheck className="w-4 h-4" />
-                      CERTIFIED: {selectedAudit.certificate.certificate_number}
+                      {t('admin.submissions.certifiedBadge', { certNumber: selectedAudit.certificate.certificate_number })}
                     </span>
                   )}
                 </div>
 
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  After analyzing the student&apos;s practical assignment deliverables, submitted repository codebases, and
-                  module milestone assessment percentages, the administrator verifies that all academic completion
-                  standards have been satisfied with excellence.
+                  {t('admin.submissions.part5Body')}
                 </p>
 
                 {/* If certificate is already issued */}
@@ -953,10 +971,10 @@ export const AdminSubmissions: React.FC = () => {
                   <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-emerald-300 dark:border-emerald-700 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                     <div className="space-y-0.5">
                       <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4" /> Official Certificate Issued & Verified
+                        <CheckCircle2 className="w-4 h-4" /> {t('admin.submissions.officialCertIssued')}
                       </div>
                       <div className="text-[11px] text-slate-500 font-mono">
-                        Certificate No: <strong className="text-slate-900 dark:text-white">{selectedAudit.certificate.certificate_number}</strong> • Issue Date: {selectedAudit.certificate.issue_date}
+                        {t('admin.submissions.certNoLabel')} <strong className="text-slate-900 dark:text-white">{selectedAudit.certificate.certificate_number}</strong> • {t('admin.submissions.issueDateLabel')} {selectedAudit.certificate.issue_date}
                       </div>
                     </div>
 
@@ -966,7 +984,7 @@ export const AdminSubmissions: React.FC = () => {
                       onClick={() => downloadStudentAuditPDF(selectedAudit)}
                       leftIcon={<Download className="w-3.5 h-3.5" />}
                     >
-                      Download PDF Report
+                      {t('admin.submissions.downloadPdfReportBtn')}
                     </Button>
                   </div>
                 ) : (
@@ -974,10 +992,10 @@ export const AdminSubmissions: React.FC = () => {
                   <div className="p-4 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-300 dark:border-amber-700 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                     <div>
                       <div className="text-xs font-bold text-amber-800 dark:text-amber-200">
-                        Certification Pending Final Authorization
+                        {t('admin.submissions.pendingFinalAuth')}
                       </div>
                       <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
-                        The student has achieved 100% course completion. Click &apos;Provide Certificate&apos; to issue the official credential.
+                        {t('admin.submissions.pendingFinalAuthDesc')}
                       </div>
                     </div>
 
@@ -989,7 +1007,7 @@ export const AdminSubmissions: React.FC = () => {
                       leftIcon={<Award className="w-4 h-4" />}
                       className="bg-brand-600 hover:bg-brand-700 text-white shrink-0"
                     >
-                      Provide Certificate
+                      {t('admin.submissions.provideCertBtn')}
                     </Button>
                   </div>
                 )}
@@ -997,7 +1015,7 @@ export const AdminSubmissions: React.FC = () => {
                 {/* Authorized Evaluator Signature Block */}
                 <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3 text-xs text-slate-500">
                   <div>
-                    <span className="text-[10px] text-slate-400 uppercase block font-semibold">Reviewed By</span>
+                    <span className="text-[10px] text-slate-400 uppercase block font-semibold">{t('admin.submissions.reviewedBy')}</span>
                     <span className="font-bold text-slate-900 dark:text-white">
                       {user?.full_name || 'Administrator'}
                     </span>
@@ -1005,8 +1023,8 @@ export const AdminSubmissions: React.FC = () => {
                   </div>
 
                   <div className="text-left sm:text-right font-mono text-[11px]">
-                    <div>Digital Verification Signature: Validated</div>
-                    <div>Status: Authenticated by TNV Academy</div>
+                    <div>{t('admin.submissions.digitalSig')}</div>
+                    <div>{t('admin.submissions.authenticatedBy')}</div>
                   </div>
                 </div>
               </div>
@@ -1019,23 +1037,23 @@ export const AdminSubmissions: React.FC = () => {
       <Modal
         isOpen={Boolean(activeSub)}
         onClose={() => setActiveSub(null)}
-        title="Grade Assignment Submission"
-        description="Review student solution, assign score and provide feedback"
+        title={t('admin.submissions.gradeModalTitle')}
+        description={t('admin.submissions.gradeModalDesc')}
         maxWidth="md"
       >
         {activeSub && (
           <form onSubmit={handleSaveGrade} className="space-y-4 text-xs">
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5">
               <div className="flex justify-between">
-                <span className="text-slate-400">Student:</span>
+                <span className="text-slate-400">{t('admin.submissions.studentLabel')}</span>
                 <span className="font-bold text-slate-900 dark:text-white">{activeSub.student?.full_name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Assignment:</span>
+                <span className="text-slate-400">{t('admin.submissions.assignmentLabel')}</span>
                 <span className="font-bold text-brand-600 dark:text-brand-400">{activeSub.assignment?.title}</span>
               </div>
               <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
-                <span className="text-slate-400 block mb-1">Submitted Content / Repo:</span>
+                <span className="text-slate-400 block mb-1">{t('admin.submissions.submittedContentLabel')}</span>
                 <p className="font-mono text-[11px] bg-slate-100 dark:bg-slate-900 p-2 rounded text-slate-800 dark:text-slate-200 break-all">
                   {activeSub.submission_text}
                 </p>
@@ -1043,7 +1061,7 @@ export const AdminSubmissions: React.FC = () => {
             </div>
 
             <Input
-              label="Marks Obtained (Max: 100) *"
+              label={t('admin.submissions.marksMax100Label')}
               type="number"
               value={marks}
               onChange={(e) => setMarks(e.target.value)}
@@ -1052,13 +1070,13 @@ export const AdminSubmissions: React.FC = () => {
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Mentor Written Feedback *
+                {t('admin.submissions.mentorFeedbackLabel')}
               </label>
               <textarea
                 rows={3}
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
-                placeholder="Give actionable feedback on code structure, test coverage, and design..."
+                placeholder={t('admin.submissions.mentorFeedbackPlaceholder')}
                 className="w-full rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 p-3.5 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                 required
               ></textarea>
@@ -1066,10 +1084,10 @@ export const AdminSubmissions: React.FC = () => {
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <Button type="button" variant="outline" size="sm" onClick={() => setActiveSub(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" variant="primary" size="sm" isLoading={isGrading}>
-                Publish Marks & Feedback
+                {t('admin.submissions.publishMarksBtn')}
               </Button>
             </div>
           </form>

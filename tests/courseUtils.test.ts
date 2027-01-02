@@ -111,13 +111,20 @@ describe('courseUtils (duration, categories, thumbnails, publish validation)', (
     // Earlier steps must have no Save & Publish button and no yellow warning banner
     assert.equal(steps1To4Section.includes('Save &amp; Publish'), false);
     assert.equal(steps1To4Section.includes('Save & Publish'), false);
+    assert.equal(steps1To4Section.includes("t('common.saveAndPublish')"), false);
     assert.equal(steps1To4Section.includes('Save Draft is available anytime'), false);
 
     // Existing handlers and Step 5 Save as Draft + Save & Publish + red validation list remain intact
     assert.equal(src.includes('const handleSaveAndPublishStep1'), true);
     assert.equal(src.includes('const handlePublishCourse'), true);
-    assert.equal(step5Section.includes('Save as Draft'), true);
-    assert.equal(step5Section.includes('Save &amp; Publish'), true);
+    assert.equal(
+      step5Section.includes('Save as Draft') || step5Section.includes("t('common.saveDraft')"),
+      true
+    );
+    assert.equal(
+      step5Section.includes('Save &amp; Publish') || step5Section.includes("t('common.saveAndPublish')"),
+      true
+    );
     assert.equal(step5Section.includes('text-rose-600'), true);
     assert.equal(step5Section.includes('disabled={isSaving || !publishValidation.valid}'), true);
   });

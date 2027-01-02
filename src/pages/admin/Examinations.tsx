@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedCategoryLabel } from '../../lib/localization';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Examination, Course, ExamAttempt } from '../../types/database';
@@ -59,7 +60,7 @@ export const AdminExaminations: React.FC = () => {
     try {
       const [eList, cList, aList] = await Promise.all([
         dataProvider.getExaminations(undefined, adminId, true),
-        dataProvider.getCourses({ adminId }),
+        dataProvider.getCourses({ adminId, deliveryMode: 'all' }),
         dataProvider.getExamAttempts(undefined, adminId),
       ]);
       setExams(eList);
@@ -80,7 +81,7 @@ export const AdminExaminations: React.FC = () => {
   const handleTogglePublish = async (exam: Examination) => {
     const questionsCount = exam.questions?.length ?? 0;
     if (!exam.is_published && questionsCount === 0) {
-      alert('Add questions first');
+      alert(t('staff.exams.alertAddQuestionsFirst'));
       return;
     }
 
@@ -90,7 +91,7 @@ export const AdminExaminations: React.FC = () => {
       await dataProvider.publishExamination(exam.id, newStatus);
       await loadData();
     } catch (err: any) {
-      alert(err.message || 'Failed to update publication status.');
+      alert(err.message || t('staff.exams.alertTogglePublishErr'));
     } finally {
       setPublishActionLoading(null);
     }
@@ -109,12 +110,12 @@ export const AdminExaminations: React.FC = () => {
     const examAttempts = attempts.filter((a) => a.exam_id === exam.id);
     if (examAttempts.length > 0) {
       alert(
-        `Cannot delete "${exam.title}" because ${examAttempts.length} student attempt(s) have already been submitted. You can unpublish or duplicate it instead.`
+        t('staff.exams.alertCannotDeleteAttempts', { title: exam.title, count: examAttempts.length })
       );
       return;
     }
 
-    if (!confirm(`Are you sure you want to permanently delete "${exam.title}"? This cannot be undone.`)) {
+    if (!confirm(t('staff.exams.confirmDeleteExam', { title: exam.title }))) {
       return;
     }
 
@@ -122,7 +123,7 @@ export const AdminExaminations: React.FC = () => {
       await dataProvider.deleteExamination(exam.id);
       await loadData();
     } catch (err: any) {
-      alert(err.message || 'Failed to delete examination.');
+      alert(err.message || t('staff.exams.alertDeleteErr'));
     }
   };
 
@@ -130,11 +131,11 @@ export const AdminExaminations: React.FC = () => {
   const handleDuplicateExam = async (examId: string) => {
     try {
       const newExam = await dataProvider.duplicateExamination(examId);
-      alert(`Successfully duplicated examination as Draft: "${newExam.title}"!`);
+      alert(t('staff.exams.alertDuplicateSuccess', { title: newExam.title }));
       setIsQuestionsModalOpen(false);
       await loadData();
     } catch (err: any) {
-      alert(`Duplicate failed: ${err.message}`);
+      alert(t('staff.exams.alertDuplicateFailed', { error: err.message }));
     }
   };
 
@@ -205,7 +206,7 @@ export const AdminExaminations: React.FC = () => {
                       </span>
                     </h2>
                     <span className="text-[10px] text-slate-500 block">
-                      {t('staff.exams.categoryPrefix', { category: course.category || 'Workshop' })}
+                      {t('staff.exams.categoryPrefix', { category: getLocalizedCategoryLabel(course.category, t) })}
                     </span>
                   </div>
                 </div>
@@ -394,7 +395,7 @@ export const AdminExaminations: React.FC = () => {
                               type="button"
                               onClick={() => handleDeleteExam(exam)}
                               className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                              title="Delete Examination"
+                              title={t('staff.exams.titleDeleteExam')}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>

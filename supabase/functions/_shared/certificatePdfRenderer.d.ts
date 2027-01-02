@@ -74,9 +74,16 @@ export declare function validateCertificateData(data: Record<string, any>): {
   errors: string[];
 };
 
+export declare function formatBatchCertificateDateRange(
+  startsOn?: string | null,
+  endsOn?: string | null,
+  timezone?: string | null
+): string;
+
 export declare function formatGradeAndPlaceLine(
   grade?: string | null,
-  place?: string | null
+  place?: string | null,
+  creditsScore?: string | null
 ): string;
 
 export declare function formatCompletionDateOneLine(dateStr?: string | null): string;

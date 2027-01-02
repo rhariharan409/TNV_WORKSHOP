@@ -3,6 +3,8 @@ import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { Logo } from './Logo';
+import { SITE_NAME } from '../../config/brand';
 
 interface AuthCardLayoutProps {
   children: React.ReactNode;
@@ -83,12 +85,8 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
 
           {/* Centered welcome content */}
           <div className="relative z-10 text-center space-y-3 md:space-y-4 max-w-sm mx-auto">
-            <div className="relative mx-auto w-16 h-16 md:w-24 md:h-24 rounded-full bg-white p-1 shadow-md ring-4 ring-tnv-green/20">
-              <img
-                src="/tnv-logo.png"
-                alt="Tamil Nadu Volunteers Seal"
-                className="w-full h-full object-contain rounded-full"
-              />
+            <div className="flex justify-center">
+              <Logo variant="mark" size="lg" />
             </div>
 
             <h2 className="font-display text-xl sm:text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
@@ -96,7 +94,7 @@ export const AuthCardLayout: React.FC<AuthCardLayoutProps> = ({
             </h2>
 
             <div className="inline-block px-3 py-1 rounded-full bg-tnv-green-tint text-tnv-green-hover dark:bg-emerald-950/70 dark:text-emerald-300 font-black text-[11px] tracking-wider uppercase">
-              TNV Workshop
+              {SITE_NAME}
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-300 font-medium leading-relaxed max-w-sm mx-auto">

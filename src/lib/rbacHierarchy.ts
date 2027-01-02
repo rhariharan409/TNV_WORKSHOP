@@ -97,6 +97,9 @@ export const DEFAULT_ROLE_PERMISSIONS: readonly RolePermissionEntry[] = [
   { role: 'instructor', permission: 'manage_assigned_modules_videos', description: 'Manage modules and video lectures in assigned courses' },
   { role: 'instructor', permission: 'manage_assigned_questions', description: 'Manage question bank and quizzes in assigned courses' },
   { role: 'instructor', permission: 'enrollments.view', description: 'View paid course enrollments for assigned courses' },
+  { role: 'instructor', permission: 'batches.view', description: 'View assigned cohort batches, schedules, and student progress' },
+  { role: 'instructor', permission: 'batches.attendance', description: 'Manage live session check-ins and attendance for assigned batches' },
+  { role: 'instructor', permission: 'batches.credits', description: 'Review submissions and grade credits for assigned batches' },
 
   { role: 'admin_assistant', permission: 'view_courses', description: 'View courses for administrative support' },
   { role: 'admin_assistant', permission: 'edit_course_content', description: 'Edit modules, sessions, and learning content' },
@@ -116,6 +119,12 @@ export const DEFAULT_ROLE_PERMISSIONS: readonly RolePermissionEntry[] = [
   { role: 'admin', permission: 'manage_instructors', description: 'Manage instructors on assigned courses' },
   { role: 'admin', permission: 'enrollments.view', description: 'View paid course enrollments' },
   { role: 'admin', permission: 'enrollments.approve', description: 'Approve or reject paid course enrollments' },
+  { role: 'admin', permission: 'batches.view', description: 'View assigned cohort batches, applicants, and schedules' },
+  { role: 'admin', permission: 'batches.manage', description: 'Create and edit batches, timelines, and seat capacities' },
+  { role: 'admin', permission: 'batches.attendance', description: 'Manage attendance and excuse approvals for assigned batches' },
+  { role: 'admin', permission: 'batches.credits', description: 'Adjust batch credits with audit reason and publish cohort results' },
+  { role: 'admin', permission: 'batches.certificates', description: 'Issue and manage certificates for completed batches' },
+  { role: 'admin', permission: 'batches.scheduler', description: 'View batch scheduler health and outbox status' },
 
   { role: 'super_admin', permission: 'create_subadmins', description: 'Promote users to Admin role' },
   { role: 'super_admin', permission: 'manage_subadmin_access', description: 'Assign and revoke Admin course access' },

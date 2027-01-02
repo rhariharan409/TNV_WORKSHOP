@@ -9,6 +9,11 @@ import {
   normalizeLanguageCode,
 } from '../lib/localization';
 import { TRANSLATIONS, TranslationKey } from '../i18n/translations';
+import {
+  CERT_ISSUER_NAME,
+  CERT_ORGANIZATION_NAME,
+  SITE_NAME,
+} from '../config/brand';
 
 export type TranslationParams = Record<string, string | number | null | undefined>;
 
@@ -37,8 +42,18 @@ function readSavedLanguage(): SupportedLanguage {
 }
 
 function interpolateTemplate(template: string, params?: TranslationParams): string {
-  if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (_match, token) => {
+  let output = template;
+  if (SITE_NAME !== 'TNV Workshop') {
+    output = output
+      .replace(/TNV WORKSHOP ACADEMY/g, CERT_ISSUER_NAME)
+      .replace(/TNV Workshop Academy/g, CERT_ORGANIZATION_NAME)
+      .replace(/TNV Academy/g, CERT_ORGANIZATION_NAME)
+      .replace(/TNV ACADEMY/g, CERT_ISSUER_NAME)
+      .replace(/TNV Workshop/g, SITE_NAME)
+      .replace(/TNV WORKSHOP/g, SITE_NAME.toUpperCase());
+  }
+  if (!params) return output;
+  return output.replace(/\{(\w+)\}/g, (_match, token) => {
     const val = params[token];
     return val === undefined || val === null ? '' : String(val);
   });

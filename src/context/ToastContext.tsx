@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
+import { useLanguage } from './LanguageContext';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -20,6 +21,7 @@ const ToastContext = createContext<ToastContextType>({
 export const useToast = () => useContext(ToastContext);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { t } = useLanguage();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const removeToast = useCallback((id: string) => {
@@ -81,7 +83,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   type="button"
                   onClick={() => removeToast(toast.id)}
                   className="p-0.5 rounded-md opacity-70 hover:opacity-100 transition-opacity"
-                  aria-label="Dismiss notification"
+                  aria-label={t('common.dismissNotification')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

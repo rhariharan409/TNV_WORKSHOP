@@ -2,13 +2,15 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { RETURN_TO_STORAGE_KEY, sanitizeReturnToPath } from '../../lib/courseBookUtils';
 import { Loader2, AlertCircle, ArrowLeft, RefreshCw } from 'lucide-react';
 
 export const AuthCallback: React.FC = () => {
   const navigate = useNavigate();
   const { refreshProfile } = useAuth();
-  const [statusMessage, setStatusMessage] = useState<string>('Completing secure Google sign-in. Please wait...');
+  const { t } = useLanguage();
+  const [statusMessage, setStatusMessage] = useState<string>(() => t('authCallback.completing'));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const isProcessedRef = useRef<boolean>(false);
 
@@ -168,7 +170,7 @@ export const AuthCallback: React.FC = () => {
         // If PKCE auth code is present in query parameters, exchange it explicitly
         const code = urlParams.get('code');
         if (code) {
-          setStatusMessage('Exchanging authentication code...');
+          setStatusMessage(t('authCallback.verifyingTitle'));
           try {
             const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
             if (exchangeError) {
@@ -180,7 +182,7 @@ export const AuthCallback: React.FC = () => {
         }
 
         // Check for active session with short polling retry (up to 5 attempts)
-        setStatusMessage('Verifying user session...');
+        setStatusMessage(t('authCallback.completing'));
         let activeSession = null;
         for (let i = 0; i < 5; i++) {
           const { data } = await supabase.auth.getSession();
@@ -223,12 +225,12 @@ export const AuthCallback: React.FC = () => {
 
         // If no session after all checks, report clearly
         if (isMounted) {
-          setErrorMessage('Could not verify Google authentication session. Please try signing in again.');
+          setErrorMessage(t('authCallback.sessionError'));
         }
       } catch (err: any) {
         console.error('Fatal error in auth callback:', err);
         if (isMounted) {
-          setErrorMessage(err.message || 'An error occurred while verifying authentication.');
+          setErrorMessage(err.message || t('authCallback.verifyError'));
         }
       }
     };
@@ -250,7 +252,7 @@ export const AuthCallback: React.FC = () => {
             </div>
             <div className="space-y-1.5">
               <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                Authentication Issue
+                {t('authCallback.issueTitle')}
               </h2>
               <p className="text-xs text-slate-600 font-medium leading-relaxed">
                 {errorMessage}
@@ -262,14 +264,14 @@ export const AuthCallback: React.FC = () => {
                 onClick={() => navigate('/login', { replace: true })}
                 className="w-full py-3 px-4 rounded-2xl bg-[#155e32] hover:bg-[#114b28] text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-md active:scale-98"
               >
-                <ArrowLeft className="w-4 h-4" /> Return to Sign In
+                <ArrowLeft className="w-4 h-4" /> {t('authCallback.returnSignIn')}
               </button>
               <button
                 type="button"
                 onClick={() => window.location.reload()}
                 className="w-full py-2.5 px-4 rounded-2xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-2"
               >
-                <RefreshCw className="w-3.5 h-3.5" /> Try Again
+                <RefreshCw className="w-3.5 h-3.5" /> {t('authCallback.tryAgain')}
               </button>
             </div>
           </div>
@@ -280,7 +282,7 @@ export const AuthCallback: React.FC = () => {
             </div>
             <div className="space-y-1">
               <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                Verifying Authentication
+                {t('authCallback.verifyingTitle')}
               </h2>
               <p className="text-xs text-slate-500 font-medium">
                 {statusMessage}

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedCategoryLabel } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Examination, Course, ExamAttempt } from '../../types/database';
 import { formatDate, formatDateTime } from '../../lib/utils';
@@ -31,6 +33,7 @@ interface InstructorExaminationsProps {
 
 export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ courseId: propCourseId }) => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [exams, setExams] = useState<Examination[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [attempts, setAttempts] = useState<ExamAttempt[]>([]);
@@ -87,7 +90,7 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
   const handleTogglePublish = async (exam: Examination) => {
     const questionsCount = exam.questions?.length ?? 0;
     if (!exam.is_published && questionsCount === 0) {
-      alert('Add questions first');
+      alert(t('staff.exams.alertAddQuestionsFirst'));
       return;
     }
 
@@ -97,7 +100,7 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
       await dataProvider.publishExamination(exam.id, newStatus);
       await loadData();
     } catch (err: any) {
-      alert(err.message || 'Failed to update publication status.');
+      alert(err.message || t('staff.exams.alertTogglePublishErr'));
     } finally {
       setPublishActionLoading(null);
     }
@@ -116,12 +119,12 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
     const examAttempts = attempts.filter((a) => a.exam_id === exam.id);
     if (examAttempts.length > 0) {
       alert(
-        `Cannot delete "${exam.title}" because ${examAttempts.length} student attempt(s) have already been submitted. You can unpublish or duplicate it instead.`
+        t('staff.exams.alertCannotDeleteAttempts', { title: exam.title, count: examAttempts.length })
       );
       return;
     }
 
-    if (!confirm(`Are you sure you want to permanently delete "${exam.title}"? This cannot be undone.`)) {
+    if (!confirm(t('staff.exams.confirmDeleteExam', { title: exam.title }))) {
       return;
     }
 
@@ -129,7 +132,7 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
       await dataProvider.deleteExamination(exam.id);
       await loadData();
     } catch (err: any) {
-      alert(err.message || 'Failed to delete examination.');
+      alert(err.message || t('staff.exams.alertDeleteErr'));
     }
   };
 
@@ -137,11 +140,11 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
   const handleDuplicateExam = async (examId: string) => {
     try {
       const newExam = await dataProvider.duplicateExamination(examId);
-      alert(`Successfully duplicated examination as Draft: "${newExam.title}"!`);
+      alert(t('staff.exams.alertDuplicateSuccess', { title: newExam.title }));
       setIsQuestionsModalOpen(false);
       await loadData();
     } catch (err: any) {
-      alert(`Duplicate failed: ${err.message}`);
+      alert(t('staff.exams.alertDuplicateFailed', { error: err.message }));
     }
   };
 
@@ -163,10 +166,10 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <GraduationCap className="w-8 h-8 text-[#1b6b3a] dark:text-emerald-400" />
-            Examination Management
+            {t('staff.exams.title')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Create multiple-choice exams (minimum 10 questions) and review student attempts for your assigned courses.
+            {t('instructor.exams.subtitle')}
           </p>
         </div>
 
@@ -179,7 +182,7 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
           }}
           leftIcon={<Plus className="w-4 h-4" />}
         >
-          Create Examination
+          {t('staff.exams.createExamBtn')}
         </Button>
       </div>
 
@@ -194,10 +197,10 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
         <Card className="p-12 text-center text-xs text-slate-500 space-y-2">
           <GraduationCap className="w-10 h-10 text-slate-300 mx-auto" />
           <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">
-            No courses assigned to your instructor profile.
+            {t('instructor.exams.noCoursesTitle')}
           </p>
           <p className="text-slate-400">
-            Contact administrator to assign courses before configuring examinations.
+            {t('instructor.exams.noCoursesDesc')}
           </p>
         </Card>
       ) : (
@@ -214,11 +217,11 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                     <h2 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                       {course.title}
                       <span className="text-xs text-slate-400 font-normal">
-                        ({courseExams.length} Exam{courseExams.length !== 1 ? 's' : ''})
+                        ({courseExams.length})
                       </span>
                     </h2>
                     <span className="text-[10px] text-slate-500 block">
-                      Category: {course.category || 'Technical Workshop'}
+                      {t('staff.exams.categoryPrefix', { category: getLocalizedCategoryLabel(course.category || 'Technical Workshop', t) })}
                     </span>
                   </div>
                 </div>
@@ -227,11 +230,11 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                   {!hasPublished ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       <BookOpen className="w-3.5 h-3.5 text-slate-500" />
-                      No Published Exam
+                      {t('staff.exams.noPublishedExam')}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                      <Globe className="w-3.5 h-3.5 text-emerald-600" /> Published Exam Active
+                      <Globe className="w-3.5 h-3.5 text-emerald-600" /> {t('staff.exams.publishedActive')}
                     </span>
                   )}
                 </div>
@@ -240,7 +243,7 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
               {/* Course's Exams Cards List */}
               {courseExams.length === 0 ? (
                 <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400 space-y-2">
-                  <p>No examinations configured for &quot;{course.title}&quot; yet.</p>
+                  <p>{t('staff.exams.noExamsForCourse', { course: course.title })}</p>
                   <Button
                     variant="outline"
                     size="sm"
@@ -250,7 +253,7 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                     }}
                     leftIcon={<Plus className="w-3.5 h-3.5" />}
                   >
-                    Create Exam for this Course
+                    {t('staff.exams.createForCourseBtn')}
                   </Button>
                 </div>
               ) : (
@@ -273,11 +276,11 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                             <div className="flex flex-wrap items-center gap-2">
                               {isDraft ? (
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
-                                  Draft
+                                  {t('status.draft')}
                                 </span>
                               ) : (
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white shadow-xs">
-                                  Published
+                                  {t('status.published')}
                                 </span>
                               )}
 
@@ -290,20 +293,24 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                                 }`}
                               >
                                 <HelpCircle className="w-3 h-3" />
-                                {questionsCount} Question{questionsCount !== 1 ? 's' : ''}
+                                {t('admin.courseCreate.questionsCountWord', { count: questionsCount })}
                               </span>
 
                               <Badge variant="outline">
                                 <Clock className="w-3 h-3 mr-1" />
-                                {exam.duration_minutes} Mins
+                                {t('staff.exams.durationMins', { mins: exam.duration_minutes })}
                               </Badge>
 
                               <Badge variant="outline">
-                                Pass: {exam.passing_percentage ?? 50}% ({exam.passing_marks} / {exam.total_marks} Marks)
+                                {t('staff.exams.passRule', {
+                                  pct: exam.passing_percentage ?? 50,
+                                  pass: exam.passing_marks,
+                                  total: exam.total_marks,
+                                })}
                               </Badge>
 
                               <Badge variant="outline">
-                                Max Attempts: {exam.max_attempts ?? 2}
+                                {t('staff.exams.maxAttempts', { max: exam.max_attempts ?? 2 })}
                               </Badge>
                             </div>
 
@@ -320,14 +327,14 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                               {(exam.start_time || exam.end_time) && (
                                 <span className="flex items-center gap-1.5 font-medium">
                                   <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                                  Window:{' '}
-                                  {exam.start_time ? formatDateTime(exam.start_time) : 'Immediate'} →{' '}
-                                  {exam.end_time ? formatDateTime(exam.end_time) : 'No deadline'}
+                                  {t('staff.exams.windowLabel')}{' '}
+                                  {exam.start_time ? formatDateTime(exam.start_time) : t('staff.exams.immediate')} →{' '}
+                                  {exam.end_time ? formatDateTime(exam.end_time) : t('staff.exams.noDeadline')}
                                 </span>
                               )}
 
                               <span className="font-semibold text-slate-600 dark:text-slate-300">
-                                Total Attempts Taken: {examAttempts.length} ({passedCount} Passed)
+                                {t('instructor.exams.attemptsLine', { total: examAttempts.length, passed: passedCount })}
                               </span>
                             </div>
                           </div>
@@ -344,7 +351,7 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                               }}
                               leftIcon={<HelpCircle className="w-3.5 h-3.5" />}
                             >
-                              Manage Questions
+                              {t('staff.exams.manageQuestionsBtn')}
                             </Button>
 
                             {/* Results Button */}
@@ -357,14 +364,14 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                               }}
                               leftIcon={<BarChart2 className="w-3.5 h-3.5" />}
                             >
-                              Results ({examAttempts.length})
+                              {t('staff.exams.resultsBtn', { count: examAttempts.length })}
                             </Button>
 
                             {/* Publish / Unpublish Button */}
                             <span
                               title={
                                 !exam.is_published && questionsCount === 0
-                                  ? 'Add questions first'
+                                  ? t('staff.exams.addQuestionsFirst')
                                   : undefined
                               }
                             >
@@ -382,7 +389,7 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                                   )
                                 }
                               >
-                                {exam.is_published ? 'Unpublish' : 'Publish'}
+                                {exam.is_published ? t('staff.exams.unpublishBtn') : t('staff.exams.publishBtn')}
                               </Button>
                             </span>
 
@@ -396,14 +403,14 @@ export const InstructorExaminations: React.FC<InstructorExaminationsProps> = ({ 
                               }}
                               leftIcon={<FileEdit className="w-3.5 h-3.5" />}
                             >
-                              Edit
+                              {t('staff.exams.editBtn')}
                             </Button>
 
                             {/* Delete Button */}
                             <button
                               onClick={() => handleDeleteExam(exam)}
                               className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
-                              title="Delete examination"
+                              title={t('staff.exams.titleDeleteExam')}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Input';
+import { useLanguage } from '../../../context/LanguageContext';
 import {
   ParsedQuestionRow,
   downloadQuestionCSVTemplate,
@@ -41,6 +42,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
   radioGroupName = 'batchQuestionImportMode',
   onRowsChange,
 }) => {
+  const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<ParsedQuestionRow[]>([]);
   const [fileName, setFileName] = useState('');
@@ -173,16 +175,16 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
               <FileSpreadsheet className="w-4 h-4 text-[#1b6b3a] dark:text-emerald-400" />
-              <span>Batch Import via Excel (.xlsx) or CSV</span>
+              <span>{t('admin.qBatch.heading')}</span>
             </h4>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Columns:{' '}
+              {t('admin.qBatch.columnsPrefix')}{' '}
               <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 py-0.5 rounded text-[10px]">
                 question, option_a, option_b, option_c, option_d, correct, marks
               </code>
             </p>
             <p className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-0.5 font-medium">
-              Accepts .xlsx and .csv (save legacy .xls as .xlsx). Maximum 5 MB and 1,000 rows.
+              {t('admin.qBatch.acceptHint')}
             </p>
           </div>
 
@@ -195,7 +197,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
               leftIcon={<Download className="w-3.5 h-3.5" />}
               className="font-bold text-xs"
             >
-              Download CSV Template
+              {t('admin.qBatch.downloadCsvBtn')}
             </Button>
             <Button
               type="button"
@@ -205,7 +207,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
               leftIcon={<FileSpreadsheet className="w-3.5 h-3.5" />}
               className="font-bold text-xs"
             >
-              Download Excel Template
+              {t('admin.qBatch.downloadExcelBtn')}
             </Button>
           </div>
         </div>
@@ -226,11 +228,11 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
             onClick={() => fileInputRef.current?.click()}
             leftIcon={<Upload className="w-3.5 h-3.5" />}
           >
-            Select .xlsx or .csv File
+            {t('admin.qBatch.selectFileBtn')}
           </Button>
           {fileName && !uploadError && (
             <span className="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300">
-              {fileName} ({rows.length} rows parsed)
+              {t('admin.qBatch.rowsParsed', { file: fileName, count: rows.length })}
             </span>
           )}
         </div>
@@ -245,7 +247,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
 
       {/* Import Mode: Replace vs Append */}
       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-        <span className="font-bold text-slate-800 dark:text-slate-200">Import Mode:</span>
+        <span className="font-bold text-slate-800 dark:text-slate-200">{t('admin.qBatch.importModeLabel')}</span>
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-2 cursor-pointer font-bold text-emerald-700 dark:text-emerald-400">
             <input
@@ -255,7 +257,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
               onChange={() => onImportModeChange('replace')}
               className="text-emerald-600 focus:ring-emerald-500 cursor-pointer"
             />
-            <span>Replace existing questions (Removes placeholders &amp; old questions)</span>
+            <span>{t('admin.qBatch.replaceMode')}</span>
           </label>
           <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-600 dark:text-slate-400">
             <input
@@ -265,7 +267,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
               onChange={() => onImportModeChange('append')}
               className="text-emerald-600 focus:ring-emerald-500 cursor-pointer"
             />
-            <span>Append to existing questions</span>
+            <span>{t('admin.qBatch.appendMode')}</span>
           </label>
         </div>
       </div>
@@ -276,16 +278,16 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-bold text-slate-700 dark:text-slate-300">
-                Preview: {stats.valid.length} ready
+                {t('admin.qBatch.previewReady', { count: stats.valid.length })}
               </span>
               {stats.invalid.length > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-                  {stats.invalid.length} error{stats.invalid.length === 1 ? '' : 's'}
+                  {t('admin.qBatch.errorsCount', { count: stats.invalid.length })}
                 </span>
               )}
               {stats.skipped.length > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
-                  {stats.skipped.length} skipped
+                  {t('admin.qBatch.skippedCount', { count: stats.skipped.length })}
                 </span>
               )}
             </div>
@@ -299,8 +301,8 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                     className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     {filterMode === 'all'
-                      ? `Show Errors Only (${stats.invalid.length})`
-                      : `Show All Rows (${rows.length})`}
+                      ? t('admin.qBatch.showErrorsOnly', { count: stats.invalid.length })
+                      : t('admin.qBatch.showAllRows', { count: rows.length })}
                   </button>
                   <Button
                     type="button"
@@ -309,7 +311,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                     onClick={handleSkipAllInvalid}
                     className="text-[11px]"
                   >
-                    Skip Invalid Rows
+                    {t('admin.qBatch.skipInvalidBtn')}
                   </Button>
                   <Button
                     type="button"
@@ -319,7 +321,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                     leftIcon={<Download className="w-3.5 h-3.5" />}
                     className="text-[11px] text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
                   >
-                    Download Errors
+                    {t('admin.qBatch.downloadErrorsBtn')}
                   </Button>
                 </>
               )}
@@ -333,7 +335,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                 disabled={stats.valid.length === 0}
                 leftIcon={<Check className="w-3.5 h-3.5" />}
               >
-                {importButtonLabel || `Import ${stats.valid.length} Valid Questions`}
+                {importButtonLabel || t('admin.qBatch.importValidBtn', { count: stats.valid.length })}
               </Button>
             </div>
           </div>
@@ -342,13 +344,13 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
             <table className="w-full text-left text-slate-600 dark:text-slate-300">
               <thead className="bg-slate-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
                 <tr>
-                  <th className="p-2">Row</th>
-                  <th className="p-2">Question</th>
-                  <th className="p-2">Options (A, B, C, D)</th>
-                  <th className="p-2 text-center">Correct</th>
-                  <th className="p-2 text-center">Marks</th>
-                  <th className="p-2">Status</th>
-                  <th className="p-2 text-right">Actions</th>
+                  <th className="p-2">{t('admin.qBatch.colRow')}</th>
+                  <th className="p-2">{t('admin.qBatch.colQuestion')}</th>
+                  <th className="p-2">{t('admin.qBatch.colOptions')}</th>
+                  <th className="p-2 text-center">{t('admin.qBatch.colCorrect')}</th>
+                  <th className="p-2 text-center">{t('admin.qBatch.colMarks')}</th>
+                  <th className="p-2">{t('admin.qBatch.colStatus')}</th>
+                  <th className="p-2 text-right">{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -367,7 +369,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                       >
                         <td className="p-2 font-mono font-bold text-slate-400">#{row.rowNum}</td>
                         <td className="p-2 font-semibold max-w-[180px] truncate" title={row.question}>
-                          {row.question || <span className="italic text-rose-500">(missing)</span>}
+                          {row.question || <span className="italic text-rose-500">{t('admin.qBatch.missing')}</span>}
                         </td>
                         <td className="p-2 text-[11px] max-w-[200px] truncate text-slate-500">
                           A: {row.option_a || '—'} | B: {row.option_b || '—'} | C: {row.option_c || '—'} | D:{' '}
@@ -387,18 +389,18 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                         <td className="p-2 max-w-[210px]">
                           {row.skipped ? (
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
-                              Skipped
+                              {t('admin.qBatch.skipped')}
                             </span>
                           ) : row.isValid ? (
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                              Valid
+                              {t('admin.qBatch.valid')}
                             </span>
                           ) : (
                             <span
                               className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
                               title={row.error}
                             >
-                              {row.error || 'Invalid'}
+                              {row.error || t('admin.qBatch.invalid')}
                             </span>
                           )}
                         </td>
@@ -409,19 +411,19 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                               isEditingThis ? setEditingRowNum(null) : handleStartEdit(row)
                             }
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
-                            title="Fix row inline"
+                            title={t('admin.qBatch.titleFixInline')}
                           >
                             <Edit2 className="w-3 h-3" />
-                            <span>Fix</span>
+                            <span>{t('admin.qBatch.fixBtn')}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleToggleSkip(row.rowNum)}
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
-                            title={row.skipped ? 'Include row' : 'Skip row'}
+                            title={row.skipped ? t('admin.qBatch.includeBtn') : t('admin.qBatch.skipBtn')}
                           >
                             <SkipForward className="w-3 h-3" />
-                            <span>{row.skipped ? 'Include' : 'Skip'}</span>
+                            <span>{row.skipped ? t('admin.qBatch.includeBtn') : t('admin.qBatch.skipBtn')}</span>
                           </button>
                         </td>
                       </tr>
@@ -432,7 +434,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                               <div className="sm:col-span-2 lg:col-span-4">
                                 <label className="text-[10px] font-bold uppercase text-slate-500">
-                                  Question
+                                  {t('admin.qBatch.colQuestion')}
                                 </label>
                                 <Input
                                   value={editDraft.question}
@@ -444,7 +446,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                               </div>
                               <div>
                                 <label className="text-[10px] font-bold uppercase text-slate-500">
-                                  Option A
+                                  {t('admin.exams.optionA')}
                                 </label>
                                 <Input
                                   value={editDraft.option_a}
@@ -456,7 +458,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                               </div>
                               <div>
                                 <label className="text-[10px] font-bold uppercase text-slate-500">
-                                  Option B
+                                  {t('admin.exams.optionB')}
                                 </label>
                                 <Input
                                   value={editDraft.option_b}
@@ -468,7 +470,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                               </div>
                               <div>
                                 <label className="text-[10px] font-bold uppercase text-slate-500">
-                                  Option C
+                                  {t('admin.exams.optionC')}
                                 </label>
                                 <Input
                                   value={editDraft.option_c}
@@ -480,7 +482,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                               </div>
                               <div>
                                 <label className="text-[10px] font-bold uppercase text-slate-500">
-                                  Option D
+                                  {t('admin.exams.optionD')}
                                 </label>
                                 <Input
                                   value={editDraft.option_d}
@@ -492,7 +494,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                               </div>
                               <div>
                                 <label className="text-[10px] font-bold uppercase text-slate-500">
-                                  Correct (A/B/C/D or Value)
+                                  {t('admin.qBatch.correctInputLabel')}
                                 </label>
                                 <Input
                                   value={editDraft.correct_raw}
@@ -504,7 +506,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                               </div>
                               <div>
                                 <label className="text-[10px] font-bold uppercase text-slate-500">
-                                  Marks
+                                  {t('admin.qBatch.colMarks')}
                                 </label>
                                 <Input
                                   type="number"
@@ -527,7 +529,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                                   }}
                                   leftIcon={<X className="w-3.5 h-3.5" />}
                                 >
-                                  Cancel
+                                  {t('common.cancel')}
                                 </Button>
                                 <Button
                                   type="button"
@@ -536,7 +538,7 @@ export const QuestionBatchUploadPanel: React.FC<QuestionBatchUploadPanelProps> =
                                   onClick={() => handleSaveEdit(row.rowNum)}
                                   leftIcon={<Check className="w-3.5 h-3.5" />}
                                 >
-                                  Save Fix
+                                  {t('admin.qBatch.saveFixBtn')}
                                 </Button>
                               </div>
                             </div>

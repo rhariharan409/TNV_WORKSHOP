@@ -1,14 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedCategoryLabel } from '../../lib/localization';
 import { usePermissions } from '../../context/PermissionsContext';
+import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { exportToCSV } from '../../lib/csvExport';
+import {
+  exportBatchReport,
+  type BatchReportFormat,
+  type BatchReportKind,
+} from '../../lib/batchReportsExport';
 import { formatDate } from '../../lib/utils';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { Course } from '../../types/database';
+import { Select } from '../../components/ui/Select';
+import { AdminBatchReportData, Batch, Course } from '../../types/database';
 import {
   FileSpreadsheet,
   Users,
@@ -28,10 +36,17 @@ import {
 export const AdminReports: React.FC = () => {
   const { user } = useAuth();
   const { t } = useLanguage();
-  const { isRestrictedAdmin } = usePermissions();
+  const { showToast } = useToast();
+  const { isRestrictedAdmin, isSuperAdmin } = usePermissions();
   const adminId = isRestrictedAdmin ? user?.id : undefined;
 
   const [courses, setCourses] = useState<Course[]>([]);
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [selectedBatchId, setSelectedBatchId] = useState<string>('');
+  const [batchReportData, setBatchReportData] = useState<AdminBatchReportData | null>(null);
+  const [selectedClassSessionId, setSelectedClassSessionId] = useState<string>('all');
+  const [isLoadingBatchReport, setIsLoadingBatchReport] = useState(false);
+  const [isExportingBatchKey, setIsExportingBatchKey] = useState<string | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [enrollments, setEnrollments] = useState<any[]>([]);
   const [submissions, setSubmissions] = useState<any[]>([]);
@@ -43,15 +58,20 @@ export const AdminReports: React.FC = () => {
   useEffect(() => {
     setIsLoading(true);
     Promise.all([
-      dataProvider.getCourses({ adminId }),
-      adminId ? dataProvider.getCourseEnrollments(undefined, undefined, adminId) : dataProvider.getEnrollments(),
+      dataProvider.getCourses({ adminId, deliveryMode: 'all' }),
+      dataProvider.getBatches({ adminId, isSuperAdmin }).catch(() => []),
+      adminId ? dataProvider.getCourseEnrollments(undefined, undefined, adminId, 'all') : dataProvider.getEnrollments(),
       dataProvider.getAssignmentSubmissions(undefined, undefined, adminId),
       dataProvider.getExamAttempts(undefined, adminId),
       dataProvider.getAttendance(undefined, undefined, adminId),
       dataProvider.getCertificates(adminId),
     ])
-      .then(([cList, enrs, subs, exms, atts, certs]) => {
+      .then(([cList, bList, enrs, subs, exms, atts, certs]) => {
         setCourses(cList);
+        setBatches(bList || []);
+        if ((bList || []).length > 0 && !selectedBatchId) {
+          setSelectedBatchId(bList[0].id);
+        }
         setEnrollments(enrs);
         setSubmissions(subs);
         setExams(exms);
@@ -59,7 +79,51 @@ export const AdminReports: React.FC = () => {
         setCertificates(certs);
       })
       .finally(() => setIsLoading(false));
-  }, [user?.id, isRestrictedAdmin]);
+  }, [user?.id, isRestrictedAdmin, isSuperAdmin]);
+
+  useEffect(() => {
+    if (!selectedBatchId) {
+      setBatchReportData(null);
+      return;
+    }
+    let active = true;
+    setIsLoadingBatchReport(true);
+    setSelectedClassSessionId('all');
+    dataProvider
+      .adminGetBatchReportData(selectedBatchId)
+      .then((res) => {
+        if (active) setBatchReportData(res);
+      })
+      .catch((err) => {
+        console.warn('Batch report fetch failed:', err);
+        if (active) setBatchReportData(null);
+      })
+      .finally(() => {
+        if (active) setIsLoadingBatchReport(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedBatchId]);
+
+  const handleDownloadBatchReport = async (kind: BatchReportKind, format: BatchReportFormat) => {
+    if (!batchReportData) return;
+    const key = `${kind}:${format}`;
+    setIsExportingBatchKey(key);
+    try {
+      const count = await exportBatchReport(kind, format, batchReportData, {
+        liveSessionId: selectedClassSessionId,
+      });
+      showToast(
+        `Exported ${count} row(s) as ${format.toUpperCase()}.`,
+        'success'
+      );
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to export batch report.', 'error');
+    } finally {
+      setIsExportingBatchKey(null);
+    }
+  };
 
   const selectedCourse = courses.find((c) => c.id === selectedCourseId);
 
@@ -82,7 +146,7 @@ export const AdminReports: React.FC = () => {
     if (!selectedCourse) return;
 
     if (courseEnrollments.length === 0 && courseSubmissions.length === 0) {
-      alert('No student records found for this course.');
+      alert(t('admin.reports.alertNoStudentRecords'));
       return;
     }
 
@@ -277,6 +341,123 @@ export const AdminReports: React.FC = () => {
       </div>
 
       {/* ========================================================== */}
+      {/* BATCH REPORTS & EXPORTS (CSV & EXCEL)                      */}
+      {/* ========================================================== */}
+      {!selectedCourseId && (
+        <Card className="p-6 border-slate-200 dark:border-slate-800 space-y-5">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                Batch Cohort Reports & Exports (CSV & Excel)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Export per-class attendance, credits, seat & payment summaries, waitlist queues, and schedules.
+              </p>
+            </div>
+            {batches.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full md:w-auto md:min-w-[440px]">
+                <Select
+                  label="Select Batch"
+                  value={selectedBatchId}
+                  onChange={(e) => setSelectedBatchId(e.target.value)}
+                >
+                  {batches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} ({b.status})
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  label="Live Class (Attendance Sheet)"
+                  value={selectedClassSessionId}
+                  onChange={(e) => setSelectedClassSessionId(e.target.value)}
+                >
+                  <option value="all">All Live Classes</option>
+                  {(batchReportData?.live_classes || []).map((lc) => (
+                    <option key={lc.live_session_id} value={lc.live_session_id}>
+                      {lc.title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+          </div>
+
+          {batches.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              No batches configured yet. Batch reports appear here once a batch course is created.
+            </p>
+          ) : isLoadingBatchReport || !batchReportData ? (
+            <div className="h-24 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {(
+                [
+                  {
+                    kind: 'attendance_per_class' as BatchReportKind,
+                    title: 'Attendance Sheet (Per Class)',
+                    desc: `${batchReportData.attendance_rows.length} attendance records across ${batchReportData.live_classes.length} live class(es).`,
+                  },
+                  {
+                    kind: 'credits_per_batch' as BatchReportKind,
+                    title: 'Credits Sheet (Per Batch)',
+                    desc: `${batchReportData.credit_rows.length} active student credit ledger summaries.`,
+                  },
+                  {
+                    kind: 'seats_and_payments' as BatchReportKind,
+                    title: 'Seat & Payment Summary',
+                    desc: `${batchReportData.seat_summary.seats_used}/${batchReportData.seat_summary.seats_total} seats • ${batchReportData.payment_rows.length} payment row(s).`,
+                  },
+                  {
+                    kind: 'waitlist' as BatchReportKind,
+                    title: 'Waitlist Queue',
+                    desc: `${batchReportData.waitlist_rows.length} student(s) currently on waitlist.`,
+                  },
+                  {
+                    kind: 'schedule_export' as BatchReportKind,
+                    title: 'Batch Schedule Export',
+                    desc: `${batchReportData.schedule_rows.length} scheduled lessons, classes, assignments & exams.`,
+                  },
+                ]
+              ).map((item) => (
+                <div
+                  key={item.kind}
+                  className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <h3 className="text-xs font-extrabold text-slate-900 dark:text-white">
+                      {item.title}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 mt-1">{item.desc}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      isLoading={isExportingBatchKey === `${item.kind}:csv`}
+                      onClick={() => void handleDownloadBatchReport(item.kind, 'csv')}
+                      leftIcon={<Download className="w-3.5 h-3.5" />}
+                    >
+                      CSV
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      isLoading={isExportingBatchKey === `${item.kind}:xlsx`}
+                      onClick={() => void handleDownloadBatchReport(item.kind, 'xlsx')}
+                      leftIcon={<FileSpreadsheet className="w-3.5 h-3.5" />}
+                    >
+                      Excel (.xlsx)
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* ========================================================== */}
       {/* VIEW 1: ONE CARD PER COURSE                                */}
       {/* ========================================================== */}
       {!selectedCourseId ? (
@@ -311,7 +492,7 @@ export const AdminReports: React.FC = () => {
                         <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-400 flex items-center justify-center font-bold text-sm shrink-0 border border-brand-100 dark:border-brand-900/50">
                           <BookOpen className="w-5 h-5" />
                         </div>
-                        <Badge variant="brand">{c.category || 'Workshop'}</Badge>
+                        <Badge variant="brand">{getLocalizedCategoryLabel(c.category, t)}</Badge>
                       </div>
 
                       <div>
@@ -449,7 +630,7 @@ export const AdminReports: React.FC = () => {
             <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Badge variant="brand">{selectedCourse?.category || 'Workshop'}</Badge>
+                  <Badge variant="brand">{getLocalizedCategoryLabel(selectedCourse?.category, t)}</Badge>
                   <span className="text-xs text-slate-400">
                     {t('admin.reports.instructorPrefix', { name: selectedCourse?.instructor_name || t('role.admin') })}
                   </span>

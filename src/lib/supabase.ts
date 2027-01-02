@@ -1,5 +1,6 @@
 import { createClient, Session, SupabaseClient } from '@supabase/supabase-js';
 import { isAuthExpiredError, isSessionExpiringSoon } from './authSession';
+import { BRAND_LOG_PREFIX } from '../config/brand';
 
 // Raw environment variables (with default production fallback for Vercel/cloud deployments)
 const rawSupabaseUrl = (
@@ -84,12 +85,12 @@ if (typeof window !== 'undefined') {
   const status = getSupabaseConfigStatus();
   if (status.errorMessage) {
     if (status.isSecretKey) {
-      console.error(`🚨 [TNV Workshop Security Alert] ${status.errorMessage}`);
+      console.error(`🚨 [${BRAND_LOG_PREFIX} Security Alert] ${status.errorMessage}`);
     } else {
-      console.warn(`⚠️ [TNV Workshop Configuration] ${status.errorMessage}`);
+      console.warn(`⚠️ [${BRAND_LOG_PREFIX} Configuration] ${status.errorMessage}`);
     }
   } else {
-    console.info(`✅ [TNV Workshop] Supabase configured with endpoint: ${supabaseUrl}`);
+    console.info(`✅ [${BRAND_LOG_PREFIX}] Supabase configured with endpoint: ${supabaseUrl}`);
   }
 }
 

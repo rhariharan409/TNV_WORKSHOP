@@ -76,7 +76,7 @@ export const ForgotPasswordPage: React.FC = () => {
               <Input
                 label={t('auth.forgot.emailLabel')}
                 type="email"
-                placeholder="student@college.edu.in"
+                placeholder={t('auth.forgot.emailPlaceholder')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required

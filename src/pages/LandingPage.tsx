@@ -2,9 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { dataProvider } from '../lib/dataProvider';
 import { useLanguage } from '../context/LanguageContext';
-import { localizeCourse, localizeModule } from '../lib/localization';
+import {
+  formatLocalizedCourseDuration,
+  getLocalizedCategoryLabel,
+  localizeCourse,
+  localizeModule,
+} from '../lib/localization';
 import { Course, CourseBookModuleSummary } from '../types/database';
-import { formatCourseDurationDisplay } from '../lib/courseUtils';
 import { getCardAccent, cn } from '../lib/utils';
 import { HELPLINE, SUPPORT_EMAIL } from '../config/contact';
 import { Button } from '../components/ui/Button';
@@ -12,11 +16,15 @@ import { Badge } from '../components/ui/Badge';
 import { Card, CardContent } from '../components/ui/Card';
 import { PalmLeafBook, PalmLeafPage } from '../components/about/PalmLeafBook';
 import { CourseBook } from '../components/about/CourseBook';
+import { Logo } from '../components/common/Logo';
+import { LOGO_MARK, SITE_NAME } from '../config/brand';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export const SHOW_COURSE_BOOK = true;
 export const SHOW_LEGACY_ABOUT = false;
 export const SHOW_LEGACY_LOWER = false;
 import {
+  ArrowDown,
   ArrowRight,
   Award,
   Users,
@@ -34,7 +42,7 @@ const HERO_BOOK_PAGES: PalmLeafPage[] = [
   {
     id: 'cover',
     isCover: true,
-    logoSrc: '/tnv-logo.png',
+    logoSrc: LOGO_MARK,
     logoAlt: 'Tamil Nadu Volunteers (TNV) Logo',
     heading: 'Official Learning & Service Portal',
     highlight: 'Learn. Serve. Lead.',
@@ -106,6 +114,7 @@ export const LandingPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [verifyCertId, setVerifyCertId] = useState('');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [hasScrolled, setHasScrolled] = useState(false);
   const location = useLocation();
 
   const heroStats = [
@@ -128,8 +137,9 @@ export const LandingPage: React.FC = () => {
     return out;
   }, [modulesByCourse, language]);
 
+  usePageTitle(null);
+
   useEffect(() => {
-    document.title = 'TNV Workshop | Tamil Nadu Volunteers';
     let active = true;
     Promise.all([
       dataProvider.getCourses({ publishedOnly: true }),
@@ -175,11 +185,35 @@ export const LandingPage: React.FC = () => {
     }
   }, [location.hash]);
 
-  const scrollToCourses = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const getScrollTop = () =>
+      window.scrollY ||
+      window.pageYOffset ||
+      document.documentElement?.scrollTop ||
+      document.body?.scrollTop ||
+      0;
+
+    const onScroll = () => {
+      setHasScrolled(getScrollTop() > 36);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('scroll', onScroll, { capture: true });
+    };
+  }, []);
+
+  const scrollToCourses = (e?: React.MouseEvent<HTMLElement>) => {
+    e?.preventDefault();
     const el = document.getElementById('courses');
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
       window.history.replaceState(null, '', '/#courses');
     }
   };
@@ -236,20 +270,20 @@ export const LandingPage: React.FC = () => {
   return (
     <div className="bg-white dark:bg-slate-950">
       {/* 1. BRAND-GREEN HERO + STATS STAGE */}
-      <section className="landing-hero-stage relative flex flex-col overflow-hidden bg-gradient-to-br from-brand-green-sidebar via-brand-green-dark to-brand-950 text-white">
+      <section className="landing-hero-stage relative flex flex-col overflow-x-clip bg-gradient-to-br from-brand-green-sidebar via-brand-green-dark to-brand-950 text-white">
         <div className="flex-1 flex items-center w-full">
-          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 lg:py-12">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-center">
             {/* Left Column: Hero Copy */}
             <div className="lg:col-span-6 space-y-4 sm:space-y-5 text-left">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <p
                   lang="ta"
-                  className="font-tamil text-sm sm:text-base font-semibold text-brand-yellow tracking-normal"
+                  className="font-tamil text-sm sm:text-base font-semibold text-brand-yellow leading-[1.65] tracking-normal [text-wrap:balance]"
                 >
                   இயன்றதை இணைந்து செய்வோம்!
                 </p>
-                <p className="text-sm font-semibold text-emerald-50 tracking-normal">
+                <p className="text-sm sm:text-base font-semibold text-emerald-50 leading-[1.65] tracking-normal [text-wrap:balance]">
                   {t('landing.heroSub')}
                 </p>
               </div>
@@ -295,32 +329,48 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Slim Stats Strip below Hero */}
-        <div className="bg-tnv-green-dark/90 border-t border-white/20">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        {/* Slim Stats Strip + Scroll Cue above next section's rounded white strip */}
+        <div className="bg-tnv-green-dark/90 border-t border-white/20 pb-8 sm:pb-9">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 sm:pt-4 pb-2 space-y-2">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
               {heroStats.map((stat) => (
                 <div key={stat.value} className="space-y-0.5">
-                  <p className="font-sans text-lg sm:text-xl font-extrabold text-brand-yellow tracking-normal">
+                  <p className="font-sans text-base sm:text-xl font-extrabold text-brand-yellow tracking-normal">
                     {stat.value}
                   </p>
-                  <p className="text-sm text-white font-normal tracking-normal leading-snug">
+                  <p className="text-xs sm:text-sm text-white font-normal tracking-normal leading-snug">
                     {stat.label}
                   </p>
                 </div>
               ))}
             </div>
-            <p className="text-sm text-emerald-50 font-normal tracking-normal pt-1 border-t border-white/15">
-              {t('landing.statSource')}
-            </p>
+            <div className="pt-1.5 border-t border-white/15 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <p className="text-xs sm:text-sm text-emerald-50 font-normal tracking-normal">
+                {t('landing.statSource')}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => scrollToCourses()}
+                aria-hidden={hasScrolled}
+                tabIndex={hasScrolled ? -1 : 0}
+                className={cn(
+                  'inline-flex items-center justify-center sm:justify-end gap-2 min-h-[44px] px-2 py-1 text-xs sm:text-sm font-semibold text-emerald-50 hover:text-brand-yellow transition-opacity duration-300 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow rounded-full self-center sm:self-auto',
+                  hasScrolled ? 'opacity-0 pointer-events-none' : 'opacity-100'
+                )}
+              >
+                <span>{t('landing.scrollExplore')}</span>
+                <ArrowDown className="w-4 h-4 animate-bounce-gentle motion-reduce:animate-none shrink-0" />
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 2. AVAILABLE COURSES (White background directly after hero, reusing Card course cards) */}
+      {/* 2. AVAILABLE COURSES (White rounded top strip peeking ~40px on first screen) */}
       <section
         id="courses"
-        className="scroll-mt-24 bg-white dark:bg-slate-950 pt-20 sm:pt-24 pb-14 lg:pb-16 border-b border-slate-200 dark:border-slate-800"
+        className="relative z-10 -mt-7 scroll-mt-24 rounded-t-[28px] sm:rounded-t-[36px] bg-white dark:bg-slate-950 pt-10 sm:pt-14 pb-14 lg:pb-16 border-b border-slate-200 dark:border-slate-800 shadow-[0_-6px_24px_-10px_rgba(0,0,0,0.22)]"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -355,9 +405,9 @@ export const LandingPage: React.FC = () => {
           ) : courses.length === 0 ? (
             <Card className="p-12 text-center text-slate-600 dark:text-slate-300">
               <BookOpen className="w-12 h-12 mx-auto text-slate-400 mb-3" />
-              <h4 className="font-bold text-base text-slate-900 dark:text-white">Courses Coming Soon</h4>
+              <h4 className="font-bold text-base text-slate-900 dark:text-white">{t('book.comingSoon')}</h4>
               <p className="text-sm text-slate-600 dark:text-slate-400 max-w-sm mx-auto mt-1 tracking-normal">
-                New courses are being prepared and will be published soon.
+                {t('book.comingSoonDesc')}
               </p>
             </Card>
           ) : (
@@ -368,22 +418,22 @@ export const LandingPage: React.FC = () => {
                   <Card
                     key={c.id}
                     className={cn(
-                      'overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow',
+                      'hover-card overflow-hidden flex flex-col justify-between shadow-sm',
                       accent.topBorder
                     )}
                   >
                     <div>
                       <div className="relative h-48 w-full bg-white dark:bg-slate-900 overflow-hidden flex items-center justify-center p-3 border-b border-slate-100 dark:border-slate-800">
                         <img
-                          src={c.thumbnail_url || '/tnv-logo.png'}
+                          src={c.thumbnail_url || LOGO_MARK}
                           alt={c.title}
                           className="w-full h-full object-contain max-h-40"
                         />
                         <div className="absolute top-3 right-3 flex items-center gap-1.5">
                           <Badge variant={c.is_paid ? 'warning' : 'outline'}>
-                            {c.is_paid ? `PAID • ₹${c.price || 0}` : 'FREE'}
+                            {c.is_paid ? `${t('common.paid').toUpperCase()} • ₹${c.price || 0}` : t('common.free').toUpperCase()}
                           </Badge>
-                          <Badge variant="brand">{c.category || 'Technical Track'}</Badge>
+                          <Badge variant="brand">{getLocalizedCategoryLabel(c.category || 'Technical Track', t)}</Badge>
                         </div>
                       </div>
 
@@ -400,15 +450,15 @@ export const LandingPage: React.FC = () => {
                     <CardContent className="p-5 pt-0 space-y-3">
                       <div className="space-y-1.5 pt-3 border-t border-emerald-200/60 dark:border-emerald-800/40 text-xs">
                         <div className="flex justify-between text-slate-600 dark:text-slate-300 tracking-normal">
-                          <span>Duration:</span>
+                          <span>{t('student.courses.durationLabel')}</span>
                           <span className="font-bold text-slate-900 dark:text-white">
-                            {formatCourseDurationDisplay(c, 'Self-Paced')}
+                            {formatLocalizedCourseDuration(c, t('duration.selfPaced'), t)}
                           </span>
                         </div>
                         <div className="flex justify-between text-slate-600 dark:text-slate-300 tracking-normal">
-                          <span>Instructor:</span>
+                          <span>{t('role.instructor')}:</span>
                           <span className="font-semibold text-slate-900 dark:text-white">
-                            {c.instructor_name || 'TNV Faculty'}
+                            {c.instructor_name || t('book.facultyFallback')}
                           </span>
                         </div>
                       </div>
@@ -735,13 +785,12 @@ export const LandingPage: React.FC = () => {
                   <div className="rounded-2xl bg-white border-2 border-[#f5c518] p-6 sm:p-7 shadow-sm space-y-5">
                     <div className="flex items-center justify-between gap-3 border-b border-[#e4d8b8] pb-3.5">
                       <div className="flex items-center gap-2.5">
-                        <img
-                          src="/tnv-logo.png"
-                          alt="TNV Workshop Seal"
-                          className="w-9 h-9 rounded-full object-contain border border-[#1b6b3a]/25 bg-white p-0.5"
+                        <Logo
+                          variant="mark"
+                          size="sm"
                         />
                         <span className="text-[15px] font-bold text-[#0f3d22] tracking-normal">
-                          {t('how.sampleSubtitle')}
+                          {SITE_NAME}
                         </span>
                       </div>
                       <span className="px-3 py-1 rounded-full bg-[#fff6d6] border border-[#f5c518] text-xs font-extrabold uppercase tracking-[0.14em] text-[#14532d]">
@@ -770,7 +819,7 @@ export const LandingPage: React.FC = () => {
                         <span>TNV-XXXX-0000</span>
                       </div>
                       <span className="text-[15px] font-semibold text-[#14532d]">
-                        Online Verified
+                        {t('how.onlineVerified')}
                       </span>
                     </div>
                   </div>
@@ -832,15 +881,15 @@ export const LandingPage: React.FC = () => {
                 const isOpen = openFaqIndex === idx;
                 const panelId = `landing-faq-panel-${idx}`;
                 return (
-                  <div key={faq.q} className="py-4 sm:py-5">
+                    <div key={faq.q} className="py-1 sm:py-1.5">
                     <button
                       type="button"
                       aria-expanded={isOpen}
                       aria-controls={panelId}
                       onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                      className="w-full flex items-center justify-between gap-4 text-left py-1 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1b6b3a]"
+                      className="hover-row w-full flex items-center justify-between gap-4 text-left px-3 py-3 sm:py-3.5 rounded-lg"
                     >
-                      <span className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-normal">
+                      <span className="hover-row-title text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-normal">
                         {faq.q}
                       </span>
                       <span

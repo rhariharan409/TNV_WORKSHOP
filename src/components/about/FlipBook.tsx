@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import { Logo } from '../common/Logo';
+import { ORG_NAME, SITE_NAME } from '../../config/brand';
 
 export interface FlipBookPage {
   id: string;
@@ -25,6 +28,7 @@ export const FlipBook: React.FC<FlipBookProps> = ({
   autoTurnMs = 7000,
   className = '',
 }) => {
+  const { t } = useLanguage();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null);
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
@@ -175,13 +179,12 @@ export const FlipBook: React.FC<FlipBookProps> = ({
           <div className="absolute inset-3.5 rounded-xl border border-[#F5C518]/35 pointer-events-none" />
           <div className="relative z-10 flex flex-col items-center gap-4 max-w-[260px]">
             {page.logoSrc && (
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-white p-2 shadow-lg ring-4 ring-[#F5C518]/40 flex items-center justify-center">
-                <img
-                  src={page.logoSrc}
-                  alt={page.logoAlt || 'TNV Workshop Logo'}
-                  className="w-full h-full object-contain rounded-full"
-                />
-              </div>
+              <Logo
+                variant="mark"
+                size="lg"
+                onDark
+                alt={page.logoAlt || SITE_NAME}
+              />
             )}
             <div className="space-y-1.5">
               <span className="inline-block text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#F5C518]">
@@ -256,8 +259,8 @@ export const FlipBook: React.FC<FlipBookProps> = ({
 
         {/* Bottom Accent */}
         <div className="relative z-10 flex items-center justify-between pt-2 border-t border-amber-900/10 text-[11px] font-semibold text-slate-500">
-          <span>Tamil Nadu Volunteers</span>
-          <span className="text-[#1B6B3A] font-bold">tnv workshop</span>
+          <span>{ORG_NAME}</span>
+          <span className="text-[#1B6B3A] font-bold">{SITE_NAME.toLowerCase()}</span>
         </div>
       </div>
     );
@@ -298,8 +301,8 @@ export const FlipBook: React.FC<FlipBookProps> = ({
     <div
       className={`w-full flex flex-col items-center gap-4 ${className}`}
       role="region"
-      aria-roledescription="flipbook"
-      aria-label="TNV Workshop impact flipbook"
+      aria-roledescription={t('book.ariaFlipbook')}
+      aria-label={t('flipBook.ariaLabel')}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onMouseEnter={() => setIsPaused(true)}
@@ -314,7 +317,7 @@ export const FlipBook: React.FC<FlipBookProps> = ({
         <button
           type="button"
           onClick={handlePrev}
-          aria-label="Previous page"
+          aria-label={t('flipBook.prevPage')}
           className="hidden sm:inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-[#F5C518] text-white hover:text-slate-950 border border-white/25 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C518]"
         >
           <ChevronLeft className="w-6 h-6" />
@@ -386,7 +389,7 @@ export const FlipBook: React.FC<FlipBookProps> = ({
         <button
           type="button"
           onClick={handleNext}
-          aria-label="Next page"
+          aria-label={t('flipBook.nextPage')}
           className="hidden sm:inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-[#F5C518] text-white hover:text-slate-950 border border-white/25 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C518]"
         >
           <ChevronRight className="w-6 h-6" />
@@ -399,14 +402,14 @@ export const FlipBook: React.FC<FlipBookProps> = ({
           <button
             type="button"
             onClick={handlePrev}
-            aria-label="Previous page"
+            aria-label={t('flipBook.prevPage')}
             className="sm:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-[#F5C518] text-white hover:text-slate-950 border border-white/25 transition-colors"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
 
           {/* Page Dots */}
-          <div className="flex items-center gap-1.5" role="tablist" aria-label="Flipbook pages">
+          <div className="flex items-center gap-1.5" role="tablist" aria-label={t('flipBook.tablistLabel')}>
             {pages.map((p, idx) => {
               const active = idx === currentIndex;
               return (
@@ -415,7 +418,7 @@ export const FlipBook: React.FC<FlipBookProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  aria-label={`Go to page ${idx + 1}`}
+                  aria-label={t('flipBook.goToPage', { num: idx + 1 })}
                   onClick={() => goToPage(idx)}
                   className={`h-2.5 rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                     active
@@ -430,7 +433,7 @@ export const FlipBook: React.FC<FlipBookProps> = ({
           <button
             type="button"
             onClick={handleNext}
-            aria-label="Next page"
+            aria-label={t('flipBook.nextPage')}
             className="sm:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-[#F5C518] text-white hover:text-slate-950 border border-white/25 transition-colors"
           >
             <ChevronRight className="w-5 h-5" />
@@ -438,7 +441,7 @@ export const FlipBook: React.FC<FlipBookProps> = ({
         </div>
 
         <p className="text-xs font-bold tracking-wide text-emerald-100/90" aria-live="polite">
-          Page {currentIndex + 1} of {totalPages}
+          {t('flipBook.pageOf', { current: currentIndex + 1, total: totalPages })}
         </p>
       </div>
     </div>

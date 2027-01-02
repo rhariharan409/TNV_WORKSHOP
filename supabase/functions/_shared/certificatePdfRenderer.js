@@ -218,19 +218,33 @@ export function validateCertificateData(data) {
   return { valid: errors.length === 0, errors };
 }
 
-export function formatGradeAndPlaceLine(grade, place) {
+export function formatBatchCertificateDateRange(startsOn, endsOn, timezone = 'Asia/Kolkata') {
+  if (!startsOn || !endsOn) return '';
+  try {
+    const start = new Date(startsOn);
+    const end = new Date(endsOn);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return '';
+    const fmt = new Intl.DateTimeFormat('en-IN', {
+      timeZone: timezone || 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    return `${fmt.format(start)} - ${fmt.format(end)}`;
+  } catch {
+    return '';
+  }
+}
+
+export function formatGradeAndPlaceLine(grade, place, creditsScore = null) {
   const cleanGrade = (grade || '').trim();
   const cleanPlace = (place || '').trim();
-  if (cleanGrade && cleanPlace) {
-    return `Grade: ${cleanGrade} | Place: ${cleanPlace}`;
-  }
-  if (cleanGrade) {
-    return `Grade: ${cleanGrade}`;
-  }
-  if (cleanPlace) {
-    return `Place: ${cleanPlace}`;
-  }
-  return '';
+  const cleanCredits = (creditsScore || '').trim();
+  const parts = [];
+  if (cleanGrade) parts.push(`Grade: ${cleanGrade}`);
+  if (cleanPlace) parts.push(`Place: ${cleanPlace}`);
+  if (cleanCredits) parts.push(`Credits: ${cleanCredits}`);
+  return parts.join(' | ');
 }
 
 export function formatCompletionDateOneLine(dateStr) {
@@ -307,6 +321,9 @@ export function validatePdfRenderableCharacters(data) {
   const fieldsToInspect = [
     ['Student name', data?.studentName],
     ['Course name', data?.workshopTitle],
+    ['Batch name', data?.batchName],
+    ['Batch dates', data?.batchDateRange],
+    ['Credits score', data?.creditsScore],
     ['Certificate number', data?.certificateNumber],
     ['Completion date', data?.completionDate],
     ['Issue date', data?.issueDate],
@@ -414,10 +431,27 @@ export function drawUploadedTemplateCertificateToPdfDoc(doc, data, templateImage
 
   const { grade } = computeCertificateScoreAndGrade(data.overallScore, data.grade);
   const completionDateFormatted = formatCompletionDateOneLine(data.completionDate || data.issueDate);
-  const gradeAndPlaceText = formatGradeAndPlaceLine(grade, data.place);
+  const gradeAndPlaceText = formatGradeAndPlaceLine(grade, data.place, data.creditsScore || null);
 
   drawCenteredField(data.studentName, CERTIFICATE_BASE_POSITIONS.studentName);
   drawCenteredField(data.workshopTitle, CERTIFICATE_BASE_POSITIONS.courseName);
+  if (data.batchName && String(data.batchName).trim()) {
+    const batchLine = `Batch: ${String(data.batchName).trim()}${
+      data.batchDateRange && String(data.batchDateRange).trim()
+        ? ` (${String(data.batchDateRange).trim()})`
+        : ''
+    }`;
+    drawCenteredField(batchLine, {
+      xPct: 50,
+      yPct: 76.5,
+      maxWidthPct: 70,
+      fontFamily: 'helvetica',
+      fontStyle: 'bold',
+      initialFontSizePt: 10.5,
+      minFontSizePt: 6.5,
+      colorRgb: [30, 41, 59],
+    });
+  }
   drawCenteredField(completionDateFormatted, CERTIFICATE_BASE_POSITIONS.completionDate);
   if (gradeAndPlaceText) {
     drawCenteredField(gradeAndPlaceText, CERTIFICATE_BASE_POSITIONS.gradeAndPlace);
@@ -776,11 +810,34 @@ export function drawDefaultCertificateToPdfDoc(doc, data, assets) {
     lineHeightRatio: 0.42,
   });
 
-  const scoreBannerTopY = Math.min(courseMetrics.bottomY + 4.8, 141.5);
+  let afterProgramY = courseMetrics.bottomY;
+  if (data.batchName && String(data.batchName).trim()) {
+    const batchLine = `Batch: ${String(data.batchName).trim()}${
+      data.batchDateRange && String(data.batchDateRange).trim()
+        ? `  •  ${String(data.batchDateRange).trim()}`
+        : ''
+    }`;
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(51, 65, 85);
+    const batchMetrics = fitAndWrapCenteredText(doc, batchLine, centerX, afterProgramY + 4.4, {
+      maxWidth: 215,
+      maxLines: 1,
+      initialFontSize: 9.5,
+      minFontSize: 7,
+      lineHeightRatio: 0.4,
+    });
+    afterProgramY = batchMetrics.bottomY;
+  }
+
+  const scoreBannerTopY = Math.min(afterProgramY + 4.8, 143.5);
   const progressText =
     data.isForceIssued && score !== null
       ? `Course Progress: ${score}% (Admin)`
       : 'Course Progress: 100%';
+  const creditsText =
+    data.creditsScore && String(data.creditsScore).trim()
+      ? `Credits: ${String(data.creditsScore).trim()}`
+      : null;
   const scoreText = score !== null ? `Score: ${score}%` : null;
   const gradeText = grade !== null ? `Grade: ${grade}` : null;
   const placeText = data.place && String(data.place).trim() ? `Place: ${String(data.place).trim()}` : null;
@@ -788,6 +845,7 @@ export function drawDefaultCertificateToPdfDoc(doc, data, assets) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   const parts = [progressText];
+  if (creditsText) parts.push(creditsText);
   if (scoreText) parts.push(scoreText);
   if (placeText) parts.push(placeText);
   const leftText = parts.join('   •   ');

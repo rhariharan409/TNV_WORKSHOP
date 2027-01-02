@@ -17,12 +17,15 @@ import {
   ShieldCheck,
   ArrowRight,
   Eye,
+  Layers,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { getLocalizedRoleLabel } from '../../lib/localization';
 import { MobileDrawerControls } from './MobileDrawerControls';
+import { Logo } from './Logo';
+import { SITE_NAME } from '../../config/brand';
 import { cn } from '../../lib/utils';
 
 export interface InstructorSidebarProps {
@@ -44,6 +47,9 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
   const links = [
     { name: t('sidebar.instructor.dashboard'), href: '/instructor/dashboard', icon: LayoutDashboard },
     { name: t('sidebar.instructor.courses'), href: '/instructor/courses', icon: BookOpen },
+    ...(can('batches.view') || can('view_assigned_courses')
+      ? [{ name: t('sidebar.instructor.myBatches'), href: '/instructor/batches', icon: Layers }]
+      : []),
     { name: t('sidebar.instructor.students'), href: '/instructor/students', icon: Users },
     ...(can('enrollments.view')
       ? [{ name: t('sidebar.instructor.paidEnrollments'), href: '/instructor/paid-enrollments', icon: CreditCard }]
@@ -89,16 +95,12 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
         )}
       >
         {/* Brand Header */}
-        <div className="h-16 px-5 flex items-center justify-between border-b border-[#0a3a1d]">
+        <div className="min-h-16 px-5 py-2.5 flex items-center justify-between border-b border-[#0a3a1d]">
           <div className="flex items-center gap-3 min-w-0">
-            <img
-              src="/tnv-logo.png"
-              alt="TNV Logo"
-              className="w-9 h-9 rounded-full object-contain shrink-0 shadow-xs ring-2 ring-white/20 bg-white"
-            />
+            <Logo variant="mark" size="md" onDark />
             <div className="min-w-0">
-              <h2 className="text-sm font-extrabold tracking-tight text-white truncate">TNV Workshop</h2>
-              <span className="text-[10px] font-black tracking-wider text-[#f5c518] uppercase">
+              <h2 className="text-sm font-extrabold tracking-tight text-white leading-snug">{SITE_NAME}</h2>
+              <span className="text-[10px] font-black tracking-wider text-[#f5c518] uppercase block leading-tight">
                 {t('portal.instructorConsole')}
               </span>
             </div>
@@ -108,7 +110,7 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
           <button
             onClick={onCloseMobile}
             className="lg:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2 rounded-lg text-emerald-200 hover:text-white hover:bg-white/10 transition-colors"
-            aria-label="Close menu"
+            aria-label={t('common.closeMenu')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -158,7 +160,7 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
                 onClick={onCloseMobile}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center justify-between min-h-[44px] lg:min-h-0 px-3.5 py-2.5 rounded-xl text-xs transition-all group active:scale-98',
+                    'hover-action flex items-center justify-between min-h-[44px] lg:min-h-0 px-3.5 py-2.5 rounded-xl text-xs group active:scale-98',
                     isActive
                       ? 'bg-[#09351a] text-white font-bold border-l-4 border-[#f5c518] shadow-sm'
                       : 'font-semibold text-emerald-100/80 hover:bg-white/10 hover:text-white'
@@ -167,14 +169,14 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
               >
                 {({ isActive }) => (
                   <>
-                    <div className="flex items-center gap-3 truncate">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <Icon
                         className={cn(
                           'w-4 h-4 shrink-0 transition-transform group-hover:scale-110',
                           isActive ? 'text-[#f5c518]' : 'text-emerald-200/75 group-hover:text-white'
                         )}
                       />
-                      <span className="truncate">{item.name}</span>
+                      <span className="whitespace-normal leading-snug text-left">{item.name}</span>
                     </div>
                     {isActive && (
                       <span className="w-2 h-2 rounded-full bg-[#f5c518] shadow-xs shrink-0 ml-2" />
@@ -189,15 +191,15 @@ export const InstructorSidebar: React.FC<InstructorSidebarProps> = ({ mobileOpen
         {/* User Profile Footer */}
         <div className="p-3 border-t border-[#09351a] bg-[#0a3a1d]">
           <div className="p-2.5 rounded-xl bg-[#082e17] border border-emerald-800/60 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 truncate">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <div className="w-8 h-8 rounded-full bg-[#1b6b3a] border border-emerald-400 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
                 {(displayName.charAt(0) || 'I').toUpperCase()}
               </div>
-              <div className="truncate">
-                <p className="text-xs font-bold text-white truncate">{displayName}</p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#f5c518]" />
-                  <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider truncate">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-white leading-snug break-words">{displayName}</p>
+                <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#f5c518] shrink-0" />
+                  <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider leading-tight break-words">
                     {user?.role === 'instructor' ? t('role.courseInstructor') : getLocalizedRoleLabel(user?.role, t)}
                   </span>
                 </div>

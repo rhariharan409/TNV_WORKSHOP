@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { useToast } from '../../context/ToastContext';
+import { getLocalizedEligibilityLabel, getLocalizedStatusLabel } from '../../lib/localization';
 import { formatUserFriendlyError } from '../../lib/authSession';
 import { dataProvider } from '../../lib/dataProvider';
 import { AdminSettings, Certificate, CertificateTemplate, Course, CourseEnrollment, Workshop } from '../../types/database';
@@ -36,6 +38,7 @@ import { Link } from 'react-router-dom';
 
 export const AdminCertificates: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { isAnyAdmin, isRestrictedAdmin } = usePermissions();
   const { showToast } = useToast();
   const isAdminUser = isAnyAdmin;
@@ -90,9 +93,9 @@ export const AdminCertificates: React.FC = () => {
     try {
       const [cList, courseList, wList, allCourseEnrs, allExams, allAttempts, tplList, appSettings, logsList] = await Promise.all([
         dataProvider.getCertificates(adminId),
-        dataProvider.getCourses({ adminId }),
+        dataProvider.getCourses({ adminId, deliveryMode: 'self_paced' }),
         dataProvider.getWorkshops(adminId),
-        dataProvider.getCourseEnrollments(undefined, undefined, adminId),
+        dataProvider.getCourseEnrollments(undefined, undefined, adminId, 'self_paced'),
         dataProvider.getExaminations(undefined, adminId).catch(() => []),
         dataProvider.getExamAttempts(undefined, adminId).catch(() => []),
         dataProvider.getCertificateTemplates().catch(() => []),
@@ -157,13 +160,17 @@ export const AdminCertificates: React.FC = () => {
       await loadData();
       showToast(
         isForceIssued
-          ? `Certificate issued (admin override, score: ${realScore}%).`
-          : `Course certificate issued (score: ${realScore}%).`,
+          ? t('admin.certs.toastIssuedOverride', { score: realScore })
+          : t('admin.certs.toastIssuedNormal', { score: realScore }),
         'success',
         4500
       );
     } catch (err: any) {
-      showToast(`Certificate issuance failed: ${formatUserFriendlyError(err, 'Unknown error')}`, 'error', 6000);
+      showToast(
+        t('admin.certs.toastIssueFailed', { error: formatUserFriendlyError(err, t('common.error')) }),
+        'error',
+        6000
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -187,7 +194,7 @@ export const AdminCertificates: React.FC = () => {
     try {
       await downloadCertificate(buildCertificatePayload(cert));
     } catch (err: any) {
-      showToast(formatUserFriendlyError(err, 'Failed to download certificate PDF.'), 'error', 6000);
+      showToast(formatUserFriendlyError(err, t('admin.certs.toastDownloadFailed')), 'error', 6000);
     }
   };
 
@@ -200,7 +207,7 @@ export const AdminCertificates: React.FC = () => {
       const url = await getCertificatePreviewUrl(buildCertificatePayload(cert));
       setPreviewUrl(url);
     } catch (err: any) {
-      const msg = formatUserFriendlyError(err, 'Could not generate PDF preview.');
+      const msg = formatUserFriendlyError(err, t('admin.certs.errPreviewFailed'));
       console.warn('Could not build PDF preview blob:', err);
       setPreviewError(msg);
     }
@@ -209,18 +216,18 @@ export const AdminCertificates: React.FC = () => {
   const handleRevoke = async () => {
     if (!revokeModalCert) return;
     try {
-      await dataProvider.revokeCertificate(revokeModalCert.id, revokeReason.trim() || 'Administrative revocation');
+      await dataProvider.revokeCertificate(revokeModalCert.id, revokeReason.trim() || t('admin.certs.revokeDefaultReason'));
       setRevokeModalCert(null);
       setRevokeReason('');
       await loadData();
     } catch (err: any) {
-      alert(`Revocation failed: ${err.message}`);
+      alert(t('admin.certs.alertRevokeFailed', { error: err.message }));
     }
   };
 
   const handleServerResendCertificate = async (cert: Certificate, customEmail?: string) => {
     if (!cert.course_id) {
-      showToast('Server certificate email is only supported for course certificates.', 'error', 5000);
+      showToast(t('admin.certs.toastServerEmailCourseOnly'), 'error', 5000);
       return;
     }
     setResendingCertId(cert.id);
@@ -233,7 +240,7 @@ export const AdminCertificates: React.FC = () => {
       });
       await loadData();
       if (!res.success) {
-        showToast(res.error || 'Server certificate email failed.', 'error', 7000);
+        showToast(res.error || t('admin.certs.toastServerEmailFailed'), 'error', 7000);
       } else {
         setTestEmailModalCert(null);
         showToast(
@@ -336,16 +343,16 @@ export const AdminCertificates: React.FC = () => {
       setSelectedCertIds([]);
       if (report.failed > 0) {
         showToast(
-          `Bulk email completed: ${report.succeeded} sent, ${report.failed} failed. Check Dispatch Summary to retry failed items.`,
+          t('admin.certs.toastBulkPartial', { sent: report.succeeded, failed: report.failed }),
           'warning',
           6000
         );
       } else {
-        showToast(`Sent ${report.succeeded} certificate email(s) successfully.`, 'success', 4500);
+        showToast(t('admin.certs.toastBulkSuccess', { count: report.succeeded }), 'success', 4500);
       }
     } catch (err) {
       console.error('Bulk email failed:', err);
-      showToast(formatUserFriendlyError(err, 'Bulk email batch failed unexpectedly.'), 'error', 6000);
+      showToast(formatUserFriendlyError(err, t('admin.certs.toastBulkFailed')), 'error', 6000);
     } finally {
       setIsBulkProcessing(false);
     }
@@ -526,22 +533,26 @@ export const AdminCertificates: React.FC = () => {
       await loadData();
       if (retryReport.failed > 0) {
         showToast(
-          `Retry finished: ${retryReport.succeeded} succeeded, ${retryReport.failed} still failed.`,
+          t('admin.certs.toastRetryPartial', {
+            succeeded: retryReport.succeeded,
+            failed: retryReport.failed,
+          }),
           'warning',
           6000
         );
       } else {
-        showToast('All failed items succeeded on retry.', 'success', 4500);
+        showToast(t('admin.certs.toastRetryAllSuccess'), 'success', 4500);
       }
     } catch (err) {
       console.error('Retry failed batch error:', err);
-      showToast(formatUserFriendlyError(err, 'Retrying failed certificates encountered an error.'), 'error', 6000);
+      showToast(formatUserFriendlyError(err, t('admin.certs.toastRetryError')), 'error', 6000);
     } finally {
       setIsBulkProcessing(false);
     }
   };
 
   const filteredCerts = certificates.filter((c) => {
+    if (c.batch_id) return false;
     if (selectedCourseId === 'all') return true;
     if (selectedCourseId === 'workshops') return Boolean(c.workshop_id);
     return c.course_id === selectedCourseId;
@@ -560,10 +571,10 @@ export const AdminCertificates: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Certificate Issuance & Distribution
+            {t('admin.certs.title')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Review student completion, issue course certificates, and send certificate emails.
+            {t('admin.certs.subtitle')}
           </p>
         </div>
 
@@ -573,17 +584,17 @@ export const AdminCertificates: React.FC = () => {
             onChange={(e) => setSelectedCourseId(e.target.value)}
             className="px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none"
           >
-            <option value="all">All Scoped Credentials</option>
-            <option value="workshops">Workshop Credentials</option>
+            <option value="all">{t('admin.certs.filterAll')}</option>
+            <option value="workshops">{t('admin.certs.filterWorkshops')}</option>
             {courses.map((c) => (
               <option key={c.id} value={c.id}>
-                Course: {c.title}
+                {t('admin.certs.filterCourse', { title: c.title })}
               </option>
             ))}
           </select>
 
           <Badge variant="brand" className="text-xs px-3 py-1 font-bold">
-            Issued: {certificates.filter((c) => c.status === 'issued').length}
+            {t('admin.certs.issuedBadge', { count: certificates.filter((c) => c.status === 'issued').length })}
           </Badge>
         </div>
       </div>
@@ -598,17 +609,17 @@ export const AdminCertificates: React.FC = () => {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-amber-950 dark:text-amber-200">
-                  Force Issue Eligibility Rule for Selected Course
+                  {t('admin.certs.thresholdTitle')}
                 </h3>
                 <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
-                  Set the minimum required completion or passing mark % to enable Force Issue for students who have not reached 100% completion. (Default: 50%)
+                  {t('admin.certs.thresholdDesc')}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 px-3 py-1.5 rounded-xl shadow-xs">
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Min %:</span>
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{t('admin.certs.minPctLabel')}</span>
                 <input
                   type="number"
                   min="1"
@@ -625,11 +636,11 @@ export const AdminCertificates: React.FC = () => {
                 onClick={handleSaveCourseThreshold}
                 className="bg-white dark:bg-slate-900 border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-950 dark:text-amber-200 font-bold"
               >
-                Save Rule
+                {t('admin.certs.saveRuleBtn')}
               </Button>
               {thresholdSavedNotice && (
                 <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Saved
+                  <CheckCircle2 className="w-3.5 h-3.5" /> {t('admin.certs.savedLabel')}
                 </span>
               )}
             </div>
@@ -645,17 +656,17 @@ export const AdminCertificates: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
                 <span>
                   {bulkReport.action === 'generate_and_email'
-                    ? 'Bulk Certificate Generation & Email Summary'
+                    ? t('admin.certs.bulkGenEmailTitle')
                     : bulkReport.action === 'email'
-                    ? 'Bulk Certificate Email Summary'
-                    : 'Bulk Certificate Generation Summary'}
+                    ? t('admin.certs.bulkEmailTitle')
+                    : t('admin.certs.bulkGenTitle')}
                   :
                 </span>
-                <Badge variant="success">{bulkReport.succeeded} Succeeded</Badge>
-                {bulkReport.failed > 0 && <Badge variant="destructive">{bulkReport.failed} Failed</Badge>}
+                <Badge variant="success">{t('admin.certs.succeededBadge', { count: bulkReport.succeeded })}</Badge>
+                {bulkReport.failed > 0 && <Badge variant="destructive">{t('admin.certs.failedBadge', { count: bulkReport.failed })}</Badge>}
               </div>
               <p className="text-[11px] text-slate-500">
-                Template used for batch: <strong>{bulkReport.templateName}</strong> • Batch ID:{' '}
+                {t('admin.certs.templateUsedBatch')} <strong>{bulkReport.templateName}</strong> • {t('admin.certs.batchIdLabel')}{' '}
                 <code className="font-mono">{bulkReport.batchKey}</code>
               </p>
             </div>
@@ -669,14 +680,14 @@ export const AdminCertificates: React.FC = () => {
                   leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
                   className="bg-amber-600 hover:bg-amber-700 text-white font-bold"
                 >
-                  Retry Failed Only ({bulkReport.failed})
+                  {t('admin.certs.retryFailedBtn', { count: bulkReport.failed })}
                 </Button>
               )}
               <button
                 onClick={() => setBulkReport(null)}
                 className="text-xs text-slate-400 hover:text-slate-600 font-semibold px-2 py-1"
               >
-                Dismiss
+                {t('common.dismiss')}
               </button>
             </div>
           </div>
@@ -687,18 +698,18 @@ export const AdminCertificates: React.FC = () => {
                   <div className="font-bold text-slate-800 dark:text-slate-100">
                     {d.studentName}{' '}
                     <span className="font-mono font-normal text-slate-500">
-                      {d.email ? `(${d.email})` : '(no email)'}
+                      {d.email ? `(${d.email})` : t('admin.certs.noEmailTag')}
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
                     <span>{d.courseTitle}</span>
                     {d.certificateNumber && (
                       <span className="font-mono text-slate-600 dark:text-slate-300">
-                        Cert: {d.certificateNumber}
+                        {t('admin.certs.certPrefix')} {d.certificateNumber}
                       </span>
                     )}
                     <span>
-                      Cert: <strong>{d.certStatus}</strong> • Email: <strong>{d.emailStatus}</strong>
+                      {t('admin.certs.certPrefix')} <strong>{getLocalizedStatusLabel(d.certStatus, t)}</strong> • {t('admin.certs.emailPrefix')} <strong>{getLocalizedStatusLabel(d.emailStatus, t)}</strong>
                     </span>
                   </div>
                 </div>
@@ -707,7 +718,7 @@ export const AdminCertificates: React.FC = () => {
                     d.status === 'success' ? 'text-emerald-600' : 'text-rose-600'
                   }`}
                 >
-                  {d.status === 'success' ? 'Success' : 'Failed'}: {d.reason}
+                  {d.status === 'success' ? t('admin.certs.statusSuccess') : t('admin.certs.statusFailed')}: {d.reason}
                 </span>
               </div>
             ))}
@@ -719,7 +730,7 @@ export const AdminCertificates: React.FC = () => {
       <Card className="overflow-hidden border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-            Active Issued Credentials
+            {t('admin.certs.activeIssuedHeading')}
           </h3>
           <div className="flex items-center gap-2">
             {selectedCertIds.length > 0 && (
@@ -729,10 +740,10 @@ export const AdminCertificates: React.FC = () => {
                 isLoading={isBulkProcessing}
                 leftIcon={<Mail className="w-3.5 h-3.5" />}
               >
-                Bulk Email Selected ({selectedCertIds.length})
+                {t('admin.certs.bulkEmailSelectedBtn', { count: selectedCertIds.length })}
               </Button>
             )}
-            <span className="text-xs text-slate-400">Total: {filteredCerts.length}</span>
+            <span className="text-xs text-slate-400">{t('admin.certs.totalCount', { count: filteredCerts.length })}</span>
           </div>
         </div>
 
@@ -743,7 +754,7 @@ export const AdminCertificates: React.FC = () => {
                 <th className="py-3.5 px-4 w-8">
                   <input
                     type="checkbox"
-                    aria-label="Select all issued certificates"
+                    aria-label={t('admin.certs.selectAllIssuedAria')}
                     checked={
                       filteredCerts.filter((c) => c.status === 'issued').length > 0 &&
                       filteredCerts
@@ -759,20 +770,20 @@ export const AdminCertificates: React.FC = () => {
                     }}
                   />
                 </th>
-                <th className="py-3.5 px-4">Certificate ID</th>
-                <th className="py-3.5 px-4">Student</th>
-                <th className="py-3.5 px-4">Program / Course</th>
-                <th className="py-3.5 px-4">Overall Score</th>
-                <th className="py-3.5 px-4">Issue Date</th>
-                <th className="py-3.5 px-4">Status & Type</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
+                <th className="py-3.5 px-4">{t('admin.certs.colCertId')}</th>
+                <th className="py-3.5 px-4">{t('admin.certs.colStudent')}</th>
+                <th className="py-3.5 px-4">{t('admin.certs.colProgram')}</th>
+                <th className="py-3.5 px-4">{t('admin.certs.colScore')}</th>
+                <th className="py-3.5 px-4">{t('admin.certs.colIssueDate')}</th>
+                <th className="py-3.5 px-4">{t('admin.certs.colStatusType')}</th>
+                <th className="py-3.5 px-4 text-right">{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
               {filteredCerts.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-xs text-slate-400">
-                    No certificates issued for this selection.
+                    {t('admin.certs.emptyIssued')}
                   </td>
                 </tr>
               ) : (
@@ -780,7 +791,7 @@ export const AdminCertificates: React.FC = () => {
                   const programTitle = cert.course?.title || cert.workshop?.title || 'Certification';
                   const hasScore = cert.overall_score !== undefined && cert.overall_score !== null;
                   return (
-                    <tr key={cert.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+                    <tr key={cert.id} className="hover-row">
                       <td className="py-3.5 px-4">
                         {cert.status === 'issued' && (
                           <input
@@ -803,7 +814,7 @@ export const AdminCertificates: React.FC = () => {
                           to={`/verify-certificate/${cert.certificate_number}`}
                           className="text-[10px] text-brand-600 hover:underline"
                         >
-                          Public Verify URL
+                          {t('admin.certs.publicVerifyUrl')}
                         </Link>
                       </td>
 
@@ -819,7 +830,7 @@ export const AdminCertificates: React.FC = () => {
                           {programTitle}
                         </span>
                         <span className="text-[10px] text-slate-400 uppercase font-bold">
-                          {cert.course_id ? 'Course' : 'Workshop'}
+                          {cert.course_id ? t('admin.certs.courseTag') : t('admin.certs.workshopTag')}
                         </span>
                       </td>
 
@@ -849,13 +860,13 @@ export const AdminCertificates: React.FC = () => {
                       <td className="py-3.5 px-4 whitespace-nowrap space-y-1">
                         <div>
                           <Badge variant={cert.status === 'issued' ? 'success' : 'destructive'}>
-                            {cert.status === 'issued' ? 'Active & Issued' : 'Revoked'}
+                            {cert.status === 'issued' ? t('admin.certs.activeIssuedBadge') : t('admin.certs.revokedBadge')}
                           </Badge>
                         </div>
                         {cert.is_force_issued && (
                           <div>
                             <Badge variant="warning" className="text-[10px] py-0 px-2 font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300">
-                              Force Issued
+                              {t('admin.certs.forceIssuedBadge')}
                             </Badge>
                           </div>
                         )}
@@ -868,7 +879,7 @@ export const AdminCertificates: React.FC = () => {
                           onClick={() => handlePreviewPDF(cert)}
                           leftIcon={<Eye className="w-3.5 h-3.5" />}
                         >
-                          Preview
+                          {t('common.preview')}
                         </Button>
                         <Button
                           variant="outline"
@@ -876,7 +887,7 @@ export const AdminCertificates: React.FC = () => {
                           onClick={() => handleDownloadPDF(cert)}
                           leftIcon={<Download className="w-3.5 h-3.5" />}
                         >
-                          Download PDF
+                          {t('admin.certs.downloadPdfBtn')}
                         </Button>
 
                         {cert.status === 'issued' && cert.course_id && (
@@ -891,7 +902,7 @@ export const AdminCertificates: React.FC = () => {
                             }}
                             leftIcon={<Mail className="w-3.5 h-3.5" />}
                           >
-                            Send / Resend Email
+                            {t('admin.certs.sendResendBtn')}
                           </Button>
                         )}
 
@@ -906,7 +917,7 @@ export const AdminCertificates: React.FC = () => {
                             }}
                             leftIcon={<XCircle className="w-3.5 h-3.5" />}
                           >
-                            Revoke
+                            {t('admin.certs.revokeBtn')}
                           </Button>
                         )}
                       </td>
@@ -924,10 +935,10 @@ export const AdminCertificates: React.FC = () => {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
           <div>
             <h3 className="font-bold text-base text-slate-900 dark:text-white">
-              Enrolled Students Course Progress & Bulk Certificate Dispatch
+              {t('admin.certs.progressDispatchTitle')}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Select eligible students, pick one template for the batch, and issue or email PDF certificates.
+              {t('admin.certs.progressDispatchDesc')}
             </p>
           </div>
 
@@ -936,17 +947,17 @@ export const AdminCertificates: React.FC = () => {
             <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5">
               <ScrollText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <select
-                aria-label="Batch certificate template"
+                aria-label={t('admin.certs.batchTemplateAria')}
                 value={selectedBatchTemplateId}
                 onChange={(e) => setSelectedBatchTemplateId(e.target.value)}
                 className="text-xs font-semibold bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none max-w-[200px]"
               >
                 {certificateTemplates.length === 0 ? (
-                  <option value="">Default Academy Template</option>
+                  <option value="">{t('admin.certs.defaultTemplateOption')}</option>
                 ) : (
-                  certificateTemplates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      Template: {t.template_name} ({t.layout || 'classic'})
+                  certificateTemplates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {t('admin.certs.templateOption', { name: tpl.template_name, layout: tpl.layout || 'classic' })}
                     </option>
                   ))
                 )}
@@ -971,7 +982,9 @@ export const AdminCertificates: React.FC = () => {
                       setSelectedEligibleKeys(allSelected ? [] : eligibleKeys)
                     }
                   >
-                    {allSelected ? 'Clear Selection' : `Select All Eligible (${eligibleKeys.length})`}
+                    {allSelected
+                      ? t('admin.certs.clearSelectionBtn')
+                      : t('admin.certs.selectAllEligibleBtn', { count: eligibleKeys.length })}
                   </Button>
                   <Button
                     size="sm"
@@ -981,7 +994,7 @@ export const AdminCertificates: React.FC = () => {
                     onClick={() => void handleBulkSelectedAction(false)}
                     leftIcon={<Award className="w-3.5 h-3.5" />}
                   >
-                    Generate Only ({selectedEligibleKeys.length})
+                    {t('admin.certs.generateOnlyBtn', { count: selectedEligibleKeys.length })}
                   </Button>
                   <Button
                     size="sm"
@@ -992,7 +1005,7 @@ export const AdminCertificates: React.FC = () => {
                     leftIcon={<Mail className="w-3.5 h-3.5" />}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                   >
-                    Generate & Email ({selectedEligibleKeys.length})
+                    {t('admin.certs.generateEmailBtn', { count: selectedEligibleKeys.length })}
                   </Button>
                 </>
               );
@@ -1003,7 +1016,7 @@ export const AdminCertificates: React.FC = () => {
         {/* Batch template notice */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>
-            Each student uses their course&apos;s assigned certificate template; the selected template applies only when a course has none.
+            {t('admin.certs.batchTplNotice')}
           </span>
           {import.meta.env.DEV && (
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none font-medium text-slate-600 dark:text-slate-300">
@@ -1013,7 +1026,7 @@ export const AdminCertificates: React.FC = () => {
                 onChange={(e) => setSimulateBatchFailure(e.target.checked)}
                 className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
               />
-              <span>Simulate email failure (Dev only)</span>
+              <span>{t('admin.certs.simulateFailDev')}</span>
             </label>
           )}
         </div>
@@ -1021,7 +1034,7 @@ export const AdminCertificates: React.FC = () => {
         <div className="space-y-3">
           {activeCourseEnrs.length === 0 ? (
             <p className="text-xs text-slate-400 py-6 text-center">
-              No students enrolled in the selected courses.
+              {t('admin.certs.noEnrolled')}
             </p>
           ) : (
             activeCourseEnrs.map((enr) => {
@@ -1075,24 +1088,29 @@ export const AdminCertificates: React.FC = () => {
                     <div className="space-y-1.5 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h4 className="font-bold text-slate-900 dark:text-white text-sm">
-                        {enr.student?.full_name || 'Enrolled Student'}
+                        {enr.student?.full_name || t('common.student')}
                       </h4>
                       <span className="text-[10px] text-slate-400 font-mono">
                         {enr.student?.email}
                       </span>
                       {isEligible && !alreadyHas ? (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white flex items-center gap-1 shadow-xs">
-                          <CheckCircle2 className="w-3 h-3" /> {statusLabel}
+                          <CheckCircle2 className="w-3 h-3" /> {getLocalizedEligibilityLabel(statusLabel, t)}
                         </span>
                       ) : !alreadyHas ? (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                          {statusLabel}
+                          {getLocalizedEligibilityLabel(statusLabel, t)}
                         </span>
                       ) : null}
                     </div>
 
                     <p className="text-slate-500">
-                      Course: <strong>{enr.course?.title}</strong> • Progress: <strong>{progress}%</strong> ({enr.completed_sessions || 0}/{enr.total_sessions || 0} sessions)
+                      {t('admin.certs.courseProgressLine', {
+                        title: enr.course?.title || '',
+                        progress,
+                        completed: enr.completed_sessions || 0,
+                        total: enr.total_sessions || 0,
+                      })}
                     </p>
 
                     {/* Final Exam Performance Indicator */}
@@ -1101,23 +1119,31 @@ export const AdminCertificates: React.FC = () => {
                         passedAttempt ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            Final Exam: Passed {passedAttempt.score}/{passedAttempt.total_marks} ({passedAttempt.percentage}%)
+                            {t('admin.certs.examPassedBadge', {
+                              score: passedAttempt.score,
+                              total: passedAttempt.total_marks,
+                              pct: passedAttempt.percentage,
+                            })}
                           </span>
                         ) : latestAttempt ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300">
                             <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                            Final Exam: Failed ({latestAttempt.score}/{latestAttempt.total_marks} — {latestAttempt.percentage}%)
+                            {t('admin.certs.examFailedBadge', {
+                              score: latestAttempt.score,
+                              total: latestAttempt.total_marks,
+                              pct: latestAttempt.percentage,
+                            })}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300">
                             <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                            Final Exam: Pending Attempt
+                            {t('admin.certs.examPendingBadge')}
                           </span>
                         )
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                           <BookOpen className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                          No Final Exam (Standard Curriculum Track)
+                          {t('admin.certs.noExamTrackBadge')}
                         </span>
                       )}
                     </div>
@@ -1141,11 +1167,11 @@ export const AdminCertificates: React.FC = () => {
                       }
                       leftIcon={<Eye className="w-3.5 h-3.5" />}
                     >
-                      Review
+                      {t('admin.certs.reviewBtn')}
                     </Button>
 
                     {alreadyHas ? (
-                      <Badge variant="success">Certificate Active</Badge>
+                      <Badge variant="success">{t('admin.certs.certActiveBadge')}</Badge>
                     ) : isEligible ? (
                       <Button
                         variant="primary"
@@ -1155,7 +1181,7 @@ export const AdminCertificates: React.FC = () => {
                         disabled={isProcessing}
                         className="bg-emerald-600 hover:bg-emerald-700 shadow-sm font-bold"
                       >
-                        Approve & Issue Certificate
+                        {t('admin.certs.approveIssueBtn')}
                       </Button>
                     ) : (
                       <div className="space-y-1 text-right">
@@ -1175,18 +1201,18 @@ export const AdminCertificates: React.FC = () => {
                                     threshold,
                                   });
                                 } else {
-                                  alert(`Cannot Force Issue: Student completion (${progress}%) is below the course minimum threshold (${threshold}%).`);
+                                  alert(t('admin.certs.alertForceIssueThreshold', { progress, threshold }));
                                 }
                               }}
                               leftIcon={<Award className="w-3.5 h-3.5" />}
                               disabled={isProcessing || !canForceIssue}
                               className={canForceIssue ? 'border-amber-300 text-amber-900 bg-amber-50 hover:bg-amber-100 font-bold dark:bg-amber-950/40 dark:text-amber-200' : 'opacity-50 cursor-not-allowed'}
                             >
-                              Force Issue Certificate
+                              {t('admin.certs.forceIssueBtn')}
                             </Button>
                             {!canForceIssue && (
                               <span className="text-[10px] text-rose-500 block">
-                                Needs {threshold}% min (currently {progress}%)
+                                {t('admin.certs.needsMinPct', { threshold, progress })}
                               </span>
                             )}
                           </>
@@ -1205,8 +1231,8 @@ export const AdminCertificates: React.FC = () => {
       <Modal
         isOpen={Boolean(reviewModalData)}
         onClose={() => setReviewModalData(null)}
-        title="Student Completion & Certificate Review"
-        description="Review course completion and examination results before issuing a certificate"
+        title={t('admin.certs.reviewModalTitle')}
+        description={t('admin.certs.reviewModalDesc')}
         maxWidth="lg"
       >
         {reviewModalData && (
@@ -1222,7 +1248,7 @@ export const AdminCertificates: React.FC = () => {
                 </p>
               </div>
               <Badge variant={reviewModalData.isEligible ? 'success' : 'warning'}>
-                {reviewModalData.statusLabel}
+                {getLocalizedEligibilityLabel(reviewModalData.statusLabel, t)}
               </Badge>
             </div>
 
@@ -1231,28 +1257,28 @@ export const AdminCertificates: React.FC = () => {
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <BookOpen className="w-4 h-4 text-brand-600" />
-                  Course Curriculum Modules & Sessions
+                  {t('admin.certs.curriculumHeading')}
                 </span>
                 <span className="font-extrabold text-brand-600 dark:text-brand-400">
-                  {reviewModalData.progress}% Progress
+                  {t('admin.certs.progressPct', { progress: reviewModalData.progress })}
                 </span>
               </div>
               <p className="text-slate-500">
-                Course: <strong>{reviewModalData.enr.course?.title}</strong>
+                {t('common.course')}: <strong>{reviewModalData.enr.course?.title}</strong>
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-slate-600 dark:text-slate-300">
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Completed Sessions</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('admin.certs.completedSessionsLabel')}</span>
                   <span className="font-bold text-sm text-slate-900 dark:text-white">
                     {reviewModalData.enr.completed_sessions || 0} / {reviewModalData.enr.total_sessions || 0}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Curriculum Status</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('admin.certs.curriculumStatusLabel')}</span>
                   <span className="font-bold text-sm text-slate-900 dark:text-white">
                     {(reviewModalData.enr.completed_sessions || 0) >= (reviewModalData.enr.total_sessions || 1)
-                      ? 'All Sessions Completed'
-                      : 'In Progress'}
+                      ? t('admin.certs.allSessionsCompleted')
+                      : t('admin.certs.inProgressStatus')}
                   </span>
                 </div>
               </div>
@@ -1263,14 +1289,18 @@ export const AdminCertificates: React.FC = () => {
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <GraduationCap className="w-4 h-4 text-purple-600" />
-                  Final Exam Performance
+                  {t('admin.certs.finalExamHeading')}
                 </span>
                 {reviewModalData.courseExam ? (
                   <Badge variant={reviewModalData.passedAttempt ? 'success' : 'destructive'}>
-                    {reviewModalData.passedAttempt ? 'Exam Passed' : reviewModalData.latestAttempt ? 'Exam Failed' : 'Not Attempted'}
+                    {reviewModalData.passedAttempt
+                      ? t('admin.certs.examPassed')
+                      : reviewModalData.latestAttempt
+                      ? t('admin.certs.examFailed')
+                      : t('admin.certs.notAttempted')}
                   </Badge>
                 ) : (
-                  <Badge variant="outline">No Exam Required</Badge>
+                  <Badge variant="outline">{t('admin.certs.noExamRequired')}</Badge>
                 )}
               </div>
 
@@ -1278,45 +1308,48 @@ export const AdminCertificates: React.FC = () => {
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]">
                     <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Exam Title</span>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('admin.certs.examTitleLabel')}</span>
                       <span className="font-extrabold text-slate-900 dark:text-white truncate block">
                         {reviewModalData.courseExam.title}
                       </span>
                     </div>
 
                     <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Passing Benchmark</span>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('admin.certs.passingBenchmarkLabel')}</span>
                       <span className="font-extrabold text-slate-900 dark:text-white block">
                         {reviewModalData.courseExam.passing_percentage ?? 50}% ({reviewModalData.courseExam.passing_marks} Marks)
                       </span>
                     </div>
 
                     <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Marks Scored</span>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('admin.certs.marksScoredLabel')}</span>
                       <span className="font-extrabold text-slate-900 dark:text-white block">
                         {reviewModalData.latestAttempt
                           ? `${reviewModalData.latestAttempt.score} / ${reviewModalData.latestAttempt.total_marks}`
-                          : 'N/A'}
+                          : t('common.na')}
                       </span>
                     </div>
 
                     <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Student Score %</span>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('admin.certs.studentScoreLabel')}</span>
                       <span className={`font-black text-sm block ${reviewModalData.passedAttempt ? 'text-emerald-600' : 'text-rose-600'}`}>
-                        {reviewModalData.latestAttempt ? `${reviewModalData.latestAttempt.percentage}%` : 'N/A'}
+                        {reviewModalData.latestAttempt ? `${reviewModalData.latestAttempt.percentage}%` : t('common.na')}
                       </span>
                     </div>
                   </div>
 
                   {reviewModalData.latestAttempt && (
                     <p className="text-[11px] text-slate-400">
-                      Submitted on: {formatDate(reviewModalData.latestAttempt.submitted_at || reviewModalData.latestAttempt.started_at)} • Tab switches recorded: {reviewModalData.latestAttempt.tab_switches ?? 0}
+                      {t('admin.certs.submittedOnLine', {
+                        date: formatDate(reviewModalData.latestAttempt.submitted_at || reviewModalData.latestAttempt.started_at),
+                        switches: reviewModalData.latestAttempt.tab_switches ?? 0,
+                      })}
                     </p>
                   )}
                 </div>
               ) : (
                 <p className="text-slate-500 text-xs">
-                  This course operates under the Standard Curriculum Track with no final examination requirement. Certificate eligibility is verified once all course lectures and modules reach 100% completion.
+                  {t('admin.certs.standardTrackDesc')}
                 </p>
               )}
             </div>
@@ -1327,27 +1360,29 @@ export const AdminCertificates: React.FC = () => {
                 {reviewModalData.isEligible ? (
                   <>
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    {reviewModalData.statusLabel} — Ready to Issue
+                    {getLocalizedEligibilityLabel(reviewModalData.statusLabel, t)} {t('admin.certs.readyToIssueSuffix')}
                   </>
                 ) : (
                   <>
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                    {reviewModalData.statusLabel}
+                    {getLocalizedEligibilityLabel(reviewModalData.statusLabel, t)}
                   </>
                 )}
               </h5>
               <p className="text-[11px]">
                 {reviewModalData.isEligible
-                  ? `Student has completed 100% of required modules${reviewModalData.courseExam ? ` and passed the final exam (${reviewModalData.passedAttempt?.percentage}%)` : ''}. You can approve and issue the certificate.`
+                  ? t('admin.certs.eligibleSummaryDesc', {
+                      examNote: reviewModalData.courseExam ? ` (${reviewModalData.passedAttempt?.percentage}%)` : '',
+                    })
                   : reviewModalData.courseExam
-                    ? 'Student must complete all required modules and pass the final examination.'
-                    : 'Student must complete all required modules to become eligible.'}
+                    ? t('admin.certs.requiresExamDesc')
+                    : t('admin.certs.requiresModulesDesc')}
               </p>
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <Button variant="outline" size="sm" onClick={() => setReviewModalData(null)}>
-                Close
+                {t('common.close')}
               </Button>
               {reviewModalData.isEligible && (
                 <Button
@@ -1363,7 +1398,7 @@ export const AdminCertificates: React.FC = () => {
                   leftIcon={<Award className="w-3.5 h-3.5" />}
                   className="bg-emerald-600 hover:bg-emerald-700 font-bold"
                 >
-                  Approve & Issue Certificate
+                  {t('admin.certs.approveIssueBtn')}
                 </Button>
               )}
             </div>
@@ -1375,8 +1410,8 @@ export const AdminCertificates: React.FC = () => {
       <Modal
         isOpen={Boolean(forceIssueModalData)}
         onClose={() => setForceIssueModalData(null)}
-        title="Issue Certificate (Admin Override)"
-        description="Manually issue a course certificate to this student"
+        title={t('admin.certs.forceModalTitle')}
+        description={t('admin.certs.forceModalDesc')}
         maxWidth="md"
       >
         {forceIssueModalData && (
@@ -1384,26 +1419,29 @@ export const AdminCertificates: React.FC = () => {
             <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 space-y-1.5">
               <h4 className="font-bold flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                Manual Issuance Notice
+                {t('admin.certs.manualNoticeTitle')}
               </h4>
               <p>
-                You are about to manually issue a certificate to <strong>{forceIssueModalData.studentName}</strong> for <strong>{forceIssueModalData.courseTitle}</strong>.
+                {t('admin.certs.manualNoticeIntro', {
+                  studentName: forceIssueModalData.studentName,
+                  courseTitle: forceIssueModalData.courseTitle,
+                })}
               </p>
               <ul className="list-disc list-inside space-y-0.5 text-[11px] pt-1">
-                <li>Recorded Completion Score: <strong>{forceIssueModalData.realScore}%</strong></li>
-                <li>Minimum Policy Threshold: <strong>{forceIssueModalData.threshold}%</strong></li>
-                <li>This action will be recorded in the admin audit log as manually issued.</li>
-                <li>Issued certificates can be revoked later if needed.</li>
+                <li>{t('admin.certs.forceBulletScore', { score: forceIssueModalData.realScore })}</li>
+                <li>{t('admin.certs.forceBulletThreshold', { threshold: forceIssueModalData.threshold })}</li>
+                <li>{t('admin.certs.forceBulletAudit')}</li>
+                <li>{t('admin.certs.forceBulletRevoke')}</li>
               </ul>
             </div>
 
             <p className="text-slate-600 dark:text-slate-300">
-              Do you confirm issuing this certificate with real score <strong>{forceIssueModalData.realScore}%</strong>?
+              {t('admin.certs.forceConfirmQ', { score: forceIssueModalData.realScore })}
             </p>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <Button variant="outline" size="sm" onClick={() => setForceIssueModalData(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 variant="primary"
@@ -1415,7 +1453,7 @@ export const AdminCertificates: React.FC = () => {
                   handleIssueCourseCert(data.studentId, data.courseId, data.realScore, true);
                 }}
               >
-                Confirm Force Issue
+                {t('admin.certs.confirmForceIssueBtn')}
               </Button>
             </div>
           </div>
@@ -1428,10 +1466,10 @@ export const AdminCertificates: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold text-rose-900 dark:text-rose-200">
               <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>Certificate Email Delivery Alerts (Failed / Active Claims)</span>
+              <span>{t('admin.certs.emailAlertsTitle')}</span>
             </div>
             <span className="text-[11px] text-rose-700 dark:text-rose-300">
-              Review errors (such as unsupported non-Latin/Tamil characters or missing template images) and click Retry.
+              {t('admin.certs.emailAlertsHint')}
             </span>
           </div>
           <div className="divide-y divide-rose-100 dark:divide-rose-900/40 bg-white dark:bg-slate-900 rounded-xl border border-rose-200/70 dark:border-rose-900/50 text-xs">
@@ -1446,14 +1484,14 @@ export const AdminCertificates: React.FC = () => {
                       <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                         <span>{matchedCert?.student?.full_name || log.recipient_email}</span>
                         <Badge variant={log.status === 'failed' ? 'destructive' : 'warning'} className="text-[10px]">
-                          {log.status.toUpperCase()}
+                          {getLocalizedStatusLabel(log.status, t)}
                         </Badge>
                       </div>
                       <p className="text-[11px] text-rose-700 dark:text-rose-300 break-words">
-                        {log.error_message || 'Delivery pending / did not complete.'}
+                        {log.error_message || t('admin.certs.deliveryPending')}
                       </p>
                       <p className="text-[10px] text-slate-400 font-mono">
-                        Cert: {matchedCert?.certificate_number || log.certificate_id} • Batch: {log.batch_key}
+                        {t('admin.certs.certPrefix')} {matchedCert?.certificate_number || log.certificate_id} • Batch: {log.batch_key}
                       </p>
                     </div>
                     {matchedCert && matchedCert.course_id && (
@@ -1465,7 +1503,7 @@ export const AdminCertificates: React.FC = () => {
                         onClick={() => void handleServerResendCertificate(matchedCert)}
                         leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
                       >
-                        Retry Send
+                        {t('admin.certs.retrySendBtn')}
                       </Button>
                     )}
                   </div>
@@ -1481,25 +1519,28 @@ export const AdminCertificates: React.FC = () => {
         onClose={() => {
           if (!resendingCertId) setTestEmailModalCert(null);
         }}
-        title="Send Certificate Email (Server PDF + Gmail)"
+        title={t('admin.certs.serverSendTitle')}
         description={
           testEmailModalCert
-            ? `Generates PDF on the server for ${testEmailModalCert.student?.full_name || 'student'} (${testEmailModalCert.certificate_number})`
+            ? t('admin.certs.serverSendDesc', {
+                studentName: testEmailModalCert.student?.full_name || t('common.student'),
+                certNumber: testEmailModalCert.certificate_number,
+              })
             : undefined
         }
         maxWidth="sm"
       >
         <div className="space-y-4 text-xs">
           <Input
-            label="Recipient Email Address *"
+            label={t('admin.certs.recipientEmailLabel')}
             type="email"
-            placeholder="you@example.com"
+            placeholder={t('admin.certs.placeholderYourEmail')}
             value={testEmailRecipient}
             onChange={(e) => setTestEmailRecipient(e.target.value)}
             required
           />
           <p className="text-[11px] text-slate-500">
-            Uses the course&apos;s assigned certificate template (Default or uploaded 3:2 template) directly via the Edge Function.
+            {t('admin.certs.serverSendHint')}
           </p>
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <Button
@@ -1508,7 +1549,7 @@ export const AdminCertificates: React.FC = () => {
               disabled={Boolean(resendingCertId)}
               onClick={() => setTestEmailModalCert(null)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -1522,7 +1563,7 @@ export const AdminCertificates: React.FC = () => {
               }}
               leftIcon={<Mail className="w-3.5 h-3.5" />}
             >
-              Send Certificate PDF
+              {t('admin.certs.sendCertPdfBtn')}
             </Button>
           </div>
         </div>
@@ -1532,20 +1573,23 @@ export const AdminCertificates: React.FC = () => {
       <Modal
         isOpen={Boolean(revokeModalCert)}
         onClose={() => setRevokeModalCert(null)}
-        title="Revoke Certificate"
-        description="Permanently revoke public validity of this issued credential"
+        title={t('admin.certs.revokeModalTitle')}
+        description={t('admin.certs.revokeModalDesc')}
         maxWidth="sm"
       >
         <div className="space-y-4 text-xs">
           <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200">
             <p>
-              Are you sure you want to revoke certificate <strong>{revokeModalCert?.certificate_number}</strong> belonging to <strong>{revokeModalCert?.student?.full_name}</strong>?
+              {t('admin.certs.revokeConfirmQ', {
+                certNumber: revokeModalCert?.certificate_number || '',
+                studentName: revokeModalCert?.student?.full_name || '',
+              })}
             </p>
           </div>
 
           <Input
-            label="Revocation Audit Reason *"
-            placeholder="Administrative revocation"
+            label={t('admin.certs.revocationReasonLabel')}
+            placeholder={t('admin.certs.placeholderRevokeReason')}
             value={revokeReason}
             onChange={(e) => setRevokeReason(e.target.value)}
             required
@@ -1553,10 +1597,10 @@ export const AdminCertificates: React.FC = () => {
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <Button variant="outline" size="sm" onClick={() => setRevokeModalCert(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button variant="danger" size="sm" onClick={handleRevoke}>
-              Confirm Revocation
+              {t('admin.certs.confirmRevokeBtn')}
             </Button>
           </div>
         </div>
@@ -1570,7 +1614,13 @@ export const AdminCertificates: React.FC = () => {
           setPreviewError(null);
           setPreviewTab('design');
         }}
-        title={previewModalCert ? `Certificate Preview — ${previewModalCert.student?.full_name || 'Student'}` : 'Certificate Preview'}
+        title={
+          previewModalCert
+            ? t('admin.certs.previewModalTitle', {
+                studentName: previewModalCert.student?.full_name || t('common.student'),
+              })
+            : t('common.preview')
+        }
         maxWidth="xl"
       >
         <div className="space-y-4">
@@ -1587,7 +1637,7 @@ export const AdminCertificates: React.FC = () => {
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    Live Design Preview
+                    {t('admin.certs.previewLiveTab')}
                   </button>
                   <button
                     type="button"
@@ -1598,7 +1648,7 @@ export const AdminCertificates: React.FC = () => {
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    PDF Output Preview
+                    {t('admin.certs.previewPdfTab')}
                   </button>
                 </div>
                 <span className="text-[11px] font-mono text-slate-400">
@@ -1612,19 +1662,19 @@ export const AdminCertificates: React.FC = () => {
                 </div>
               ) : previewError ? (
                 <div className="p-5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200">
-                  <p className="font-bold">PDF Output Error</p>
+                  <p className="font-bold">{t('admin.certs.pdfOutputError')}</p>
                   <p className="mt-1">{previewError}</p>
                 </div>
               ) : previewUrl ? (
                 <div className="w-full h-[70vh] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">
                   <iframe
                     src={previewUrl}
-                    title="Certificate Preview"
+                    title={t('admin.certs.iframePreviewTitle')}
                     className="w-full h-full"
                   />
                 </div>
               ) : (
-                <div className="py-12 text-center text-sm text-slate-500">Generating PDF preview...</div>
+                <div className="py-12 text-center text-sm text-slate-500">{t('admin.certs.generatingPdf')}</div>
               )}
             </>
           )}
@@ -1638,7 +1688,7 @@ export const AdminCertificates: React.FC = () => {
                 setPreviewTab('design');
               }}
             >
-              Close
+              {t('common.close')}
             </Button>
             {previewModalCert && (
               <Button
@@ -1646,7 +1696,7 @@ export const AdminCertificates: React.FC = () => {
                 onClick={() => void handleDownloadPDF(previewModalCert)}
                 leftIcon={<Download className="w-3.5 h-3.5" />}
               >
-                Download PDF
+                {t('admin.certs.downloadPdfBtn')}
               </Button>
             )}
           </div>

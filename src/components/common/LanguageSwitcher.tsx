@@ -94,7 +94,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
               {hasSaved && !isSelected && (
                 <span
                   className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
-                  title="Has saved translation"
+                  title={t('common.hasSavedTranslation')}
                 />
               )}
             </button>

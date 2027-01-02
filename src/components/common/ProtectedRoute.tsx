@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { usePermissions } from '../../context/PermissionsContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { UserRole } from '../../types/database';
 
 interface ProtectedRouteProps {
@@ -34,6 +35,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 }) => {
   const { isAuthenticated, role, isLoading, justLoggedOut } = useAuth();
   const { can, isLoading: permissionsLoading } = usePermissions();
+  const { t } = useLanguage();
   const location = useLocation();
 
   const portalAttr = location.pathname.startsWith('/admin')
@@ -53,7 +55,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
         <div className="flex flex-col items-center gap-3">
           <div className="h-9 w-9 animate-spin rounded-full border-4 border-brand-600 border-t-transparent"></div>
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest">
-            Verifying Credentials...
+            {t('protectedRoute.verifying')}
           </p>
         </div>
       </div>
@@ -88,7 +90,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
         return (
           <RedirectWithToast
             to={getFallbackPath()}
-            message="You do not have permission to access that page."
+            message={t('protectedRoute.noPermission')}
           />
         );
       }
@@ -103,7 +105,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return (
       <RedirectWithToast
         to={getFallbackPath()}
-        message="You do not have permission to access that page."
+        message={t('protectedRoute.noPermission')}
       />
     );
   }
@@ -112,7 +114,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return (
       <RedirectWithToast
         to={getFallbackPath()}
-        message="You do not have permission to access that page."
+        message={t('protectedRoute.noPermission')}
       />
     );
   }

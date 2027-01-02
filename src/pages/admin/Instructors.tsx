@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { getLocalizedStatusLabel } from '../../lib/localization';
+import { getLocalizedCategoryLabel, getLocalizedStatusLabel } from '../../lib/localization';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Profile, Course, CourseInstructor, CourseAssignmentRequest } from '../../types/database';
@@ -92,7 +92,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
       const [instrList, profList, courseList, assignList, reqList] = await Promise.all([
         dataProvider.getInstructors(),
         dataProvider.getProfiles(),
-        dataProvider.getCourses({ adminId }),
+        dataProvider.getCourses({ adminId, deliveryMode: 'all' }),
         dataProvider.getCourseInstructors(),
         dataProvider.getCourseAssignmentRequests(),
       ]);
@@ -104,7 +104,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
       setRequests(reqList);
     } catch (err: any) {
       console.error('Error loading instructors data:', err);
-      showToast('Failed to load instructor records.', 'error');
+      showToast(t('admin.instructors.toastLoadFailed'), 'error');
     } finally {
       setIsLoading(false);
     }
@@ -116,12 +116,12 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
       await dataProvider.reviewCourseAssignmentRequest(requestId, decision, user?.id);
       showToast(
         decision === 'approved'
-          ? 'Course assignment request approved! Instructor has been assigned and notified.'
-          : 'Course assignment request rejected. Instructor has been notified.'
+          ? t('admin.instructors.toastReqApproved')
+          : t('admin.instructors.toastReqRejected')
       );
       await loadData();
     } catch (err: any) {
-      showToast(err.message || `Failed to ${decision} request.`, 'error');
+      showToast(err.message || t('admin.instructors.toastReqActionFailed'), 'error');
     } finally {
       setIsReviewingId(null);
     }
@@ -134,7 +134,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
   // Handle promote user to instructor
   const handlePromote = async () => {
     if (!selectedStudentId) {
-      showToast('Please select a student to promote.', 'error');
+      showToast(t('admin.instructors.toastSelectPromote'), 'error');
       return;
     }
     setIsPromoting(true);
@@ -146,13 +146,13 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
         await dataProvider.assignCourseToInstructor(cId, selectedStudentId);
       }
 
-      showToast('User successfully promoted to Instructor and courses assigned!');
+      showToast(t('admin.instructors.toastPromotedSuccess'));
       setIsPromoteModalOpen(false);
       setSelectedStudentId('');
       setPromoteCourseIds([]);
       await loadData();
     } catch (err: any) {
-      showToast(err.message || 'Failed to promote user.', 'error');
+      showToast(err.message || t('admin.instructors.toastPromoteFailed'), 'error');
     } finally {
       setIsPromoting(false);
     }
@@ -186,11 +186,11 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
         await dataProvider.removeCourseFromInstructor(cId, selectedInstructorForCourses.id);
       }
 
-      showToast('Course assignments updated successfully!');
+      showToast(t('admin.instructors.toastAssignmentsUpdated'));
       setSelectedInstructorForCourses(null);
       await loadData();
     } catch (err: any) {
-      showToast(err.message || 'Failed to update assignments.', 'error');
+      showToast(err.message || t('admin.instructors.toastAssignmentsFailed'), 'error');
     } finally {
       setIsSavingCourses(false);
     }
@@ -198,13 +198,13 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
 
   // Remove single course directly
   const handleQuickRemoveCourse = async (courseId: string, instructorId: string, courseTitle: string) => {
-    if (!confirm(`Remove "${courseTitle}" from this instructor's curriculum?`)) return;
+    if (!confirm(t('admin.instructors.confirmRemoveCourse', { title: courseTitle }))) return;
     try {
       await dataProvider.removeCourseFromInstructor(courseId, instructorId);
-      showToast(`Removed course from instructor.`);
+      showToast(t('admin.instructors.toastCourseRemoved'));
       await loadData();
     } catch (err: any) {
-      showToast(err.message || 'Failed to remove course.', 'error');
+      showToast(err.message || t('admin.instructors.toastRemoveCourseFailed'), 'error');
     }
   };
 
@@ -214,11 +214,11 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
     setIsRevoking(true);
     try {
       await dataProvider.revokeInstructorRole(instructorToRevoke.id);
-      showToast(`Revoked instructor privileges for ${instructorToRevoke.full_name}. Reverted to Student.`);
+      showToast(t('admin.instructors.toastRevokedRole', { name: instructorToRevoke.full_name }));
       setInstructorToRevoke(null);
       await loadData();
     } catch (err: any) {
-      showToast(err.message || 'Failed to revoke instructor role.', 'error');
+      showToast(err.message || t('admin.instructors.toastRevokeFailed'), 'error');
     } finally {
       setIsRevoking(false);
     }
@@ -485,7 +485,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                           <span className="truncate max-w-[150px]">{c.title}</span>
                           <button
                             onClick={() => handleQuickRemoveCourse(c.id, inst.id, c.title)}
-                            title="Remove assignment"
+                            title={t('admin.instructors.titleRemoveAssignment')}
                             className="text-slate-400 hover:text-rose-500 rounded-full p-0.5 transition-colors"
                           >
                             <X className="w-3 h-3" />
@@ -613,7 +613,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                               <span className="font-bold text-slate-900 dark:text-white">{reqCourse.title}</span>
                               {reqCourse.category && (
                                 <Badge variant="outline" className="text-[10px] py-0 px-1.5">
-                                  {reqCourse.category}
+                                  {getLocalizedCategoryLabel(reqCourse.category, t)}
                                 </Badge>
                               )}
                             </span>
@@ -832,7 +832,7 @@ export const AdminInstructors: React.FC<AdminInstructorsProps> = ({ embedded = f
                     </div>
 
                     <span className="text-[10px] text-slate-400 uppercase tracking-wider shrink-0">
-                      {course.category || 'Workshop'}
+                      {getLocalizedCategoryLabel(course.category, t)}
                     </span>
                   </label>
                 );

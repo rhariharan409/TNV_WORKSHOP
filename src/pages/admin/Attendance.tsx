@@ -48,8 +48,8 @@ export const AdminAttendance: React.FC = () => {
 
   useEffect(() => {
     Promise.all([
-      dataProvider.getCourses({ adminId }),
-      dataProvider.getLiveSessions(undefined, adminId),
+      dataProvider.getCourses({ adminId, deliveryMode: 'all' }),
+      dataProvider.getLiveSessions(undefined, adminId, 'all'),
       dataProvider.getProfiles(),
     ]).then(([cList, sList, pList]) => {
       setCourses(cList);
@@ -138,7 +138,7 @@ export const AdminAttendance: React.FC = () => {
 
   const handleSaveAttendance = async () => {
     if (!selectedSessionId) {
-      alert('Please select an active session to save attendance.');
+      alert(t('staff.attendance.alertSelectSession'));
       return;
     }
     setIsSaving(true);
@@ -206,7 +206,7 @@ export const AdminAttendance: React.FC = () => {
         const courseSessions = sessions.filter((s) => s.course_id === courseFilter);
 
         if (courseSessions.length === 0) {
-          alert('No live sessions found for this course.');
+          alert(t('staff.attendance.alertNoLiveSessions'));
           return;
         }
 
@@ -264,7 +264,7 @@ export const AdminAttendance: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Attendance export failed:', err);
-      alert(`Could not download attendance: ${err?.message || 'Unknown error'}`);
+      alert(t('staff.attendance.alertDownloadFailed', { error: err?.message || t('common.error') }));
     } finally {
       setIsDownloading(false);
     }
@@ -418,7 +418,7 @@ export const AdminAttendance: React.FC = () => {
                 students.map((st) => {
                   const currentStatus = attendanceMap[st.id] || 'absent';
                   return (
-                    <tr key={st.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+                    <tr key={st.id} className="hover-row">
                       <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white">
                         {st.full_name || t('common.student')}
                       </td>

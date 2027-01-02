@@ -2,25 +2,34 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
 import {
   SUPPORTED_LANGUAGES,
   SupportedLanguage,
   TranslationMap,
+  formatLocalizedCourseDuration,
+  formatLocalizedDuration,
   getAvailableTranslationLanguages,
   getLanguageMeta,
+  getLocalizedCategoryLabel,
   localizeExamQuestion,
   localizeModule,
   localizeSession,
   setLocalizedFieldValue,
 } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import {
+  generateDefaultBatchScheduleItems,
+  normalizeBatchTimelineForDraft,
+  validateBatchPublishConfig,
+  type GeneratedBatchScheduleDraftItem,
+} from '../../lib/batchUtils';
+import { LOGO_MARK } from '../../config/brand';
 import { Course, Module, Session, CertificateTemplate, Examination, CourseCategory } from '../../types/database';
 import { parseGoogleDriveLink, isValidGoogleDriveUrl } from '../../lib/utils';
 import {
   DEFAULT_COURSE_CATEGORIES,
   findDuplicateCategory,
-  formatCourseDurationDisplay,
   formatDuration,
   parseIntegerHoursInput,
   validateCourseForPublish,
@@ -41,6 +50,7 @@ import { CertificateRenderer } from '../../components/certificates/CertificateRe
 import { DateTimePicker } from '../../components/ui/DateTimePicker';
 import {
   isoToLocalDateTime,
+  localDateTimeToIso,
   validateExamScheduleWindow,
   type LocalDateTimeParts,
 } from '../../lib/examDateTime';
@@ -114,8 +124,13 @@ export const AdminCourseCreate: React.FC = () => {
   const [searchParams] = useSearchParams();
   const editCourseId = routeCourseId || searchParams.get('id');
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+  const [deliveryMode, setDeliveryMode] = useState<'self_paced' | 'batch'>('self_paced');
+  const [hasAdminPaymentDetails, setHasAdminPaymentDetails] = useState<boolean>(false);
   const [authoringLanguage, setAuthoringLanguage] = useState<SupportedLanguage>(appLanguage);
+  useEffect(() => {
+    setAuthoringLanguage(appLanguage);
+  }, [appLanguage]);
   const [courseTranslations, setCourseTranslations] = useState<TranslationMap>({});
   const [examTranslations, setExamTranslations] = useState<TranslationMap>({});
   const [courseId, setCourseId] = useState<string | null>(editCourseId);
@@ -161,6 +176,42 @@ export const AdminCourseCreate: React.FC = () => {
   const [courseCode, setCourseCode] = useState('');
   const [place, setPlace] = useState('');
   const [whatYouWillLearnText, setWhatYouWillLearnText] = useState('');
+
+  // Batch Configuration State (used only when deliveryMode === 'batch')
+  const [batchId, setBatchId] = useState<string | null>(null);
+  const [batchName, setBatchName] = useState('Cohort Batch 1');
+  const [batchSeatsTotal, setBatchSeatsTotal] = useState('40');
+  const [batchEnrollOpens, setBatchEnrollOpens] = useState<LocalDateTimeParts>({ date: '', time24: '09:00' });
+  const [batchEnrollCloses, setBatchEnrollCloses] = useState<LocalDateTimeParts>({ date: '', time24: '17:00' });
+  const [batchStartsOn, setBatchStartsOn] = useState<LocalDateTimeParts>({ date: '', time24: '18:00' });
+  const [batchEndsOn, setBatchEndsOn] = useState<LocalDateTimeParts>({ date: '', time24: '20:00' });
+  const [batchClassDays, setBatchClassDays] = useState<string[]>(['Mon', 'Wed', 'Fri']);
+  const [batchClassStartTime, setBatchClassStartTime] = useState('18:00');
+  const [batchClassEndTime, setBatchClassEndTime] = useState('19:30');
+  const [batchTimezone, setBatchTimezone] = useState('Asia/Kolkata');
+  const [batchMode, setBatchMode] = useState<'online' | 'in_person' | 'hybrid'>('online');
+  const [batchMeetingLink, setBatchMeetingLink] = useState('');
+  const [batchVenue, setBatchVenue] = useState('');
+  const [batchWaitlistEnabled, setBatchWaitlistEnabled] = useState(true);
+  const [batchSeatHoldHours, setBatchSeatHoldHours] = useState('48');
+  const [batchRequiresApproval, setBatchRequiresApproval] = useState(false);
+  const [batchLateAfterMinutes, setBatchLateAfterMinutes] = useState('10');
+  const [batchLatePenaltyPct, setBatchLatePenaltyPct] = useState('20');
+  const [batchLateCutoffDays, setBatchLateCutoffDays] = useState('3');
+  const [batchLiveCredits, setBatchLiveCredits] = useState('2');
+  const [batchAssignmentCredits, setBatchAssignmentCredits] = useState('5');
+  const [batchExamCredits, setBatchExamCredits] = useState('20');
+  const [batchPassCredits, setBatchPassCredits] = useState('25');
+  const [batchMinAttendancePct, setBatchMinAttendancePct] = useState('');
+  const [batchReleaseAfterFinalize, setBatchReleaseAfterFinalize] = useState(true);
+  const [batchLeaderboardHideNames, setBatchLeaderboardHideNames] = useState(false);
+  const [batchScheduledItems, setBatchScheduledItems] = useState<GeneratedBatchScheduleDraftItem[]>([]);
+  const [newBatchItemTitle, setNewBatchItemTitle] = useState('');
+  const [newBatchItemKind, setNewBatchItemKind] = useState<'live_class' | 'lesson' | 'assignment' | 'exam'>('live_class');
+  const [newBatchItemOpens, setNewBatchItemOpens] = useState<LocalDateTimeParts>({ date: '', time24: '18:00' });
+  const [newBatchItemCloses, setNewBatchItemCloses] = useState<LocalDateTimeParts>({ date: '', time24: '19:30' });
+  const [newBatchItemCredits, setNewBatchItemCredits] = useState('2');
+  const [newBatchItemMandatory, setNewBatchItemMandatory] = useState(false);
 
   // Step 3: Examination Configuration
   const [examTitle, setExamTitle] = useState('Final Certification Examination');
@@ -304,6 +355,13 @@ export const AdminCourseCreate: React.FC = () => {
     dataProvider.getCertificateTemplates().then((templates) => {
       setCertificateTemplates(templates);
     });
+
+    dataProvider
+      .getAdminSettings()
+      .then((s) => {
+        setHasAdminPaymentDetails(Boolean(s?.payment_upi_id?.trim()));
+      })
+      .catch(() => {});
   }, [editCourseId]);
 
   // Load existing course once per editCourseId (never reset user edits on auth token refresh)
@@ -356,13 +414,88 @@ export const AdminCourseCreate: React.FC = () => {
           }
 
           setInstructorName(c.instructor_name || user?.full_name || '');
-          setThumbnailUrl(c.thumbnail_url && c.thumbnail_url !== '/tnv-logo.png' ? c.thumbnail_url : '');
+          setThumbnailUrl(
+            c.thumbnail_url && c.thumbnail_url !== '/tnv-logo.png' && c.thumbnail_url !== LOGO_MARK
+              ? c.thumbnail_url
+              : ''
+          );
           setWorkshopId(c.workshop_id || '');
           setIsPaid(Boolean(c.is_paid));
           setPrice(String(c.price || 0));
           setCourseCode(c.course_code || '');
           setPlace(c.place || '');
+          setDeliveryMode(c.delivery_mode === 'batch' ? 'batch' : 'self_paced');
           setCourseTranslations(c.translations || {});
+
+          if (c.delivery_mode === 'batch') {
+            dataProvider
+              .getBatches({ courseId: c.id })
+              .then(async (batchList) => {
+                const activeBatch = batchList.find((b) => b.status !== 'archived') || batchList[0];
+                if (activeBatch) {
+                  setBatchId(activeBatch.id);
+                  setBatchName(activeBatch.name || 'Cohort Batch 1');
+                  setBatchSeatsTotal(String(activeBatch.seats_total || 40));
+                  setBatchEnrollOpens(isoToLocalDateTime(activeBatch.enrollment_opens_at));
+                  setBatchEnrollCloses(isoToLocalDateTime(activeBatch.enrollment_closes_at));
+                  setBatchStartsOn(isoToLocalDateTime(activeBatch.starts_on));
+                  setBatchEndsOn(isoToLocalDateTime(activeBatch.ends_on));
+                  setBatchClassDays(activeBatch.class_days || ['Mon', 'Wed', 'Fri']);
+                  setBatchClassStartTime(activeBatch.class_start_time || '18:00');
+                  setBatchClassEndTime(activeBatch.class_end_time || '19:30');
+                  setBatchTimezone(activeBatch.timezone || 'Asia/Kolkata');
+                  setBatchMode(activeBatch.mode || 'online');
+                  setBatchMeetingLink(activeBatch.meeting_link || '');
+                  setBatchVenue(activeBatch.venue || '');
+                  setBatchWaitlistEnabled(Boolean(activeBatch.waitlist_enabled ?? true));
+                  setBatchSeatHoldHours(String(activeBatch.seat_hold_hours ?? 48));
+                  setBatchRequiresApproval(Boolean(activeBatch.requires_approval));
+                  setBatchLateAfterMinutes(String(activeBatch.late_after_minutes ?? 10));
+                  setBatchLatePenaltyPct(String(activeBatch.late_penalty_percent_per_day ?? 20));
+                  setBatchLateCutoffDays(String(activeBatch.late_cutoff_days ?? 3));
+                  setBatchLiveCredits(String(activeBatch.default_live_credits ?? 2));
+                  setBatchAssignmentCredits(String(activeBatch.default_assignment_credits ?? 5));
+                  setBatchExamCredits(String(activeBatch.default_exam_credits ?? 20));
+                  setBatchPassCredits(String(activeBatch.pass_credits ?? 25));
+                  setBatchMinAttendancePct(
+                    activeBatch.min_attendance_percent !== null && activeBatch.min_attendance_percent !== undefined
+                      ? String(activeBatch.min_attendance_percent)
+                      : ''
+                  );
+                  setBatchReleaseAfterFinalize(
+                    activeBatch.release_certificates_after_finalize ?? true
+                  );
+                  setBatchLeaderboardHideNames(Boolean(activeBatch.leaderboard_hide_names));
+
+                  if (isSupabaseConfigured()) {
+                    const { data: biRows } = await supabase
+                      .from('batch_items')
+                      .select('*')
+                      .eq('batch_id', activeBatch.id)
+                      .order('sort_order', { ascending: true });
+                    if (Array.isArray(biRows)) {
+                      setBatchScheduledItems(
+                        biRows.map((item: any) => ({
+                          id: item.id,
+                          kind: item.kind,
+                          ref_id: item.ref_id,
+                          title: item.title,
+                          opens_at: item.opens_at,
+                          closes_at: item.closes_at,
+                          credits_max: Number(item.credits_max || 0),
+                          is_mandatory: Boolean(item.is_mandatory),
+                        }))
+                      );
+                    }
+                  }
+                }
+              })
+              .catch(() => {});
+
+            if (searchParams.get('step') === 'batch') {
+              setStep(6);
+            }
+          }
           setWhatYouWillLearnText(
             Array.isArray(c.what_you_will_learn) ? c.what_you_will_learn.join('\n') : ''
           );
@@ -397,11 +530,11 @@ export const AdminCourseCreate: React.FC = () => {
             );
           }
         } else {
-          setSaveErrorMsg('The requested course draft could not be found or you do not have access.');
+          setSaveErrorMsg(t('admin.courseCreate.errDraftNotFound'));
         }
       })
       .catch((err: any) => {
-        setSaveErrorMsg(err?.message || 'Could not load course details. Please try again.');
+        setSaveErrorMsg(err?.message || t('admin.courseCreate.errLoadFailed'));
       })
       .finally(() => {
         setIsLoadingCourse(false);
@@ -511,7 +644,7 @@ export const AdminCourseCreate: React.FC = () => {
     examTitle.trim() || firstTranslatedValue(examTranslations, 'title');
 
   const durationCheck = parseIntegerHoursInput(durationHours);
-  const publishValidation = validateCourseForPublish({
+  const basePublishValidation = validateCourseForPublish({
     title: effectiveCourseTitle,
     description: effectiveCourseDesc,
     category,
@@ -524,6 +657,40 @@ export const AdminCourseCreate: React.FC = () => {
     examTitle: effectiveExamTitle,
     examQuestionsCount: examQuestions.length,
   });
+
+  const batchValidation =
+    deliveryMode === 'batch'
+      ? validateBatchPublishConfig({
+          batchName,
+          seatsTotal: parseInt(batchSeatsTotal, 10) || 0,
+          enrollmentOpensAt: localDateTimeToIso(batchEnrollOpens.date, batchEnrollOpens.time24),
+          enrollmentClosesAt: localDateTimeToIso(batchEnrollCloses.date, batchEnrollCloses.time24),
+          startsOn: localDateTimeToIso(batchStartsOn.date, batchStartsOn.time24),
+          endsOn: localDateTimeToIso(batchEndsOn.date, batchEndsOn.time24),
+          mode: batchMode,
+          venue: batchVenue,
+          meetingLink: batchMeetingLink,
+          isPaid,
+          price: parseFloat(price) || 0,
+          hasPaymentDetails: hasAdminPaymentDetails,
+          passCredits: parseFloat(batchPassCredits) || 0,
+          scheduledItems: batchScheduledItems,
+          isAlreadyPublished: isCoursePublished,
+        })
+      : { valid: true, errors: [] };
+
+  const publishValidation = {
+    valid: basePublishValidation.valid && batchValidation.valid,
+    fieldErrors: basePublishValidation.fieldErrors,
+    missingItems: [
+      ...basePublishValidation.missingItems,
+      ...batchValidation.errors.map((message, idx) => ({
+        key: `batch_${idx}`,
+        step: 6 as const,
+        message,
+      })),
+    ],
+  };
 
   const markTouched = (field: string) => {
     setTouchedFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
@@ -581,13 +748,13 @@ export const AdminCourseCreate: React.FC = () => {
       setCategoryFeedback({
         type: result.alreadyExisted ? 'info' : 'success',
         message: result.alreadyExisted
-          ? `Category "${result.category.name}" already exists. Selected it for you.`
-          : `Added custom category "${result.category.name}".`,
+          ? t('admin.courseCreate.catExistsInfo', { name: result.category.name })
+          : t('admin.courseCreate.catAddedSuccess', { name: result.category.name }),
       });
     } catch (err: any) {
       setCategoryFeedback({
         type: 'error',
-        message: err?.message || 'Could not save category.',
+        message: err?.message || t('admin.courseCreate.errSaveCategory'),
       });
     } finally {
       setIsSavingCategory(false);
@@ -602,7 +769,7 @@ export const AdminCourseCreate: React.FC = () => {
     setThumbnailError(null);
     const check = validateThumbnailFile(file);
     if (!check.valid) {
-      setThumbnailError(check.error || 'Invalid image file.');
+      setThumbnailError(check.error || t('admin.courseCreate.errInvalidImageFile'));
       return;
     }
 
@@ -610,9 +777,9 @@ export const AdminCourseCreate: React.FC = () => {
     try {
       const uploadedUrl = await dataProvider.uploadCourseThumbnail(file, courseIdRef.current);
       setThumbnailUrl(uploadedUrl);
-      showSuccessBanner('Course thumbnail uploaded successfully.');
+      showSuccessBanner(t('admin.courseCreate.toastThumbnailUploaded'));
     } catch (err: any) {
-      setThumbnailError(err?.message || 'Thumbnail upload failed.');
+      setThumbnailError(err?.message || t('admin.courseCreate.errThumbnailFailed'));
     } finally {
       setIsUploadingThumbnail(false);
     }
@@ -802,20 +969,20 @@ export const AdminCourseCreate: React.FC = () => {
     setExamTotalMarks(String(sumMarks > 0 ? sumMarks : 0));
     const pct = parseInt(examPassingPercentage, 10) || 50;
     setExamPassingMarks(String(Math.ceil((sumMarks * pct) / 100)));
-    showSuccessBanner('Cleared all placeholder questions from examination.');
+    showSuccessBanner(t('admin.courseCreate.bannerClearedPlaceholders'));
   };
 
   const handleClearAllQuestions = () => {
-    if (!confirm('Are you sure you want to remove all questions from this examination?')) return;
+    if (!confirm(t('admin.courseCreate.confirmClearAllQuestions'))) return;
     setExamQuestions([]);
     setExamTotalMarks('0');
     setExamPassingMarks('0');
-    showSuccessBanner('Cleared all questions from examination.');
+    showSuccessBanner(t('admin.courseCreate.bannerClearedAllQuestions'));
   };
 
   const handleImportValidBatchToExam = (validRows: ParsedQuestionRow[]) => {
     if (validRows.length === 0) {
-      alert('No valid question rows found to import.');
+      alert(t('admin.courseCreate.alertNoValidImport'));
       return;
     }
 
@@ -1049,11 +1216,12 @@ export const AdminCourseCreate: React.FC = () => {
       duration_hours: validHours,
       duration: formattedDuration,
       instructor_name: effectiveInstructorName || user?.full_name || 'Course Instructor',
-      thumbnail_url: thumbnailUrl.trim() || '/tnv-logo.png',
+      thumbnail_url: thumbnailUrl.trim() || LOGO_MARK,
       ...(workshopId ? { workshop_id: workshopId } : {}),
       ...(courseIdRef.current ? {} : { created_by: user?.id }),
       is_paid: isPaid,
       price: isPaid ? (parseFloat(price) || 0) : 0,
+      delivery_mode: deliveryMode,
       course_code: courseCode.trim() || null,
       place: place.trim() || firstTranslatedValue(courseTranslations, 'place') || null,
       what_you_will_learn: whatYouWillLearnText
@@ -1092,13 +1260,119 @@ export const AdminCourseCreate: React.FC = () => {
     return created.id;
   };
 
+  const persistBatchConfig = async (
+    targetCourseId: string,
+    targetStatus: 'draft' | 'open'
+  ) => {
+    if (deliveryMode !== 'batch') return;
+
+    const rawOpenIso = localDateTimeToIso(batchEnrollOpens.date, batchEnrollOpens.time24);
+    const rawCloseIso = localDateTimeToIso(batchEnrollCloses.date, batchEnrollCloses.time24);
+    const rawStartIso = localDateTimeToIso(batchStartsOn.date, batchStartsOn.time24);
+    const rawEndIso = localDateTimeToIso(batchEndsOn.date, batchEndsOn.time24);
+
+    let enrollOpensIso: string;
+    let enrollClosesIso: string;
+    let startsOnIso: string;
+    let endsOnIso: string;
+
+    if (targetStatus === 'open') {
+      if (!rawOpenIso || !rawCloseIso || !rawStartIso || !rawEndIso) {
+        throw new Error('Set Enrollment Opens, Enrollment Closes, Batch Starts On, and Batch Ends On before publishing.');
+      }
+      const openMs = new Date(rawOpenIso).getTime();
+      const closeMs = new Date(rawCloseIso).getTime();
+      const startMs = new Date(rawStartIso).getTime();
+      const endMs = new Date(rawEndIso).getTime();
+      if (openMs > closeMs) {
+        throw new Error('Enrollment Closes must be on or after Enrollment Opens (check both date and time).');
+      }
+      if (closeMs > startMs) {
+        throw new Error('Enrollment Closes must be on or before Batch Starts On (if using the same day, set Enrollment Closes time earlier than Batch Starts On time).');
+      }
+      if (startMs >= endMs) {
+        throw new Error('Batch Ends On must be strictly after Batch Starts On.');
+      }
+      enrollOpensIso = rawOpenIso;
+      enrollClosesIso = rawCloseIso;
+      startsOnIso = rawStartIso;
+      endsOnIso = rawEndIso;
+    } else {
+      const normalized = normalizeBatchTimelineForDraft({
+        enrollmentOpensAt: rawOpenIso,
+        enrollmentClosesAt: rawCloseIso,
+        startsOn: rawStartIso,
+        endsOn: rawEndIso,
+      });
+      enrollOpensIso = normalized.enrollmentOpensAt;
+      enrollClosesIso = normalized.enrollmentClosesAt;
+      startsOnIso = normalized.startsOn;
+      endsOnIso = normalized.endsOn;
+    }
+
+    const savedBatch = await dataProvider.adminUpsertBatch(
+      {
+        ...(batchId ? { id: batchId } : {}),
+        course_id: targetCourseId,
+        name: batchName.trim() || 'Cohort Batch 1',
+        status: targetStatus,
+        seats_total: Math.max(1, parseInt(batchSeatsTotal, 10) || 40),
+        enrollment_opens_at: enrollOpensIso,
+        enrollment_closes_at: enrollClosesIso,
+        starts_on: startsOnIso,
+        ends_on: endsOnIso,
+        timezone: batchTimezone || 'Asia/Kolkata',
+        mode: batchMode,
+        venue: batchVenue.trim() || null,
+        meeting_link: batchMeetingLink.trim() || null,
+        is_paid: isPaid,
+        price: isPaid ? parseFloat(price) || 0 : 0,
+        waitlist_enabled: batchWaitlistEnabled,
+        seat_hold_hours: Math.max(1, parseInt(batchSeatHoldHours, 10) || 48),
+        requires_approval: batchRequiresApproval,
+        late_after_minutes: Math.max(0, parseInt(batchLateAfterMinutes, 10) || 10),
+        late_penalty_percent_per_day: Math.min(100, Math.max(0, parseFloat(batchLatePenaltyPct) || 20)),
+        late_cutoff_days: Math.max(0, parseInt(batchLateCutoffDays, 10) || 3),
+        pass_credits: Math.max(0, parseFloat(batchPassCredits) || 0),
+        min_attendance_percent: batchMinAttendancePct.trim()
+          ? Math.min(100, Math.max(0, parseFloat(batchMinAttendancePct) || 0))
+          : null,
+        class_days: batchClassDays,
+        class_start_time: batchClassStartTime,
+        class_end_time: batchClassEndTime,
+        default_live_credits: Math.max(0, parseFloat(batchLiveCredits) || 2),
+        default_assignment_credits: Math.max(0, parseFloat(batchAssignmentCredits) || 5),
+        default_exam_credits: Math.max(0, parseFloat(batchExamCredits) || 20),
+        release_certificates_after_finalize: batchReleaseAfterFinalize,
+        leaderboard_hide_names: batchLeaderboardHideNames,
+      },
+      batchScheduledItems.map((it) => ({
+        kind: it.kind,
+        ref_id: it.ref_id || null,
+        title: it.title,
+        opens_at: it.opens_at,
+        closes_at: it.closes_at || null,
+        credits_max: it.credits_max,
+        is_mandatory: it.is_mandatory,
+      }))
+    );
+    if (savedBatch?.id) {
+      setBatchId(savedBatch.id);
+      if (Boolean(savedBatch.leaderboard_hide_names) !== batchLeaderboardHideNames) {
+        await dataProvider
+          .adminSetBatchLeaderboardVisibility(savedBatch.id, batchLeaderboardHideNames)
+          .catch(() => {});
+      }
+    }
+  };
+
   const executePublishCourse = async () => {
     if (saveInFlightRef.current) return;
     if (!publishValidation.valid) {
       setPublishAttemptedOnFinalStep(true);
       const firstMissing = publishValidation.missingItems[0];
       setSaveErrorMsg(
-        `Cannot publish yet — please complete all mandatory items (${publishValidation.missingItems.length} remaining).`
+        t('admin.courseCreate.errPublishBlocked', { count: publishValidation.missingItems.length })
       );
       if (firstMissing && firstMissing.step !== step) {
         setStep(firstMissing.step);
@@ -1120,16 +1394,19 @@ export const AdminCourseCreate: React.FC = () => {
       const activeId = await upsertCourseRecord(payload);
       await handleSaveExamForCourse(activeId);
       await dataProvider.publishCourse(activeId, user?.id);
+      if (deliveryMode === 'batch') {
+        await persistBatchConfig(activeId, 'open');
+      }
 
       setIsCoursePublished(true);
       setCourseStatus('published');
-      showSuccessBanner('Course published.');
+      showSuccessBanner(t('admin.courseCreate.bannerPublished'));
       setTimeout(() => {
         navigate('/admin/courses?tab=published');
       }, 1200);
     } catch (err: any) {
-      const msg = err?.message || 'Unexpected error while publishing course.';
-      setSaveErrorMsg(`Publish failed: ${msg}`);
+      const msg = err?.message || t('admin.courseCreate.errLoadFailed');
+      setSaveErrorMsg(t('admin.courseCreate.errPublishFailed', { error: msg }));
     } finally {
       setIsSaving(false);
       saveInFlightRef.current = false;
@@ -1145,11 +1422,11 @@ export const AdminCourseCreate: React.FC = () => {
     // Incomplete drafts are allowed cleanly; require Course Name only if completely empty on Step Next
     if (proceedToNext && !effectiveCourseTitle) {
       markTouched('title');
-      setSaveErrorMsg('Please enter a Course Name before moving to Step 2.');
+      setSaveErrorMsg(t('admin.courseCreate.errCourseNameStep1'));
       return;
     }
     if (durationHours.trim() && !durationCheck.valid) {
-      setSaveErrorMsg(durationCheck.error || 'Duration must be a positive whole number of hours.');
+      setSaveErrorMsg(durationCheck.error || t('admin.courseCreate.errDurationInt'));
       return;
     }
 
@@ -1167,15 +1444,19 @@ export const AdminCourseCreate: React.FC = () => {
         setCourseStatus('draft');
         showSuccessBanner(
           hadExistingId
-            ? 'Draft updated.'
-            : 'Draft saved. You can finish the remaining details anytime before publishing.'
+            ? t('admin.courseCreate.bannerDraftUpdated')
+            : t('admin.courseCreate.bannerDraftSavedFirst')
         );
       } else {
-        showSuccessBanner(hadExistingId ? 'Course details updated.' : 'Draft created. Add modules and sessions next.');
-        setStep(2);
+        showSuccessBanner(
+          hadExistingId
+            ? t('admin.courseCreate.bannerDetailsUpdated')
+            : t('admin.courseCreate.bannerDraftCreated')
+        );
+        setStep(deliveryMode === 'batch' ? 6 : 2);
       }
     } catch (err: any) {
-      setSaveErrorMsg(`Error saving course: ${err?.message || 'Unknown database error.'}`);
+      setSaveErrorMsg(t('admin.courseCreate.errSaveCourse', { error: err?.message || t('common.error') }));
     } finally {
       setIsSaving(false);
       saveInFlightRef.current = false;
@@ -1195,11 +1476,14 @@ export const AdminCourseCreate: React.FC = () => {
     try {
       const activeId = await upsertCourseRecord(buildCoursePayload('draft'));
       await handleSaveExamForCourse(activeId);
+      if (deliveryMode === 'batch') {
+        await persistBatchConfig(activeId, 'draft');
+      }
       setIsCoursePublished(false);
       setCourseStatus('draft');
-      showSuccessBanner('Draft saved.');
+      showSuccessBanner(t('admin.courseCreate.bannerDraftSavedSimple'));
     } catch (err: any) {
-      setSaveErrorMsg(`Error saving draft: ${err?.message || 'Unknown database error.'}`);
+      setSaveErrorMsg(t('admin.courseCreate.errSaveDraft', { error: err?.message || t('common.error') }));
     } finally {
       setIsSaving(false);
       saveInFlightRef.current = false;
@@ -1234,9 +1518,9 @@ export const AdminCourseCreate: React.FC = () => {
         },
       ]);
       setNewModuleTitle('');
-      showSuccessBanner(`Module "${created.title}" added to curriculum.`);
+      showSuccessBanner(t('admin.courseCreate.bannerModuleAdded', { title: created.title }));
     } catch (err: any) {
-      alert(`Error adding module: ${err.message}`);
+      alert(t('admin.courseCreate.errAddModule', { error: err.message }));
     } finally {
       setIsSaving(false);
     }
@@ -1249,7 +1533,7 @@ export const AdminCourseCreate: React.FC = () => {
       : currentTitle;
     const langMeta = getLanguageMeta(authoringLanguage);
     const nextTitle = window.prompt(
-      `Edit Module Title (${langMeta.nativeName}):`,
+      t('admin.courseCreate.promptRenameModule', { lang: langMeta.nativeName }),
       activeCurrent
     );
     if (nextTitle === null || !nextTitle.trim() || nextTitle.trim() === activeCurrent.trim()) return;
@@ -1279,23 +1563,23 @@ export const AdminCourseCreate: React.FC = () => {
             : m
         )
       );
-      showSuccessBanner(`Module renamed to "${nextTitle.trim()}".`);
+      showSuccessBanner(t('admin.courseCreate.bannerModuleRenamed', { title: nextTitle.trim() }));
     } catch (err: any) {
-      alert(`Error renaming module: ${err.message}`);
+      alert(t('admin.courseCreate.errRenameModule', { error: err.message }));
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDeleteModule = async (moduleId: string) => {
-    if (!confirm('Are you sure you want to delete this module and its sessions?')) return;
+    if (!confirm(t('admin.courseCreate.confirmDeleteModule'))) return;
     setIsSaving(true);
     try {
       await dataProvider.deleteModule(moduleId);
       setModules((prev) => prev.filter((m) => m.id !== moduleId));
-      showSuccessBanner('Module removed.');
+      showSuccessBanner(t('admin.courseCreate.bannerModuleDeleted'));
     } catch (err: any) {
-      alert(`Error deleting module: ${err.message}`);
+      alert(t('admin.courseCreate.errDeleteModule', { error: err.message }));
     } finally {
       setIsSaving(false);
     }
@@ -1341,7 +1625,7 @@ export const AdminCourseCreate: React.FC = () => {
 
   const handleDeleteQuestion = (idx: number) => {
     if (quizQuestions.length <= 1) {
-      alert('Quiz must contain at least 1 question.');
+      alert(t('admin.courseCreate.alertQuizMinQuestion'));
       return;
     }
     setQuizQuestions((prev) => prev.filter((_, i) => i !== idx));
@@ -1444,7 +1728,7 @@ export const AdminCourseCreate: React.FC = () => {
       prev.map((q, i) => {
         if (i !== qIdx) return q;
         if (q.options.length <= 2) {
-          alert('A question must have at least 2 options.');
+          alert(t('admin.courseCreate.alertQuestionMinOptions'));
           return q;
         }
         const newOpts = q.options.filter((_, oi) => oi !== optIdx);
@@ -1600,18 +1884,18 @@ export const AdminCourseCreate: React.FC = () => {
       (activeContentType === 'quiz' ? quizTitle : 'Untitled Session');
 
     if (!sessionTitleToUse.trim()) {
-      alert('Please enter a session or assessment title.');
+      alert(t('admin.courseCreate.alertEnterSessionTitle'));
       return;
     }
 
     // Drive Link Validation: accept only URLs matching https://drive.google.com/file/d/<id>/..., https://drive.google.com/open?id=<id>, or https://docs.google.com/...
     if (activeContentType === 'document') {
       if (!newSessionDriveUrl.trim() || !isValidGoogleDriveUrl(newSessionDriveUrl)) {
-        alert('Please enter a valid Google Drive link.');
+        alert(t('admin.courseCreate.alertInvalidDriveLink'));
         return;
       }
     } else if (newSessionDriveUrl.trim() && !isValidGoogleDriveUrl(newSessionDriveUrl)) {
-      alert('Please enter a valid Google Drive link.');
+      alert(t('admin.courseCreate.alertInvalidDriveLink'));
       return;
     }
 
@@ -1620,7 +1904,7 @@ export const AdminCourseCreate: React.FC = () => {
         if (v && v.url && v.url.trim()) {
           const urlTrimmed = v.url.trim();
           if ((urlTrimmed.includes('drive.google.com') || urlTrimmed.includes('docs.google.com')) && !isValidGoogleDriveUrl(urlTrimmed)) {
-            alert('Please enter a valid Google Drive link.');
+            alert(t('admin.courseCreate.alertInvalidDriveLink'));
             return;
           }
         }
@@ -1658,14 +1942,14 @@ export const AdminCourseCreate: React.FC = () => {
           const normalized = normalizeQuizQuestion(rawQ, idx);
           if (normalized.question_type === 'checkboxes') {
             if (!normalized.correct_option_indices || normalized.correct_option_indices.length === 0) {
-              alert(`Question ${idx + 1} (Checkboxes) must have at least one option marked as correct.`);
+              alert(t('admin.courseCreate.alertCheckboxNeedOne', { n: idx + 1 }));
               return;
             }
           }
           if (normalized.question_type === 'short_answer') {
             const validAnswers = (normalized.accepted_answers || []).map((a) => a.trim()).filter(Boolean);
             if (validAnswers.length === 0) {
-              alert(`Question ${idx + 1} (Short answer) must have at least one accepted answer.`);
+              alert(t('admin.courseCreate.alertShortAnswerNeedOne', { n: idx + 1 }));
               return;
             }
             normalized.accepted_answers = validAnswers;
@@ -1868,16 +2152,21 @@ export const AdminCourseCreate: React.FC = () => {
       setSessionNotes('');
       setAssignmentInstructions('');
       setNewSessionDuration('45');
-      showSuccessBanner(`Added ${activeContentType.toUpperCase()}: "${created.title}"`);
+      showSuccessBanner(
+        t('admin.courseCreate.bannerAddedContent', {
+          type: activeContentType.toUpperCase(),
+          title: created.title,
+        })
+      );
     } catch (err: any) {
-      alert(`Error saving session: ${err.message}`);
+      alert(t('admin.courseCreate.errSaveSession', { error: err.message }));
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDeleteSession = async (moduleId: string, sessionId: string) => {
-    if (!confirm('Are you sure you want to delete this session?')) return;
+    if (!confirm(t('admin.courseCreate.confirmDeleteSession'))) return;
     setIsSaving(true);
     try {
       await dataProvider.deleteSession(sessionId);
@@ -1888,9 +2177,9 @@ export const AdminCourseCreate: React.FC = () => {
             : m
         )
       );
-      showSuccessBanner('Session deleted.');
+      showSuccessBanner(t('admin.courseCreate.bannerSessionDeleted'));
     } catch (err: any) {
-      alert(`Error deleting session: ${err.message}`);
+      alert(t('admin.courseCreate.errDeleteSession', { error: err.message }));
     } finally {
       setIsSaving(false);
     }
@@ -1907,7 +2196,7 @@ export const AdminCourseCreate: React.FC = () => {
     return (
       <div className="py-20 text-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-brand-600 border-t-transparent mx-auto mb-3"></div>
-        <p className="text-xs text-slate-500 font-semibold uppercase">Loading Course Data...</p>
+        <p className="text-xs text-slate-500 font-semibold uppercase">{t('admin.courseCreate.loadingCourse')}</p>
       </div>
     );
   }
@@ -1921,10 +2210,10 @@ export const AdminCourseCreate: React.FC = () => {
             to="/admin/courses"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-brand-600 mb-1"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Courses
+            <ArrowLeft className="w-3.5 h-3.5" /> {t('admin.courseCreate.backToCourses')}
           </Link>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            {editCourseId ? 'Edit Course & Curriculum' : 'Create Course Wizard'}
+            {editCourseId ? t('admin.courseCreate.editTitle') : t('admin.courseCreate.createTitle')}
           </h1>
         </div>
 
@@ -1938,78 +2227,61 @@ export const AdminCourseCreate: React.FC = () => {
                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
             }`}
           >
-            1. Basic Details
+            {t('admin.courseCreate.step1')}
           </button>
+          {deliveryMode === 'batch' && (
+            <button
+              onClick={() => (courseId ? setStep(6) : alert(t('admin.courseCreate.saveBasicFirst')))}
+              className={`px-3 py-1.5 rounded-xl transition-all ${
+                step === 6
+                  ? 'bg-brand-600 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+              }`}
+            >
+              Batch Details
+            </button>
+          )}
           <button
-            onClick={() => (courseId ? setStep(2) : alert('Save basic details first.'))}
+            onClick={() => (courseId ? setStep(2) : alert(t('admin.courseCreate.saveBasicFirst')))}
             className={`px-3 py-1.5 rounded-xl transition-all ${
               step === 2
                 ? 'bg-brand-600 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
             }`}
           >
-            2. Content & Sessions
+            {t('admin.courseCreate.step2')}
           </button>
           <button
-            onClick={() => (courseId ? setStep(3) : alert('Save basic details first.'))}
+            onClick={() => (courseId ? setStep(3) : alert(t('admin.courseCreate.saveBasicFirst')))}
             className={`px-3 py-1.5 rounded-xl transition-all ${
               step === 3
                 ? 'bg-brand-600 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
             }`}
           >
-            3. Examination
+            {t('admin.courseCreate.step3')}
           </button>
           <button
-            onClick={() => (courseId ? setStep(4) : alert('Save basic details first.'))}
+            onClick={() => (courseId ? setStep(4) : alert(t('admin.courseCreate.saveBasicFirst')))}
             className={`px-3 py-1.5 rounded-xl transition-all ${
               step === 4
                 ? 'bg-brand-600 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
             }`}
           >
-            4. Certificate
+            {t('admin.courseCreate.step4')}
           </button>
           <button
-            onClick={() => (courseId ? setStep(5) : alert('Save basic details first.'))}
+            onClick={() => (courseId ? setStep(5) : alert(t('admin.courseCreate.saveBasicFirst')))}
             className={`px-3 py-1.5 rounded-xl transition-all ${
               step === 5
                 ? 'bg-brand-600 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
             }`}
           >
-            5. Review & Publish
+            {t('admin.courseCreate.step5')}
           </button>
         </div>
-      </div>
-
-      {/* Content Authoring Language Selector Banner */}
-      <div className="p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-2">
-            <Globe className="w-4 h-4 text-[#1b6b3a] dark:text-emerald-400 shrink-0" />
-            <h2 className="text-xs sm:text-sm font-extrabold text-[#0f3d22] dark:text-emerald-200">
-              {t('admin.authoring.bannerTitle')}:{' '}
-              <span className="text-[#1b6b3a] dark:text-emerald-300">
-                {getLanguageMeta(authoringLanguage).nativeName}
-                {authoringLanguage !== 'en' ? ` (${getLanguageMeta(authoringLanguage).englishName})` : ''}
-              </span>
-            </h2>
-          </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-            {t('admin.authoring.bannerDesc')}
-          </p>
-        </div>
-
-        <LanguageSwitcher
-          variant="authoring"
-          value={authoringLanguage}
-          onChange={(nextLang) => {
-            setAuthoringLanguage(nextLang);
-            handleResetQForm();
-          }}
-          availableLanguages={getAvailableTranslationLanguages(courseTranslations)}
-        />
       </div>
 
       {saveSuccessMsg && (
@@ -2029,7 +2301,7 @@ export const AdminCourseCreate: React.FC = () => {
             type="button"
             onClick={() => setSaveErrorMsg('')}
             className="text-rose-500 hover:text-rose-700 p-0.5"
-            aria-label="Dismiss error"
+            aria-label={t('admin.courseCreate.ariaDismissError')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -2041,12 +2313,68 @@ export const AdminCourseCreate: React.FC = () => {
       {/* ======================================================== */}
       {step === 1 && (
         <Card className="p-6 sm:p-8 space-y-6 border-slate-200 dark:border-slate-800 shadow-sm">
+          {/* Delivery Type Choice */}
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
+              Delivery type
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label
+                className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                  deliveryMode === 'self_paced'
+                    ? 'border-[#1b6b3a] bg-emerald-50/70 dark:bg-emerald-950/30'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="delivery_mode"
+                  checked={deliveryMode === 'self_paced'}
+                  onChange={() => setDeliveryMode('self_paced')}
+                  className="mt-0.5 text-[#1b6b3a] focus:ring-[#1b6b3a]"
+                />
+                <div className="text-xs">
+                  <span className="font-bold text-slate-900 dark:text-white block">
+                    Self-paced (default)
+                  </span>
+                  <span className="text-slate-500">
+                    Students enroll anytime and finish lessons at their own pace.
+                  </span>
+                </div>
+              </label>
+
+              <label
+                className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                  deliveryMode === 'batch'
+                    ? 'border-[#1b6b3a] bg-emerald-50/70 dark:bg-emerald-950/30'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="delivery_mode"
+                  checked={deliveryMode === 'batch'}
+                  onChange={() => setDeliveryMode('batch')}
+                  className="mt-0.5 text-[#1b6b3a] focus:ring-[#1b6b3a]"
+                />
+                <div className="text-xs">
+                  <span className="font-bold text-slate-900 dark:text-white block">
+                    Batch-based cohort
+                  </span>
+                  <span className="text-slate-500">
+                    Fixed enrollment window, live class schedule, seat cap, waitlist, and credits.
+                  </span>
+                </div>
+              </label>
+            </div>
+          </div>
+
           <div className="space-y-1">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              Step 1: Basic Course Information
+              {t('admin.courseCreate.step1Title')}
             </h2>
             <p className="text-xs text-slate-500">
-              Set the course title, syllabus overview, category, and student target level.
+              {t('admin.courseCreate.step1Subtitle')}
             </p>
           </div>
 
@@ -2057,7 +2385,7 @@ export const AdminCourseCreate: React.FC = () => {
                 placeholder={
                   authoringLanguage !== 'en' && title.trim()
                     ? `${title} (${getLanguageMeta(authoringLanguage).nativeName})`
-                    : 'e.g. Distributed Cloud Architecture & Microservices'
+                    : t('admin.courseCreate.titlePlaceholder')
                 }
                 value={getAuthoringCourseField('title', title)}
                 onChange={(e) => setAuthoringCourseField('title', e.target.value, setTitle)}
@@ -2079,7 +2407,7 @@ export const AdminCourseCreate: React.FC = () => {
                 placeholder={
                   authoringLanguage !== 'en' && description.trim()
                     ? `${description.slice(0, 90)}...`
-                    : 'Describe what this course covers and what students will learn...'
+                    : t('admin.courseCreate.descPlaceholder')
                 }
                 value={getAuthoringCourseField('description', description)}
                 onChange={(e) => setAuthoringCourseField('description', e.target.value, setDescription)}
@@ -2097,7 +2425,7 @@ export const AdminCourseCreate: React.FC = () => {
             <div className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
-                  Category *
+                  {t('admin.courseCreate.categoryLabel')}
                 </label>
 
                 {!isAddingCategory ? (
@@ -2119,14 +2447,14 @@ export const AdminCourseCreate: React.FC = () => {
                   >
                     {categories.map((cat) => (
                       <option key={cat.id} value={cat.name}>
-                        {cat.name}
+                        {getLocalizedCategoryLabel(cat.name, t)}
                       </option>
                     ))}
                     <option
                       value="__add_new__"
                       className="font-bold text-[#1b6b3a] bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-300"
                     >
-                      + Add New Category...
+                      {t('admin.courseCreate.addNewCategoryOpt')}
                     </option>
                   </select>
                 ) : (
@@ -2141,7 +2469,7 @@ export const AdminCourseCreate: React.FC = () => {
                           void handleAddCustomCategory();
                         }
                       }}
-                      placeholder="New category name..."
+                      placeholder={t('admin.courseCreate.newCategoryPlaceholder')}
                       className={getFieldControlClasses(false, 'flex-1 min-w-[180px] h-11 py-2.5')}
                     />
                     <Button
@@ -2151,7 +2479,7 @@ export const AdminCourseCreate: React.FC = () => {
                       disabled={isSavingCategory}
                       onClick={() => void handleAddCustomCategory()}
                     >
-                      {isSavingCategory ? 'Saving...' : 'Add'}
+                      {isSavingCategory ? t('admin.courseCreate.saving') : t('admin.courseCreate.addBtn')}
                     </Button>
                     <Button
                       type="button"
@@ -2163,7 +2491,7 @@ export const AdminCourseCreate: React.FC = () => {
                         setCategoryFeedback(null);
                       }}
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </Button>
                   </div>
                 )}
@@ -2189,24 +2517,24 @@ export const AdminCourseCreate: React.FC = () => {
               </div>
 
               <Select
-                label="Target Level *"
+                label={t('admin.courseCreate.targetLevelLabel')}
                 value={level}
                 onChange={(e) => setLevel(e.target.value)}
                 onBlur={() => markTouched('level')}
                 error={getVisibleFieldError('level', level)}
                 options={[
-                  { value: 'beginner', label: 'Beginner' },
-                  { value: 'intermediate', label: 'Intermediate' },
-                  { value: 'advanced', label: 'Advanced' },
-                  { value: 'all_levels', label: 'All Levels' },
+                  { value: 'beginner', label: t('admin.courseCreate.levelBeginner') },
+                  { value: 'intermediate', label: t('admin.courseCreate.levelIntermediate') },
+                  { value: 'advanced', label: t('admin.courseCreate.levelAdvanced') },
+                  { value: 'all_levels', label: t('admin.courseCreate.levelAllLevels') },
                 ]}
               />
 
               <Input
-                label="Course Duration (Hours) *"
+                label={t('admin.courseCreate.durationHoursLabel')}
                 type="text"
                 inputMode="numeric"
-                placeholder="Integer hours (e.g. 6, 24, 30)"
+                placeholder={t('admin.courseCreate.durationPlaceholder')}
                 value={durationHours}
                 onChange={(e) => {
                   setDurationHours(e.target.value);
@@ -2216,10 +2544,12 @@ export const AdminCourseCreate: React.FC = () => {
                 error={getVisibleFieldError('duration', durationHours)}
                 helperText={
                   durationCheck.valid && durationCheck.hours
-                    ? `Displays as: ${formatDuration(durationCheck.hours)}`
+                    ? t('admin.courseCreate.durationDisplaysAs', {
+                        duration: formatLocalizedDuration(durationCheck.hours, t),
+                      })
                     : legacyDurationText
-                    ? `Legacy value: "${legacyDurationText}". Enter whole hours to standardize.`
-                    : 'Whole hours only (e.g. 24 = 1 day, 30 = 1 day 6 hours).'
+                    ? t('admin.courseCreate.durationLegacy', { legacy: legacyDurationText })
+                    : t('admin.courseCreate.durationDefaultHelp')
                 }
               />
             </div>
@@ -2230,7 +2560,7 @@ export const AdminCourseCreate: React.FC = () => {
                 placeholder={
                   authoringLanguage !== 'en' && instructorName.trim()
                     ? `${instructorName} (${getLanguageMeta(authoringLanguage).nativeName})`
-                    : 'Instructor name'
+                    : t('admin.courseCreate.instructorPlaceholder')
                 }
                 value={getAuthoringCourseField('instructor_name', instructorName)}
                 onChange={(e) =>
@@ -2240,14 +2570,14 @@ export const AdminCourseCreate: React.FC = () => {
                 error={getVisibleFieldError('instructorName', effectiveInstructorName)}
               />
               <Input
-                label="Course Code (Optional, used in UPI reference)"
-                placeholder="e.g. CLOUD101"
+                label={t('admin.courseCreate.courseCodeLabel')}
+                placeholder={t('admin.courseCreate.courseCodePlaceholder')}
                 value={courseCode}
                 onChange={(e) => setCourseCode(e.target.value)}
               />
               <Input
                 label={t('admin.courseCreate.placeLabel')}
-                placeholder="e.g. Chennai, India"
+                placeholder={t('admin.courseCreate.placePlaceholder')}
                 value={getAuthoringCourseField('place', place)}
                 onChange={(e) => setAuthoringCourseField('place', e.target.value, setPlace)}
               />
@@ -2255,9 +2585,9 @@ export const AdminCourseCreate: React.FC = () => {
 
             {SHOW_WHAT_YOU_WILL_LEARN_SECTION && (
               <Textarea
-                label="What You Will Learn (Optional, one learning point per line)"
+                label={t('admin.courseCreate.whatYouLearnLabel')}
                 rows={3}
-                placeholder="e.g.&#10;Design scalable distributed architectures&#10;Deploy production containers with zero downtime"
+                placeholder={t('admin.courseCreate.placeholderWhatYouLearn')}
                 value={whatYouWillLearnText}
                 onChange={(e) => setWhatYouWillLearnText(e.target.value)}
               />
@@ -2268,17 +2598,17 @@ export const AdminCourseCreate: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <ImageIcon className="w-3.5 h-3.5 text-brand-600" />
-                  <span>Course Thumbnail (Optional)</span>
+                  <span>{t('admin.courseCreate.thumbnailTitle')}</span>
                 </label>
                 <span className="text-[11px] text-slate-500">
-                  JPG, PNG, or WEBP • max 2 MB
+                  {t('admin.courseCreate.thumbnailRule')}
                 </span>
               </div>
 
               <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
                 <div className="w-full sm:w-44 h-28 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center p-2 shrink-0">
                   <img
-                    src={thumbnailUrl.trim() || '/tnv-logo.png'}
+                    src={thumbnailUrl.trim() || LOGO_MARK}
                     alt={title || 'Course thumbnail preview'}
                     className="w-full h-full object-contain"
                   />
@@ -2302,10 +2632,10 @@ export const AdminCourseCreate: React.FC = () => {
                       leftIcon={<Upload className="w-3.5 h-3.5" />}
                     >
                       {isUploadingThumbnail
-                        ? 'Uploading...'
+                        ? t('admin.courseCreate.uploading')
                         : thumbnailUrl.trim()
-                        ? 'Replace Image'
-                        : 'Upload Image'}
+                        ? t('admin.courseCreate.replaceImage')
+                        : t('admin.courseCreate.uploadImage')}
                     </Button>
                     {thumbnailUrl.trim() && (
                       <Button
@@ -2318,13 +2648,13 @@ export const AdminCourseCreate: React.FC = () => {
                         }}
                         leftIcon={<Trash2 className="w-3.5 h-3.5 text-rose-500" />}
                       >
-                        Remove
+                        {t('admin.courseCreate.removeBtn')}
                       </Button>
                     )}
                   </div>
 
                   <Input
-                    label="Or paste Thumbnail URL"
+                    label={t('admin.courseCreate.thumbnailUrlLabel')}
                     placeholder="https://..."
                     value={thumbnailUrl}
                     onChange={(e) => {
@@ -2345,7 +2675,7 @@ export const AdminCourseCreate: React.FC = () => {
             {/* Course Access & Pricing Selector */}
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
               <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
-                Course Access & Fee Structure *
+                {t('admin.courseCreate.accessPricingTitle')}
               </label>
               <div className="flex items-center gap-6">
                 <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -2356,7 +2686,7 @@ export const AdminCourseCreate: React.FC = () => {
                     onChange={() => setIsPaid(false)}
                     className="text-[#1b6b3a] focus:ring-[#1b6b3a] h-4 w-4"
                   />
-                  <span>Free Course (Open Enrollment)</span>
+                  <span>{t('admin.courseCreate.freeCourseOption')}</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-200">
                   <input
@@ -2366,14 +2696,14 @@ export const AdminCourseCreate: React.FC = () => {
                     onChange={() => setIsPaid(true)}
                     className="text-[#1b6b3a] focus:ring-[#1b6b3a] h-4 w-4"
                   />
-                  <span>Paid Course (Fee Required)</span>
+                  <span>{t('admin.courseCreate.paidCourseOption')}</span>
                 </label>
               </div>
 
               {isPaid && (
                 <div className="pt-2 max-w-xs animate-in fade-in duration-200">
                   <Input
-                    label="Course Price (INR ₹) *"
+                    label={t('admin.courseCreate.priceInrLabel')}
                     type="number"
                     min="1"
                     placeholder="e.g. 1999"
@@ -2384,7 +2714,7 @@ export const AdminCourseCreate: React.FC = () => {
                     required
                   />
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Enrolling students will be required to submit payment verification before course content unlocks.
+                    {t('admin.courseCreate.priceInrHint')}
                   </p>
                 </div>
               )}
@@ -2400,7 +2730,7 @@ export const AdminCourseCreate: React.FC = () => {
               onClick={() => handleSaveStep1(false)}
               leftIcon={<Save className="w-4 h-4" />}
             >
-              Save as Draft
+              {t('common.saveDraft')}
             </Button>
 
             <Button
@@ -2411,8 +2741,578 @@ export const AdminCourseCreate: React.FC = () => {
               onClick={() => handleSaveStep1(true)}
               rightIcon={<ArrowRight className="w-4 h-4" />}
             >
-              Next: Course Content
+              {deliveryMode === 'batch'
+                ? 'Next: Batch Details'
+                : t('admin.courseCreate.nextContentBtn')}
             </Button>
+          </div>
+        </Card>
+      )}
+
+      {/* ======================================================== */}
+      {/* BATCH DETAILS STEP (Step 6 when deliveryMode === 'batch') */}
+      {/* ======================================================== */}
+      {step === 6 && deliveryMode === 'batch' && (
+        <Card className="p-6 sm:p-8 space-y-6 border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                Batch Details & Rules
+              </h2>
+              <p className="text-xs text-slate-500">
+                Set cohort dates, seats, class schedule, late rules, credits, and certificate release.
+              </p>
+            </div>
+            <Badge variant={isPaid ? 'warning' : 'success'}>
+              {isPaid
+                ? `Paid · ₹${(parseFloat(price) || 0).toLocaleString('en-IN')}`
+                : 'Free Batch'}
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Batch Name"
+              value={batchName}
+              onChange={(e) => setBatchName(e.target.value)}
+              placeholder="e.g. June 2026 Evening Cohort"
+              required
+            />
+            <Input
+              label="Total Seats"
+              type="number"
+              min="1"
+              value={batchSeatsTotal}
+              onChange={(e) => setBatchSeatsTotal(e.target.value)}
+              required
+            />
+          </div>
+
+          {/* Enrollment & Cohort Window (Custom DateTimePicker only) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <DateTimePicker
+              label="Enrollment Opens"
+              value={batchEnrollOpens}
+              onChange={setBatchEnrollOpens}
+              minDate={isCoursePublished ? '2020-01-01' : undefined}
+            />
+            <DateTimePicker
+              label="Enrollment Closes"
+              value={batchEnrollCloses}
+              onChange={setBatchEnrollCloses}
+              minDate={batchEnrollOpens.date || (isCoursePublished ? '2020-01-01' : undefined)}
+            />
+            <DateTimePicker
+              label="Batch Starts On"
+              value={batchStartsOn}
+              onChange={setBatchStartsOn}
+              minDate={batchEnrollCloses.date || (isCoursePublished ? '2020-01-01' : undefined)}
+            />
+            <DateTimePicker
+              label="Batch Ends On"
+              value={batchEndsOn}
+              onChange={setBatchEndsOn}
+              minDate={batchStartsOn.date || (isCoursePublished ? '2020-01-01' : undefined)}
+            />
+          </div>
+
+          {(() => {
+            const o = localDateTimeToIso(batchEnrollOpens.date, batchEnrollOpens.time24);
+            const c = localDateTimeToIso(batchEnrollCloses.date, batchEnrollCloses.time24);
+            const s = localDateTimeToIso(batchStartsOn.date, batchStartsOn.time24);
+            const e = localDateTimeToIso(batchEndsOn.date, batchEndsOn.time24);
+            const timelineErr =
+              (o && c && new Date(o).getTime() > new Date(c).getTime()
+                ? 'Enrollment Closes must be on or after Enrollment Opens.'
+                : null) ||
+              (c && s && new Date(c).getTime() > new Date(s).getTime()
+                ? 'Enrollment Closes must be on or before Batch Starts On (including the time of day).'
+                : null) ||
+              (s && e && new Date(s).getTime() >= new Date(e).getTime()
+                ? 'Batch Ends On must be strictly after Batch Starts On.'
+                : null);
+            return timelineErr ? (
+              <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                {timelineErr}
+              </p>
+            ) : null;
+          })()}
+
+          {/* Class Days, Timings & Timezone */}
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div className="space-y-2">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
+                Class Days
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
+                  const selected = batchClassDays.includes(day);
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      onClick={() =>
+                        setBatchClassDays((prev) =>
+                          prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
+                        )
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                        selected
+                          ? 'bg-[#1b6b3a] text-white border-[#1b6b3a]'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {day}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Input
+                label="Class Start Time (HH:mm)"
+                value={batchClassStartTime}
+                onChange={(e) => setBatchClassStartTime(e.target.value)}
+                placeholder="18:00"
+              />
+              <Input
+                label="Class End Time (HH:mm)"
+                value={batchClassEndTime}
+                onChange={(e) => setBatchClassEndTime(e.target.value)}
+                placeholder="19:30"
+              />
+              <Select
+                label="Timezone"
+                value={batchTimezone}
+                onChange={(e) => setBatchTimezone(e.target.value)}
+              >
+                <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                <option value="UTC">UTC</option>
+                <option value="Asia/Singapore">Asia/Singapore</option>
+                <option value="Asia/Dubai">Asia/Dubai</option>
+              </Select>
+            </div>
+          </div>
+
+          {/* Delivery Mode & Pricing Reuse */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <Select
+                label="Session Mode"
+                value={batchMode}
+                onChange={(e) => setBatchMode(e.target.value as any)}
+              >
+                <option value="online">Online (Live meeting link)</option>
+                <option value="in_person">In-person (Venue)</option>
+                <option value="hybrid">Hybrid (Link + Venue)</option>
+              </Select>
+
+              {(batchMode === 'online' || batchMode === 'hybrid') && (
+                <Input
+                  label="Meeting Link"
+                  value={batchMeetingLink}
+                  onChange={(e) => setBatchMeetingLink(e.target.value)}
+                  placeholder="https://meet.google.com/..."
+                />
+              )}
+
+              {(batchMode === 'in_person' || batchMode === 'hybrid') && (
+                <Input
+                  label="Venue Address"
+                  value={batchVenue}
+                  onChange={(e) => setBatchVenue(e.target.value)}
+                  placeholder="TNV Training Center, Chennai"
+                />
+              )}
+            </div>
+
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
+                Batch Fee (shared with course pricing & UPI settings)
+              </label>
+              <div className="flex items-center gap-6">
+                <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                  <input
+                    type="radio"
+                    name="batch_pricing_type"
+                    checked={!isPaid}
+                    onChange={() => setIsPaid(false)}
+                  />
+                  <span>Free</span>
+                </label>
+                <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                  <input
+                    type="radio"
+                    name="batch_pricing_type"
+                    checked={isPaid}
+                    onChange={() => setIsPaid(true)}
+                  />
+                  <span>Paid</span>
+                </label>
+              </div>
+
+              {isPaid && (
+                <div className="space-y-2">
+                  <Input
+                    label="Price (INR)"
+                    type="number"
+                    min="1"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                  />
+                  {!hasAdminPaymentDetails && (
+                    <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                      UPI / bank payment details are not set in Platform Settings yet.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Seat Hold, Waitlist, Approval & Late Rules */}
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              Seat Hold, Waitlist & Late Rules
+            </h3>
+            <div className="flex flex-wrap gap-6 text-xs font-bold">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={batchWaitlistEnabled}
+                  onChange={(e) => setBatchWaitlistEnabled(e.target.checked)}
+                />
+                <span>Enable waitlist when full</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={batchRequiresApproval}
+                  onChange={(e) => setBatchRequiresApproval(e.target.checked)}
+                />
+                <span>Require manual approval for enrollments</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <Input
+                label="Unpaid Seat Hold (hours)"
+                type="number"
+                min="1"
+                value={batchSeatHoldHours}
+                onChange={(e) => setBatchSeatHoldHours(e.target.value)}
+              />
+              <Input
+                label="Late Join After (minutes)"
+                type="number"
+                min="0"
+                value={batchLateAfterMinutes}
+                onChange={(e) => setBatchLateAfterMinutes(e.target.value)}
+              />
+              <Input
+                label="Late Penalty (% per day)"
+                type="number"
+                min="0"
+                max="100"
+                value={batchLatePenaltyPct}
+                onChange={(e) => setBatchLatePenaltyPct(e.target.value)}
+              />
+              <Input
+                label="Late Cutoff (days)"
+                type="number"
+                min="0"
+                value={batchLateCutoffDays}
+                onChange={(e) => setBatchLateCutoffDays(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Credit Settings & Schedule Items */}
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Credit Rules & Pass Mark
+              </h3>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const sIso = localDateTimeToIso(batchStartsOn.date, batchStartsOn.time24);
+                  const eIso = localDateTimeToIso(batchEndsOn.date, batchEndsOn.time24);
+                  if (!sIso || !eIso) {
+                    setSaveErrorMsg('Pick Batch Starts On and Ends On dates before generating schedule items.');
+                    return;
+                  }
+                  const generated = generateDefaultBatchScheduleItems({
+                    startsOnIso: sIso,
+                    endsOnIso: eIso,
+                    classDays: batchClassDays,
+                    startTime24: batchClassStartTime,
+                    endTime24: batchClassEndTime,
+                    liveCreditsEach: parseFloat(batchLiveCredits) || 2,
+                    assignmentCreditsEach: parseFloat(batchAssignmentCredits) || 5,
+                    examCredits: parseFloat(batchExamCredits) || 20,
+                  });
+                  setBatchScheduledItems(generated);
+                  const totalMax = generated.reduce((sum, item) => sum + item.credits_max, 0);
+                  setBatchPassCredits(String(Math.round(totalMax * 0.6)));
+                  showSuccessBanner(`Generated ${generated.length} schedule items (${totalMax} total credits).`);
+                }}
+              >
+                Auto-generate schedule items
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <Input
+                label="Live Class Credits"
+                type="number"
+                min="0"
+                value={batchLiveCredits}
+                onChange={(e) => setBatchLiveCredits(e.target.value)}
+              />
+              <Input
+                label="Assignment Credits"
+                type="number"
+                min="0"
+                value={batchAssignmentCredits}
+                onChange={(e) => setBatchAssignmentCredits(e.target.value)}
+              />
+              <Input
+                label="Final Exam Credits"
+                type="number"
+                min="0"
+                value={batchExamCredits}
+                onChange={(e) => setBatchExamCredits(e.target.value)}
+              />
+              <Input
+                label="Pass Credits"
+                type="number"
+                min="0"
+                value={batchPassCredits}
+                onChange={(e) => setBatchPassCredits(e.target.value)}
+              />
+              <Input
+                label="Min Attendance % (opt)"
+                type="number"
+                min="0"
+                max="100"
+                placeholder="e.g. 75"
+                value={batchMinAttendancePct}
+                onChange={(e) => setBatchMinAttendancePct(e.target.value)}
+              />
+            </div>
+
+            {/* Quick Add Single Schedule Item */}
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-end">
+                <Select
+                  label="Item Type"
+                  value={newBatchItemKind}
+                  onChange={(e) => {
+                    const nextKind = e.target.value as any;
+                    setNewBatchItemKind(nextKind);
+                    setNewBatchItemMandatory(nextKind === 'exam');
+                    setNewBatchItemCredits(
+                      nextKind === 'exam'
+                        ? batchExamCredits
+                        : nextKind === 'assignment'
+                        ? batchAssignmentCredits
+                        : nextKind === 'live_class'
+                        ? batchLiveCredits
+                        : '0'
+                    );
+                  }}
+                >
+                  <option value="live_class">Live Class</option>
+                  <option value="lesson">Lesson</option>
+                  <option value="assignment">Assignment</option>
+                  <option value="exam">Final Exam</option>
+                </Select>
+                <Input
+                  label="Title"
+                  value={newBatchItemTitle}
+                  onChange={(e) => setNewBatchItemTitle(e.target.value)}
+                  placeholder="Session title"
+                />
+                <DateTimePicker
+                  label="Opens At"
+                  value={newBatchItemOpens}
+                  onChange={setNewBatchItemOpens}
+                  minDate={isCoursePublished ? '2020-01-01' : undefined}
+                />
+                <DateTimePicker
+                  label="Closes / Due At"
+                  value={newBatchItemCloses}
+                  onChange={setNewBatchItemCloses}
+                  minDate={newBatchItemOpens.date || (isCoursePublished ? '2020-01-01' : undefined)}
+                />
+                <div className="flex items-center gap-2">
+                  <Input
+                    label="Credits"
+                    type="number"
+                    min="0"
+                    value={newBatchItemCredits}
+                    onChange={(e) => setNewBatchItemCredits(e.target.value)}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    className="mt-5 shrink-0"
+                    onClick={() => {
+                      const opensIso = localDateTimeToIso(newBatchItemOpens.date, newBatchItemOpens.time24);
+                      if (!newBatchItemTitle.trim() || !opensIso) {
+                        setSaveErrorMsg('Enter an item title and Opens At date/time.');
+                        return;
+                      }
+                      const closesIso = localDateTimeToIso(newBatchItemCloses.date, newBatchItemCloses.time24);
+                      setBatchScheduledItems((prev) => [
+                        ...prev,
+                        {
+                          id: `custom-${Date.now()}`,
+                          kind: newBatchItemKind,
+                          title: newBatchItemTitle.trim(),
+                          opens_at: opensIso,
+                          closes_at: closesIso,
+                          credits_max: Math.max(0, parseFloat(newBatchItemCredits) || 0),
+                          is_mandatory: newBatchItemMandatory,
+                        },
+                      ]);
+                      setNewBatchItemTitle('');
+                    }}
+                  >
+                    Add
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {batchScheduledItems.length > 0 && (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
+                {batchScheduledItems.map((it) => (
+                  <div
+                    key={it.id}
+                    className="p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="capitalize">
+                        {it.kind.replace('_', ' ')}
+                      </Badge>
+                      <span className="font-bold text-slate-900 dark:text-white">{it.title}</span>
+                      <span className="text-slate-500">
+                        {new Date(it.opens_at).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <label className="flex items-center gap-1 cursor-pointer text-[11px]">
+                        <input
+                          type="checkbox"
+                          checked={it.is_mandatory}
+                          onChange={(e) =>
+                            setBatchScheduledItems((prev) =>
+                              prev.map((row) =>
+                                row.id === it.id ? { ...row, is_mandatory: e.target.checked } : row
+                              )
+                            )
+                          }
+                        />
+                        <span>Mandatory</span>
+                      </label>
+                      <span className="font-semibold">{it.credits_max} cr</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBatchScheduledItems((prev) => prev.filter((row) => row.id !== it.id))
+                        }
+                        className="text-rose-500 hover:text-rose-700"
+                        title="Remove scheduled item"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Certificate Rule Summary & Finalize Flag */}
+            <div className="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2 text-xs">
+              <p className="font-bold text-emerald-900 dark:text-emerald-200">
+                Certificate Rule Summary
+              </p>
+              <p className="text-emerald-800 dark:text-emerald-300">
+                Attendance {batchLiveCredits || 2} credits per live class, assignments{' '}
+                {batchAssignmentCredits || 5} each, final exam {batchExamCredits || 20}. Pass mark{' '}
+                {batchPassCredits || 0} of{' '}
+                {batchScheduledItems.reduce((sum, i) => sum + Number(i.credits_max || 0), 0)} total
+                scheduled credits.
+              </p>
+              <label className="flex items-center gap-2 font-bold text-slate-900 dark:text-white pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={batchReleaseAfterFinalize}
+                  onChange={(e) => setBatchReleaseAfterFinalize(e.target.checked)}
+                />
+                <span>Release certificates: after I finalize the batch</span>
+              </label>
+              <label className="flex items-center gap-2 font-bold text-slate-900 dark:text-white cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={batchLeaderboardHideNames}
+                  onChange={(e) => setBatchLeaderboardHideNames(e.target.checked)}
+                />
+                <span>Hide student names on batch leaderboard (show initials only)</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              onClick={() => setStep(1)}
+              leftIcon={<ArrowLeft className="w-4 h-4" />}
+            >
+              Back to Basic Details
+            </Button>
+
+            <div className={FORM_BUTTON_GROUP_CLASS}>
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                disabled={isSaving}
+                onClick={handleSaveDraftFromWizard}
+                leftIcon={<Save className="w-4 h-4" />}
+              >
+                {t('common.saveDraft')}
+              </Button>
+
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                disabled={isSaving}
+                onClick={async () => {
+                  setSaveErrorMsg('');
+                  try {
+                    if (courseId) {
+                      await persistBatchConfig(courseId, isCoursePublished ? 'open' : 'draft');
+                    }
+                    setStep(2);
+                  } catch (err: any) {
+                    setSaveErrorMsg(err?.message || 'Failed to save batch timeline.');
+                  }
+                }}
+                rightIcon={<ArrowRight className="w-4 h-4" />}
+              >
+                {t('admin.courseCreate.nextContentBtn')}
+              </Button>
+            </div>
           </div>
         </Card>
       )}
@@ -2426,10 +3326,10 @@ export const AdminCourseCreate: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Step 2: Course Content & Drive Resources
+                  {t('admin.courseCreate.step2Title')}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Organize your course into Modules and Sessions. Attach Google Drive videos and learning files.
+                  {t('admin.courseCreate.step2Subtitle')}
                 </p>
               </div>
 
@@ -2437,10 +3337,10 @@ export const AdminCourseCreate: React.FC = () => {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setStep(1)}
+                  onClick={() => setStep(deliveryMode === 'batch' ? 6 : 1)}
                   leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
                 >
-                  Back: Basic Details
+                  {deliveryMode === 'batch' ? 'Back: Batch Details' : t('admin.courseCreate.backBasicBtn')}
                 </Button>
                 <Button
                   variant="primary"
@@ -2448,7 +3348,7 @@ export const AdminCourseCreate: React.FC = () => {
                   onClick={() => setStep(3)}
                   rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
                 >
-                  Next: Examination
+                  {t('admin.courseCreate.nextExamBtn')}
                 </Button>
               </div>
             </div>
@@ -2458,14 +3358,14 @@ export const AdminCourseCreate: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-end gap-4">
                 <div className="flex-1 w-full">
                   <Input
-                    label="Module Title *"
-                    placeholder="Enter new module title (e.g. Module 1: Cloud Foundation & IAM)..."
+                    label={t('admin.courseCreate.moduleTitleLabel')}
+                    placeholder={t('admin.courseCreate.modulePlaceholder')}
                     value={newModuleTitle}
                     onChange={(e) => setNewModuleTitle(e.target.value)}
                     helperText={
                       !courseId
-                        ? 'Save Step 1 as Draft first before adding modules.'
-                        : 'Organize curriculum into structured modules, then add sessions inside each module.'
+                        ? t('admin.courseCreate.saveStep1First')
+                        : t('admin.courseCreate.moduleHelper')
                     }
                   />
                 </div>
@@ -2477,7 +3377,7 @@ export const AdminCourseCreate: React.FC = () => {
                   className="shrink-0 sm:mb-6"
                   leftIcon={<Plus className="w-4 h-4" />}
                 >
-                  Add Module
+                  {t('admin.courseCreate.addModuleBtn')}
                 </Button>
               </div>
               {publishValidation.fieldErrors.modules && (
@@ -2492,7 +3392,7 @@ export const AdminCourseCreate: React.FC = () => {
           <div className="space-y-4">
             {modules.length === 0 ? (
               <Card className="p-10 text-center text-xs text-slate-500 border-dashed border-2">
-                No modules created yet. Add your first module using the form above.
+                {t('admin.courseCreate.noModulesYet')}
               </Card>
             ) : (
               modules.map((mod, modIdx) => (
@@ -2509,11 +3409,11 @@ export const AdminCourseCreate: React.FC = () => {
                         type="button"
                         onClick={() => handleRenameModule(mod.id, mod.title)}
                         className="p-1 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-slate-800 transition-colors"
-                        title="Rename module"
+                        title={t('admin.courseCreate.renameModuleTitle')}
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
-                      <Badge variant="outline">{mod.sessions.length} Sessions</Badge>
+                      <Badge variant="outline">{t('admin.courseCreate.sessionsCount', { count: mod.sessions.length })}</Badge>
                     </div>
 
                     <div className="flex items-center gap-2 relative">
@@ -2526,22 +3426,22 @@ export const AdminCourseCreate: React.FC = () => {
                           rightIcon={<ChevronDown className="w-3.5 h-3.5" />}
                           className="bg-brand-600 hover:bg-brand-700 text-white font-bold"
                         >
-                          Add Content
+                          {t('admin.courseCreate.addContentBtn')}
                         </Button>
 
                         {/* Dropdown Menu (Image 2 style) */}
                         {openMenuModuleId === mod.id && (
                           <div className="absolute right-0 mt-2 w-60 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 py-2.5 animate-in fade-in zoom-in-95">
                             <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800 mb-1">
-                              Create New Content
+                              {t('admin.courseCreate.createContentHeading')}
                             </div>
                             {[
-                              { type: 'lesson', label: 'Lesson', icon: FileText, desc: 'Rich lecture notes & Drive PDF' },
-                              { type: 'quiz', label: 'Quiz', icon: HelpCircle, desc: 'Google Form interactive assessment' },
-                              { type: 'assignment', label: 'Assignment', icon: FileCheck2, desc: 'Graded student problem set' },
-                              { type: 'document', label: 'Document', icon: FileDown, desc: 'Drive study material / PDF' },
-                              { type: 'video', label: 'Video', icon: Video, desc: 'Google Drive / YouTube lecture' },
-                              { type: 'link', label: 'External Link', icon: ExternalLink, desc: 'Reference URL / Web link' },
+                              { type: 'lesson', label: t('admin.courseCreate.typeLesson'), icon: FileText, desc: t('admin.courseCreate.typeLessonDesc') },
+                              { type: 'quiz', label: t('admin.courseCreate.typeQuiz'), icon: HelpCircle, desc: t('admin.courseCreate.typeQuizDesc') },
+                              { type: 'assignment', label: t('admin.courseCreate.typeAssignment'), icon: FileCheck2, desc: t('admin.courseCreate.typeAssignmentDesc') },
+                              { type: 'document', label: t('admin.courseCreate.typeDocument'), icon: FileDown, desc: t('admin.courseCreate.typeDocumentDesc') },
+                              { type: 'video', label: t('admin.courseCreate.typeVideo'), icon: Video, desc: t('admin.courseCreate.typeVideoDesc') },
+                              { type: 'link', label: t('admin.courseCreate.typeLink'), icon: ExternalLink, desc: t('admin.courseCreate.typeLinkDesc') },
                             ].map((item) => (
                               <button
                                 key={item.type}
@@ -2582,7 +3482,7 @@ export const AdminCourseCreate: React.FC = () => {
                       <button
                         onClick={() => handleDeleteModule(mod.id)}
                         className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
-                        title="Delete module"
+                        title={t('admin.courseCreate.titleDeleteModule')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -2605,28 +3505,28 @@ export const AdminCourseCreate: React.FC = () => {
                           </span>
                           <div>
                             <h4 className="text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wider">
-                              New {activeContentType} in {mod.title}
+                              {t('admin.courseCreate.newContentInModule', { type: activeContentType, module: mod.title })}
                             </h4>
                             <p className="text-[11px] text-slate-400">
-                              Configure session contents and interactive student materials.
+                              {t('admin.courseCreate.configureMaterials')}
                             </p>
                           </div>
                         </div>
 
                         {/* Quick Type Switcher */}
                         <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-                          {(['video', 'lesson', 'quiz', 'assignment', 'document', 'link'] as const).map((t) => (
+                          {(['video', 'lesson', 'quiz', 'assignment', 'document', 'link'] as const).map((ct) => (
                             <button
-                              key={t}
+                              key={ct}
                               type="button"
-                              onClick={() => setActiveContentType(t)}
+                              onClick={() => setActiveContentType(ct)}
                               className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all capitalize ${
-                                activeContentType === t
+                                activeContentType === ct
                                   ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-sm'
                                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                               }`}
                             >
-                              {t}
+                              {ct}
                             </button>
                           ))}
                         </div>
@@ -2640,13 +3540,13 @@ export const AdminCourseCreate: React.FC = () => {
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <div className="flex-1 space-y-1">
                                 <label className="text-[11px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">
-                                  Assessment Title *
+                                  {t('admin.courseCreate.quizTitleLabel')}
                                 </label>
                                 <input
                                   type="text"
                                   value={quizTitle}
                                   onChange={(e) => setQuizTitle(e.target.value)}
-                                  placeholder="e.g. Module 1: Comprehensive Assessment"
+                                  placeholder={t('admin.courseCreate.quizTitlePlaceholder')}
                                   className={getFieldControlClasses(false, 'h-11 text-base sm:text-lg font-black py-2')}
                                 />
                               </div>
@@ -2654,7 +3554,7 @@ export const AdminCourseCreate: React.FC = () => {
                               <div className="flex items-center gap-3 shrink-0">
                                 <div className="space-y-1">
                                   <label className="text-[10px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">
-                                    Pass Benchmark (%)
+                                    {t('admin.courseCreate.passBenchmarkLabel')}
                                   </label>
                                   <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-700 rounded-xl px-2.5 py-1 text-xs font-bold text-purple-700 dark:text-purple-300 shadow-sm">
                                     <Award className="w-3.5 h-3.5 text-purple-600" />
@@ -2666,13 +3566,13 @@ export const AdminCourseCreate: React.FC = () => {
                                       onChange={(e) => setQuizPassingPercentage(Math.max(1, Math.min(100, Number(e.target.value) || 50)))}
                                       className="w-12 text-center bg-transparent focus:outline-none font-black text-purple-700 dark:text-purple-300"
                                     />
-                                    <span>% Required</span>
+                                    <span>{t('admin.courseCreate.pctRequired')}</span>
                                   </div>
                                 </div>
 
                                 <div className="space-y-1">
                                   <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                    Time Limit
+                                    {t('admin.courseCreate.timeLimitLabel')}
                                   </label>
                                   <div className="flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-2 py-1.5 text-xs font-bold">
                                     <input
@@ -2681,18 +3581,18 @@ export const AdminCourseCreate: React.FC = () => {
                                       onChange={(e) => setQuizTimeLimit(Number(e.target.value))}
                                       className="w-12 text-center bg-transparent focus:outline-none"
                                     />
-                                    <span className="text-slate-400">min</span>
+                                    <span className="text-slate-400">{t('admin.courseCreate.minUnit')}</span>
                                   </div>
                                 </div>
                               </div>
                             </div>
 
                             <Textarea
-                              label="Assessment Instructions / Description"
+                              label={t('admin.courseCreate.quizInstructionsLabel')}
                               rows={2}
                               value={quizDescription}
                               onChange={(e) => setQuizDescription(e.target.value)}
-                              placeholder="Instructions for students (e.g. Minimum 70% score unlocks the next module)..."
+                              placeholder={t('admin.courseCreate.quizInstructionsPlaceholder')}
                             />
                           </div>
 
@@ -2701,7 +3601,7 @@ export const AdminCourseCreate: React.FC = () => {
                             <div className="flex items-center justify-between">
                               <span className="text-xs font-extrabold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
                                 <CheckSquare className="w-4 h-4 text-purple-600" />
-                                <span>Questions ({quizQuestions.length})</span>
+                                <span>{t('admin.courseCreate.questionsCount', { count: quizQuestions.length })}</span>
                               </span>
                               <Button
                                 variant="outline"
@@ -2710,7 +3610,7 @@ export const AdminCourseCreate: React.FC = () => {
                                 leftIcon={<Plus className="w-3.5 h-3.5" />}
                                 className="text-purple-600 border-purple-300 dark:border-purple-800 hover:bg-purple-50"
                               >
-                                Add Question
+                                {t('admin.courseCreate.addQuestion')}
                               </Button>
                             </div>
 
@@ -2728,7 +3628,7 @@ export const AdminCourseCreate: React.FC = () => {
                                       type="text"
                                       value={q.question_text}
                                       onChange={(e) => handleUpdateQuestion(qIdx, 'question_text', e.target.value)}
-                                      placeholder="Untitled Question..."
+                                      placeholder={t('admin.courseCreate.untitledQuestion')}
                                       className={getFieldControlClasses(false, 'flex-1 h-10 font-bold text-sm py-1.5')}
                                     />
                                   </div>
@@ -2739,9 +3639,9 @@ export const AdminCourseCreate: React.FC = () => {
                                       onChange={(e) => handleUpdateQuestion(qIdx, 'question_type', e.target.value)}
                                       className={getFieldControlClasses(false, 'h-10 py-1.5 w-auto')}
                                     >
-                                      <option value="multiple_choice">Multiple choice</option>
-                                      <option value="checkboxes">Checkboxes</option>
-                                      <option value="short_answer">Short answer</option>
+                                      <option value="multiple_choice">{t('admin.courseCreate.qTypeMcq')}</option>
+                                      <option value="checkboxes">{t('admin.courseCreate.qTypeCheckboxes')}</option>
+                                      <option value="short_answer">{t('admin.courseCreate.qTypeShortAnswer')}</option>
                                     </select>
                                   </div>
                                 </div>
@@ -2751,10 +3651,10 @@ export const AdminCourseCreate: React.FC = () => {
                                   <div className="space-y-2.5 pl-2 sm:pl-8">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <div className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-                                        Accepted Short Answers (Case &amp; extra spaces ignored)
+                                        {t('admin.courseCreate.acceptedShortAnswersLabel')}
                                       </div>
                                       <Badge variant="outline" className="text-[10px]">
-                                        Student sees text input
+                                        {t('admin.courseCreate.shortAnswerInputBadge')}
                                       </Badge>
                                     </div>
 
@@ -2768,7 +3668,7 @@ export const AdminCourseCreate: React.FC = () => {
                                             type="text"
                                             value={ans}
                                             onChange={(e) => handleUpdateAcceptedAnswer(qIdx, ansIdx, e.target.value)}
-                                            placeholder={`Accepted answer ${ansIdx + 1} (e.g. HTTPS)`}
+                                            placeholder={t('admin.courseCreate.acceptedAnswerPlaceholder', { n: ansIdx + 1 })}
                                             className={getFieldControlClasses(false, 'flex-1 h-10 py-2')}
                                           />
                                           {(q.accepted_answers?.length || 1) > 1 && (
@@ -2776,7 +3676,7 @@ export const AdminCourseCreate: React.FC = () => {
                                               type="button"
                                               onClick={() => handleRemoveAcceptedAnswer(qIdx, ansIdx)}
                                               className="p-1 text-slate-400 hover:text-rose-500 transition-colors"
-                                              title="Remove accepted answer"
+                                              title={t('admin.courseCreate.titleRemoveAcceptedAnswer')}
                                             >
                                               <Trash2 className="w-3.5 h-3.5" />
                                             </button>
@@ -2791,10 +3691,10 @@ export const AdminCourseCreate: React.FC = () => {
                                         onClick={() => handleAddAcceptedAnswer(qIdx)}
                                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline"
                                       >
-                                        <Plus className="w-3 h-3" /> Add Accepted Answer
+                                        <Plus className="w-3 h-3" /> {t('admin.courseCreate.addAcceptedAnswer')}
                                       </button>
                                       <span className="text-[11px] text-slate-400">
-                                        Matches any accepted answer for full marks.
+                                        {t('admin.courseCreate.shortAnswerHint')}
                                       </span>
                                     </div>
                                   </div>
@@ -2802,7 +3702,7 @@ export const AdminCourseCreate: React.FC = () => {
                                   <div className="space-y-2.5 pl-2 sm:pl-8">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <div className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-                                        Options &amp; Answer Key (Check all correct answers)
+                                        {t('admin.courseCreate.checkboxOptionsHint')}
                                       </div>
                                       <span
                                         className={`text-[11px] font-semibold ${
@@ -2811,7 +3711,7 @@ export const AdminCourseCreate: React.FC = () => {
                                             : 'text-emerald-600 dark:text-emerald-400'
                                         }`}
                                       >
-                                        {q.correct_option_indices?.length || 0} correct selected (exact match required)
+                                        {t('admin.courseCreate.checkboxSelectedCount', { count: q.correct_option_indices?.length || 0 })}
                                       </span>
                                     </div>
 
@@ -2827,7 +3727,7 @@ export const AdminCourseCreate: React.FC = () => {
                                                 ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
                                                 : 'border-slate-300 dark:border-slate-600 hover:border-emerald-500'
                                             }`}
-                                            title={isChecked ? 'Marked as correct' : 'Click to mark as correct'}
+                                            title={isChecked ? t('admin.courseCreate.titleMarkCorrect') : t('admin.courseCreate.titleClickMarkCorrect')}
                                             aria-pressed={isChecked}
                                           >
                                             {isChecked && <Check className="w-3 h-3" />}
@@ -2837,7 +3737,7 @@ export const AdminCourseCreate: React.FC = () => {
                                             type="text"
                                             value={opt}
                                             onChange={(e) => handleUpdateOption(qIdx, optIdx, e.target.value)}
-                                            placeholder={`Option ${optIdx + 1}`}
+                                            placeholder={t('admin.courseCreate.optionNPlaceholder', { n: optIdx + 1 })}
                                             className={getFieldControlClasses(
                                               false,
                                               `flex-1 h-10 py-1.5 ${isChecked ? 'border-[#1b6b3a] ring-1 ring-[#1b6b3a]/40 font-bold' : ''}`
@@ -2846,7 +3746,7 @@ export const AdminCourseCreate: React.FC = () => {
 
                                           {isChecked && (
                                             <Badge variant="success" className="text-[10px] shrink-0">
-                                              ✓ Correct Key
+                                              {t('admin.courseCreate.correctKeyBadge')}
                                             </Badge>
                                           )}
 
@@ -2854,7 +3754,7 @@ export const AdminCourseCreate: React.FC = () => {
                                             type="button"
                                             onClick={() => handleRemoveOption(qIdx, optIdx)}
                                             className="p-1 text-slate-400 hover:text-rose-500 transition-colors"
-                                            title="Remove option"
+                                            title={t('admin.courseCreate.titleRemoveOption')}
                                           >
                                             <Trash2 className="w-3.5 h-3.5" />
                                           </button>
@@ -2867,14 +3767,14 @@ export const AdminCourseCreate: React.FC = () => {
                                       onClick={() => handleAddOption(qIdx)}
                                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline pt-1"
                                     >
-                                      <Plus className="w-3 h-3" /> Add Option
+                                      <Plus className="w-3 h-3" /> {t('admin.courseCreate.addOptionBtn')}
                                     </button>
                                   </div>
                                 ) : (
                                   /* Multiple Choice (default single-answer radio) */
                                   <div className="space-y-2.5 pl-2 sm:pl-8">
                                     <div className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-                                      Options &amp; Answer Key (Select the single correct answer)
+                                      {t('admin.courseCreate.mcqOptionsHint')}
                                     </div>
 
                                     {q.options.map((opt, optIdx) => (
@@ -2887,7 +3787,7 @@ export const AdminCourseCreate: React.FC = () => {
                                               ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
                                               : 'border-slate-300 dark:border-slate-600 hover:border-emerald-500'
                                           }`}
-                                          title={q.correct_option_index === optIdx ? 'Correct Answer' : 'Click to set as correct answer'}
+                                          title={q.correct_option_index === optIdx ? t('admin.courseCreate.titleMarkCorrect') : t('admin.courseCreate.titleClickSetCorrect')}
                                         >
                                           {q.correct_option_index === optIdx && (
                                             <div className="h-2 w-2 rounded-full bg-white"></div>
@@ -2898,7 +3798,7 @@ export const AdminCourseCreate: React.FC = () => {
                                           type="text"
                                           value={opt}
                                           onChange={(e) => handleUpdateOption(qIdx, optIdx, e.target.value)}
-                                          placeholder={`Option ${optIdx + 1}`}
+                                          placeholder={t('admin.courseCreate.optionNPlaceholder', { n: optIdx + 1 })}
                                           className={getFieldControlClasses(
                                             false,
                                             `flex-1 h-10 py-1.5 ${q.correct_option_index === optIdx ? 'border-[#1b6b3a] ring-1 ring-[#1b6b3a]/40 font-bold' : ''}`
@@ -2907,7 +3807,7 @@ export const AdminCourseCreate: React.FC = () => {
 
                                         {q.correct_option_index === optIdx && (
                                           <Badge variant="success" className="text-[10px] shrink-0">
-                                            ✓ Correct Key
+                                            {t('admin.courseCreate.correctKeyBadge')}
                                           </Badge>
                                         )}
 
@@ -2915,7 +3815,7 @@ export const AdminCourseCreate: React.FC = () => {
                                           type="button"
                                           onClick={() => handleRemoveOption(qIdx, optIdx)}
                                           className="p-1 text-slate-400 hover:text-rose-500 transition-colors"
-                                          title="Remove option"
+                                          title={t('admin.courseCreate.titleRemoveOption')}
                                         >
                                           <Trash2 className="w-3.5 h-3.5" />
                                         </button>
@@ -2927,7 +3827,7 @@ export const AdminCourseCreate: React.FC = () => {
                                       onClick={() => handleAddOption(qIdx)}
                                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline pt-1"
                                     >
-                                      <Plus className="w-3 h-3" /> Add Option
+                                      <Plus className="w-3 h-3" /> {t('admin.courseCreate.addOptionBtn')}
                                     </button>
                                   </div>
                                 )}
@@ -2935,7 +3835,7 @@ export const AdminCourseCreate: React.FC = () => {
                                 {/* Question Card Footer */}
                                 <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-700/60 text-xs text-slate-500">
                                   <div className="flex items-center gap-2">
-                                    <span className="font-semibold text-[11px]">Marks:</span>
+                                    <span className="font-semibold text-[11px]">{t('admin.courseCreate.marksColon')}</span>
                                     <input
                                       type="number"
                                       value={q.marks}
@@ -2943,7 +3843,7 @@ export const AdminCourseCreate: React.FC = () => {
                                       className={getFieldControlClasses(false, 'w-16 h-9 text-center px-2 py-0.5 font-bold')}
                                       min={1}
                                     />
-                                    <span className="text-[11px]">Pt</span>
+                                    <span className="text-[11px]">{t('admin.courseCreate.ptUnit')}</span>
                                   </div>
 
                                   <div className="flex items-center gap-2">
@@ -2951,7 +3851,7 @@ export const AdminCourseCreate: React.FC = () => {
                                       type="button"
                                       onClick={() => handleDuplicateQuestion(qIdx)}
                                       className="p-1.5 text-slate-400 hover:text-purple-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                                      title="Duplicate Question"
+                                      title={t('admin.courseCreate.duplicateQ')}
                                     >
                                       <Copy className="w-4 h-4" />
                                     </button>
@@ -2959,7 +3859,7 @@ export const AdminCourseCreate: React.FC = () => {
                                       type="button"
                                       onClick={() => handleDeleteQuestion(qIdx)}
                                       className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                                      title="Delete Question"
+                                      title={t('admin.courseCreate.deleteQ')}
                                     >
                                       <Trash2 className="w-4 h-4" />
                                     </button>
@@ -2976,13 +3876,13 @@ export const AdminCourseCreate: React.FC = () => {
                         <div className="space-y-4">
                           <div className="space-y-4">
                             <Input
-                              label="Lesson Title *"
-                              placeholder="e.g. Session 1.1: Core Concepts & Principles"
+                              label={t('admin.courseCreate.lessonTitleLabel')}
+                              placeholder={t('admin.courseCreate.lessonTitlePlaceholder')}
                               value={newSessionTitle}
                               onChange={(e) => setNewSessionTitle(e.target.value)}
                             />
                             <Input
-                              label="Estimated Duration (Minutes)"
+                              label={t('admin.courseCreate.estDurationMins')}
                               type="number"
                               value={newSessionDuration}
                               onChange={(e) => setNewSessionDuration(e.target.value)}
@@ -2990,16 +3890,16 @@ export const AdminCourseCreate: React.FC = () => {
                           </div>
 
                           <Textarea
-                            label="Lesson Notes & Syllabus Content (Markdown / Text)"
+                            label={t('admin.courseCreate.lessonNotesLabel')}
                             rows={5}
                             value={sessionNotes}
                             onChange={(e) => setSessionNotes(e.target.value)}
-                            placeholder="Enter comprehensive lesson notes, syllabus explanations, key formulas, or code snippets..."
+                            placeholder={t('admin.courseCreate.lessonNotesPlaceholder')}
                             className="font-mono"
                           />
 
                           <Input
-                            label="Google Drive URL (Handout / PDF / Reference Folder)"
+                            label={t('admin.courseCreate.lessonDriveUrlLabel')}
                             placeholder="https://drive.google.com/file/d/..."
                             value={newSessionDriveUrl}
                             onChange={(e) => setNewSessionDriveUrl(e.target.value)}
@@ -3012,13 +3912,13 @@ export const AdminCourseCreate: React.FC = () => {
                         <div className="space-y-4">
                           <div className="space-y-4">
                             <Input
-                              label="Assignment Title *"
-                              placeholder="e.g. Practical Lab 1: Cloud Architecture Deployment"
+                              label={t('admin.courseCreate.assignmentTitleLabel')}
+                              placeholder={t('admin.courseCreate.assignmentTitlePlaceholder')}
                               value={newSessionTitle}
                               onChange={(e) => setNewSessionTitle(e.target.value)}
                             />
                             <Input
-                              label="Estimated Duration (Minutes)"
+                              label={t('admin.courseCreate.estDurationMins')}
                               type="number"
                               value={newSessionDuration}
                               onChange={(e) => setNewSessionDuration(e.target.value)}
@@ -3026,28 +3926,28 @@ export const AdminCourseCreate: React.FC = () => {
                           </div>
 
                           <Textarea
-                            label="Problem Statement & Detailed Instructions"
+                            label={t('admin.courseCreate.problemStatementLabel')}
                             rows={4}
                             value={assignmentInstructions}
                             onChange={(e) => setAssignmentInstructions(e.target.value)}
-                            placeholder="Describe the task, deliverables, submission format, and grading rubric..."
+                            placeholder={t('admin.courseCreate.problemStatementPlaceholder')}
                           />
 
                           <div className="space-y-4">
                             <Input
-                              label="Starter Template / Drive Resource URL"
+                              label={t('admin.courseCreate.starterUrlLabel')}
                               placeholder="https://drive.google.com/file/d/..."
                               value={newSessionDriveUrl}
                               onChange={(e) => setNewSessionDriveUrl(e.target.value)}
                             />
                             <Input
-                              label="Max Marks"
+                              label={t('admin.courseCreate.maxMarksLabel')}
                               type="number"
                               value={assignmentMaxMarks}
                               onChange={(e) => setAssignmentMaxMarks(Number(e.target.value))}
                             />
                             <Input
-                              label="Passing Marks"
+                              label={t('admin.courseCreate.passingMarksLabel')}
                               type="number"
                               value={assignmentPassingMarks}
                               onChange={(e) => setAssignmentPassingMarks(Number(e.target.value))}
@@ -3061,13 +3961,13 @@ export const AdminCourseCreate: React.FC = () => {
                         <div className="space-y-4">
                           <div className="space-y-4">
                             <Input
-                              label="Document Title *"
-                              placeholder="e.g. Week 1 Lecture Slides & Reading Pack"
+                              label={t('admin.courseCreate.documentTitleLabel')}
+                              placeholder={t('admin.courseCreate.documentTitlePlaceholder')}
                               value={newSessionTitle}
                               onChange={(e) => setNewSessionTitle(e.target.value)}
                             />
                             <Input
-                              label="Reading Time (Minutes)"
+                              label={t('admin.courseCreate.readingTimeMins')}
                               type="number"
                               value={newSessionDuration}
                               onChange={(e) => setNewSessionDuration(e.target.value)}
@@ -3075,18 +3975,18 @@ export const AdminCourseCreate: React.FC = () => {
                           </div>
 
                           <Input
-                            label="Google Drive Document / PDF URL *"
+                            label={t('admin.courseCreate.docDriveUrlLabel')}
                             placeholder="https://drive.google.com/file/d/..."
                             value={newSessionDriveUrl}
                             onChange={(e) => setNewSessionDriveUrl(e.target.value)}
                           />
 
                           <Textarea
-                            label="Document Summary / Reading Notes"
+                            label={t('admin.courseCreate.docSummaryLabel')}
                             rows={3}
                             value={sessionNotes}
                             onChange={(e) => setSessionNotes(e.target.value)}
-                            placeholder="Brief summary of what this document covers..."
+                            placeholder={t('admin.courseCreate.docSummaryPlaceholder')}
                           />
                         </div>
                       )}
@@ -3096,13 +3996,13 @@ export const AdminCourseCreate: React.FC = () => {
                         <div className="space-y-4">
                           <div className="space-y-4">
                             <Input
-                              label="Session / Primary Video Title *"
-                              placeholder="e.g. Lec 1: Introduction and Overview"
+                              label={t('admin.courseCreate.videoTitleLabel')}
+                              placeholder={t('admin.courseCreate.videoTitlePlaceholder')}
                               value={newSessionTitle}
                               onChange={(e) => setNewSessionTitle(e.target.value)}
                             />
                             <Input
-                              label="Total Duration (Minutes)"
+                              label={t('admin.courseCreate.totalDurationMins')}
                               type="number"
                               value={newSessionDuration}
                               onChange={(e) => setNewSessionDuration(e.target.value)}
@@ -3114,7 +4014,7 @@ export const AdminCourseCreate: React.FC = () => {
                             <div className="flex items-center justify-between">
                               <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
                                 <Video className="w-4 h-4 text-brand-600" />
-                                <span>Lecture Video Links ({videoLinks.length})</span>
+                                <span>{t('admin.courseCreate.lectureVideosCount', { count: videoLinks.length })}</span>
                               </span>
                               <Button
                                 type="button"
@@ -3124,7 +4024,7 @@ export const AdminCourseCreate: React.FC = () => {
                                 leftIcon={<Plus className="w-3.5 h-3.5" />}
                                 className="text-xs font-bold text-brand-600 border-brand-300 hover:bg-brand-50"
                               >
-                                + Add Video Link
+                                {t('admin.courseCreate.addVideoLinkBtn')}
                               </Button>
                             </div>
 
@@ -3136,14 +4036,14 @@ export const AdminCourseCreate: React.FC = () => {
                                 >
                                   <div className="flex items-center justify-between">
                                     <span className="text-[11px] font-bold text-brand-600 dark:text-brand-400">
-                                      Video #{vIdx + 1}
+                                      {t('admin.courseCreate.videoN', { n: vIdx + 1 })}
                                     </span>
                                     {videoLinks.length > 1 && (
                                       <button
                                         type="button"
                                         onClick={() => handleRemoveVideoLink(vIdx)}
                                         className="text-slate-400 hover:text-rose-500 p-1"
-                                        title="Remove video link"
+                                        title={t('admin.courseCreate.titleRemoveVideoLink')}
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
                                       </button>
@@ -3151,12 +4051,12 @@ export const AdminCourseCreate: React.FC = () => {
                                   </div>
                                   <div className="space-y-2.5">
                                     <Input
-                                      placeholder="Video Part Title (e.g. Part 1: Theory)"
+                                      placeholder={t('admin.courseCreate.videoPartPlaceholder')}
                                       value={v.title}
                                       onChange={(e) => handleUpdateVideoLink(vIdx, 'title', e.target.value)}
                                     />
                                     <Input
-                                      placeholder="Google Drive Video URL / YouTube URL *"
+                                      placeholder={t('admin.courseCreate.videoUrlPlaceholder')}
                                       value={v.url}
                                       onChange={(e) => handleUpdateVideoLink(vIdx, 'url', e.target.value)}
                                     />
@@ -3167,11 +4067,11 @@ export const AdminCourseCreate: React.FC = () => {
                           </div>
 
                           <Textarea
-                            label="Lecture Summary & Key Concepts"
+                            label={t('admin.courseCreate.lectureSummaryLabel')}
                             rows={3}
                             value={sessionNotes}
                             onChange={(e) => setSessionNotes(e.target.value)}
-                            placeholder="Core takeaways and topics covered in this lecture..."
+                            placeholder={t('admin.courseCreate.lectureSummaryPlaceholder')}
                           />
                         </div>
                       )}
@@ -3180,23 +4080,23 @@ export const AdminCourseCreate: React.FC = () => {
                       {activeContentType === 'link' && (
                         <div className="space-y-4">
                           <Input
-                            label="Resource Title *"
-                            placeholder="e.g. Official Documentation & Specifications"
+                            label={t('admin.courseCreate.resourceTitleLabel')}
+                            placeholder={t('admin.courseCreate.resourceTitlePlaceholder')}
                             value={newSessionTitle}
                             onChange={(e) => setNewSessionTitle(e.target.value)}
                           />
                           <Input
-                            label="External URL *"
+                            label={t('admin.courseCreate.externalUrlLabel')}
                             placeholder="https://..."
                             value={newSessionDriveUrl}
                             onChange={(e) => setNewSessionDriveUrl(e.target.value)}
                           />
                           <Textarea
-                            label="Resource Description"
+                            label={t('admin.courseCreate.resourceDescLabel')}
                             rows={2}
                             value={sessionNotes}
                             onChange={(e) => setSessionNotes(e.target.value)}
-                            placeholder="Explain what students will find at this resource link..."
+                            placeholder={t('admin.courseCreate.resourceDescPlaceholder')}
                           />
                         </div>
                       )}
@@ -3207,12 +4107,12 @@ export const AdminCourseCreate: React.FC = () => {
                           {isValidGoogleDriveUrl(newSessionDriveUrl) ? (
                             <span className="text-emerald-700 dark:text-emerald-400 flex items-center gap-1 font-semibold">
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              Valid Google Drive link.
+                              {t('admin.courseCreate.validDriveLink')}
                             </span>
                           ) : (
                             <span className="text-rose-600 dark:text-rose-400 flex items-center gap-1 font-semibold">
                               <AlertTriangle className="w-3.5 h-3.5" />
-                              Please enter a valid Google Drive link.
+                              {t('admin.courseCreate.invalidDriveLink')}
                             </span>
                           )}
                         </div>
@@ -3231,7 +4131,7 @@ export const AdminCourseCreate: React.FC = () => {
                             setSessionNotes('');
                           }}
                         >
-                          Cancel
+                          {t('common.cancel')}
                         </Button>
                         <Button
                           variant="primary"
@@ -3243,7 +4143,9 @@ export const AdminCourseCreate: React.FC = () => {
                             isSaving
                           }
                         >
-                          {editingSessionId ? 'Update Session' : `Save ${activeContentType.toUpperCase()} Session`}
+                          {editingSessionId
+                            ? t('admin.courseCreate.updateSessionBtn')
+                            : t('admin.courseCreate.saveSessionBtn', { type: activeContentType.toUpperCase() })}
                         </Button>
                       </div>
                     </div>
@@ -3268,7 +4170,7 @@ export const AdminCourseCreate: React.FC = () => {
 
                       return sortedSessions.length === 0 ? (
                         <div className="p-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
-                          No sessions in this module yet. Click "Add Content" above to attach lessons, quizzes, or videos.
+                          {t('admin.courseCreate.noSessionsInModule')}
                         </div>
                       ) : (
                         sortedSessions.map((sess, sIdx) => {
@@ -3281,7 +4183,7 @@ export const AdminCourseCreate: React.FC = () => {
                         return (
                           <div
                             key={sess.id}
-                            className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between text-xs hover:shadow-sm transition-all"
+                            className="hover-row p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between text-xs"
                           >
                             <div className="flex items-center gap-3">
                               <span className="text-slate-400 font-bold text-xs">{modIdx + 1}.{sIdx + 1}</span>
@@ -3306,24 +4208,35 @@ export const AdminCourseCreate: React.FC = () => {
                                   <p className="font-extrabold text-slate-900 dark:text-white">{sess.title}</p>
                                   {isQuiz && (
                                     <Badge variant="brand" className="bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 text-[10px]">
-                                      Quiz • {sess.content_data?.passing_percentage ?? 50}% Pass Benchmark
+                                      {t('admin.courseCreate.badgeQuizBenchmark', {
+                                        pct: sess.content_data?.passing_percentage ?? 50,
+                                      })}
                                     </Badge>
                                   )}
                                   {isAsn && (
-                                    <Badge variant="success" className="text-[10px]">Assignment</Badge>
+                                    <Badge variant="success" className="text-[10px]">
+                                      {t('admin.courseCreate.badgeAssignment')}
+                                    </Badge>
                                   )}
                                   {isVid && (
                                     <Badge variant="brand" className="text-[10px]">
-                                      Video Lecture{sess.content_data?.video_links && sess.content_data.video_links.length > 1 ? ` (${sess.content_data.video_links.length} Videos)` : ''}
+                                      {t('admin.courseCreate.badgeVideoLecture')}
+                                      {sess.content_data?.video_links && sess.content_data.video_links.length > 1
+                                        ? ` (${t('admin.courseCreate.badgeVideosCount', {
+                                            count: sess.content_data.video_links.length,
+                                          })})`
+                                        : ''}
                                     </Badge>
                                   )}
                                   {isDoc && (
-                                    <Badge variant="outline" className="text-[10px]">Document / Handout</Badge>
+                                    <Badge variant="outline" className="text-[10px]">
+                                      {t('admin.courseCreate.badgeDocumentHandout')}
+                                    </Badge>
                                   )}
                                 </div>
 
                                 <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                                  <span>{sess.duration_minutes || 45} Mins</span>
+                                  <span>{sess.duration_minutes || 45} {t('admin.courseCreate.minsUnit')}</span>
                                   {sess.drive_url && (
                                     <>
                                       <span>•</span>
@@ -3333,7 +4246,7 @@ export const AdminCourseCreate: React.FC = () => {
                                         rel="noreferrer"
                                         className="text-brand-600 hover:underline flex items-center gap-1 font-medium"
                                       >
-                                        <ExternalLink className="w-3 h-3" /> Drive Resource
+                                        <ExternalLink className="w-3 h-3" /> {t('admin.courseCreate.driveResource')}
                                       </a>
                                     </>
                                   )}
@@ -3345,14 +4258,14 @@ export const AdminCourseCreate: React.FC = () => {
                               <button
                                 onClick={() => handleStartEditSession(mod.id, sess)}
                                 className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-950/30 rounded-lg transition-colors"
-                                title="Edit session"
+                                title={t('admin.courseCreate.titleEditSession')}
                               >
                                 <Edit2 className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => handleDeleteSession(mod.id, sess.id)}
                                 className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors"
-                                title="Delete session"
+                                title={t('admin.courseCreate.titleDeleteSession')}
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -3376,7 +4289,7 @@ export const AdminCourseCreate: React.FC = () => {
                 onClick={() => setStep(1)}
                 leftIcon={<ArrowLeft className="w-4 h-4" />}
               >
-                Back: Basic Details
+                {t('admin.courseCreate.backBasicBtn')}
               </Button>
               <div className={FORM_BUTTON_GROUP_CLASS}>
                 <Button
@@ -3387,7 +4300,7 @@ export const AdminCourseCreate: React.FC = () => {
                   onClick={handleSaveDraftFromWizard}
                   leftIcon={<Save className="w-4 h-4" />}
                 >
-                  Save as Draft
+                  {t('common.saveDraft')}
                 </Button>
                 <Button
                   type="button"
@@ -3396,7 +4309,7 @@ export const AdminCourseCreate: React.FC = () => {
                   onClick={() => setStep(3)}
                   rightIcon={<ArrowRight className="w-4 h-4" />}
                 >
-                  Next: Examination
+                  {t('admin.courseCreate.nextExamBtn')}
                 </Button>
               </div>
             </div>
@@ -3414,10 +4327,10 @@ export const AdminCourseCreate: React.FC = () => {
               <div>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <GraduationCap className="w-5 h-5 text-brand-600" />
-                  Step 3: Course Examination Configuration
+                  {t('admin.courseCreate.step3Title')}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Configure the qualification examination and multiple-choice questions for course completion.
+                  {t('admin.courseCreate.step3Subtitle')}
                 </p>
               </div>
 
@@ -3428,7 +4341,7 @@ export const AdminCourseCreate: React.FC = () => {
                   onClick={() => setStep(2)}
                   leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
                 >
-                  Back: Content
+                  {t('admin.courseCreate.backContentBtn')}
                 </Button>
                 <Button
                   variant="primary"
@@ -3446,7 +4359,7 @@ export const AdminCourseCreate: React.FC = () => {
                   }}
                   rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
                 >
-                  Next: Certificate
+                  {t('admin.courseCreate.nextCertificateBtn')}
                 </Button>
               </div>
             </div>
@@ -3459,7 +4372,7 @@ export const AdminCourseCreate: React.FC = () => {
                   placeholder={
                     authoringLanguage !== 'en' && examTitle.trim()
                       ? `${examTitle} (${getLanguageMeta(authoringLanguage).nativeName})`
-                      : 'e.g. Final Course Exam'
+                      : t('admin.courseCreate.examTitlePlaceholder')
                   }
                   value={activeExamTitleValue}
                   onChange={(e) => setActiveExamTitleValue(e.target.value)}
@@ -3472,7 +4385,7 @@ export const AdminCourseCreate: React.FC = () => {
                 )}
               </div>
               <Input
-                label="Duration (Minutes) *"
+                label={t('admin.courseCreate.durationMinsReq')}
                 type="number"
                 min="5"
                 value={examDuration}
@@ -3480,7 +4393,7 @@ export const AdminCourseCreate: React.FC = () => {
                 required
               />
               <Input
-                label="Total Marks *"
+                label={t('admin.courseCreate.totalMarksReq')}
                 type="number"
                 min="1"
                 value={examTotalMarks}
@@ -3493,7 +4406,7 @@ export const AdminCourseCreate: React.FC = () => {
                 required
               />
               <Input
-                label="Passing Percentage % *"
+                label={t('admin.courseCreate.passPctReq')}
                 type="number"
                 min="1"
                 max="100"
@@ -3507,24 +4420,24 @@ export const AdminCourseCreate: React.FC = () => {
                 required
               />
               <Input
-                label="Passing Marks"
+                label={t('admin.courseCreate.passingMarksLabel')}
                 type="number"
                 value={examPassingMarks}
                 onChange={(e) => setExamPassingMarks(e.target.value)}
                 required
               />
               <DateTimePicker
-                label="Exam Start Date & Time (Optional)"
+                label={t('admin.courseCreate.examStartLabel')}
                 value={examStartWindow}
                 onChange={(next) => {
                   setExamStartWindow(next);
                   setExamStartError(undefined);
                 }}
                 error={examStartError}
-                placeholder="No start restriction — open immediately"
+                placeholder={t('admin.courseCreate.examStartPlaceholder')}
               />
               <DateTimePicker
-                label="Exam End Date & Time (Optional)"
+                label={t('admin.courseCreate.examEndLabel')}
                 value={examEndWindow}
                 onChange={(next) => {
                   setExamEndWindow(next);
@@ -3532,7 +4445,7 @@ export const AdminCourseCreate: React.FC = () => {
                 }}
                 minDate={examStartWindow.date || undefined}
                 error={examEndError}
-                placeholder="No end restriction — open anytime"
+                placeholder={t('admin.courseCreate.examEndPlaceholder')}
               />
             </div>
 
@@ -3542,10 +4455,10 @@ export const AdminCourseCreate: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <HelpCircle className="w-4 h-4 text-brand-600" />
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                    Question Bank ({examQuestions.length} Questions Added)
+                    {t('admin.courseCreate.questionBankHeading', { count: examQuestions.length })}
                   </h3>
                   <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                    Total: {examQuestions.reduce((sum, q) => sum + (q.marks || 2), 0)} Marks
+                    {t('admin.courseCreate.totalMarksBadge', { marks: examQuestions.reduce((sum, q) => sum + (q.marks || 2), 0) })}
                   </span>
                 </div>
 
@@ -3558,9 +4471,9 @@ export const AdminCourseCreate: React.FC = () => {
                       onClick={handleClearPlaceholders}
                       leftIcon={<Trash2 className="w-3.5 h-3.5" />}
                       className="font-bold text-xs"
-                      title="Remove incomplete questions"
+                      title={t('admin.courseCreate.titleRemoveIncomplete')}
                     >
-                      Remove Incomplete ({examQuestions.filter(isPlaceholderQuestion).length})
+                      {t('admin.courseCreate.removeIncompleteBtn', { count: examQuestions.filter(isPlaceholderQuestion).length })}
                     </Button>
                   )}
 
@@ -3572,7 +4485,7 @@ export const AdminCourseCreate: React.FC = () => {
                       onClick={handleClearAllQuestions}
                       className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 border-rose-200 dark:border-rose-800"
                     >
-                      Clear All
+                      {t('admin.courseCreate.clearAllBtn')}
                     </Button>
                   )}
 
@@ -3583,7 +4496,7 @@ export const AdminCourseCreate: React.FC = () => {
                     onClick={() => downloadQuestionCSVTemplate('TNV_Course_Questions_Template.csv')}
                     leftIcon={<Download className="w-3.5 h-3.5" />}
                   >
-                    Download CSV Template
+                    {t('admin.courseCreate.downloadCsvTplBtn')}
                   </Button>
 
                   <Button
@@ -3594,7 +4507,7 @@ export const AdminCourseCreate: React.FC = () => {
                     leftIcon={<Upload className="w-3.5 h-3.5 text-[#1b6b3a]" />}
                     className="font-bold border-[#1b6b3a]/30 text-[#1b6b3a] hover:bg-[#1b6b3a]/5"
                   >
-                    Upload Excel / CSV
+                    {t('admin.courseCreate.uploadExcelCsvBtn')}
                   </Button>
 
                   <Button
@@ -3604,7 +4517,7 @@ export const AdminCourseCreate: React.FC = () => {
                     onClick={handleAddSampleExamQuestion}
                     leftIcon={<Plus className="w-3.5 h-3.5" />}
                   >
-                    Add Sample Question
+                    {t('admin.courseCreate.addSampleQBtn')}
                   </Button>
                 </div>
               </div>
@@ -3613,7 +4526,9 @@ export const AdminCourseCreate: React.FC = () => {
               <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-4">
                 <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center justify-between">
                   <span>
-                    {editingQIndex !== null ? `Editing Question #${editingQIndex + 1}` : 'Add Multiple-Choice Question'}
+                    {editingQIndex !== null
+                      ? t('admin.courseCreate.editingQuestionN', { n: editingQIndex + 1 })
+                      : t('admin.courseCreate.addMcqHeading')}
                   </span>
                   {editingQIndex !== null && (
                     <button
@@ -3621,7 +4536,7 @@ export const AdminCourseCreate: React.FC = () => {
                       onClick={handleResetQForm}
                       className="text-xs text-slate-500 hover:text-slate-700 underline"
                     >
-                      Cancel Edit
+                      {t('admin.courseCreate.cancelEditBtn')}
                     </button>
                   )}
                 </h4>
@@ -3636,7 +4551,7 @@ export const AdminCourseCreate: React.FC = () => {
                 <Textarea
                   label={`${t('admin.courseCreate.questionPromptLabel')} (${getLanguageMeta(authoringLanguage).nativeName}) *`}
                   rows={2}
-                  placeholder={`Enter multiple-choice question prompt in ${getLanguageMeta(authoringLanguage).englishName}...`}
+                  placeholder={t('admin.courseCreate.mcqPromptPlaceholder', { lang: getLanguageMeta(authoringLanguage).englishName })}
                   value={qText}
                   onChange={(e) => setQText(e.target.value)}
                 />
@@ -3651,14 +4566,14 @@ export const AdminCourseCreate: React.FC = () => {
                 {/* 4 Options with Radio selection for correct option */}
                 <div className="space-y-2">
                   <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 block">
-                    Options & Correct Answer (Click radio button of the correct option) *
+                    {t('admin.courseCreate.mcqOptionsHelp')}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {[
-                      { label: 'Option A', val: qOptA, setVal: setQOptA, idx: 0 },
-                      { label: 'Option B', val: qOptB, setVal: setQOptB, idx: 1 },
-                      { label: 'Option C', val: qOptC, setVal: setQOptC, idx: 2 },
-                      { label: 'Option D', val: qOptD, setVal: setQOptD, idx: 3 },
+                      { label: t('admin.exams.optionA'), val: qOptA, setVal: setQOptA, idx: 0 },
+                      { label: t('admin.exams.optionB'), val: qOptB, setVal: setQOptB, idx: 1 },
+                      { label: t('admin.exams.optionC'), val: qOptC, setVal: setQOptC, idx: 2 },
+                      { label: t('admin.exams.optionD'), val: qOptD, setVal: setQOptD, idx: 3 },
                     ].map((opt) => (
                       <div
                         key={opt.idx}
@@ -3674,12 +4589,12 @@ export const AdminCourseCreate: React.FC = () => {
                           checked={qCorrect === opt.idx}
                           onChange={() => setQCorrect(opt.idx)}
                           className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                          title="Mark as correct answer"
+                          title={t('admin.courseCreate.titleMarkCorrectRadio')}
                         />
                         <div className="w-full">
                           <input
                             type="text"
-                            placeholder={`${opt.label} text...`}
+                            placeholder={`${opt.label}...`}
                             value={opt.val}
                             onChange={(e) => opt.setVal(e.target.value)}
                             className="w-full text-xs font-semibold bg-transparent border-none p-0 focus:outline-none text-slate-800 dark:text-white"
@@ -3687,7 +4602,7 @@ export const AdminCourseCreate: React.FC = () => {
                         </div>
                         {qCorrect === opt.idx && (
                           <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 uppercase shrink-0">
-                            Correct
+                            {t('admin.courseCreate.correctLabel')}
                           </span>
                         )}
                       </div>
@@ -3698,7 +4613,7 @@ export const AdminCourseCreate: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
                   <div className="w-36">
                     <Input
-                      label="Marks *"
+                      label={t('admin.courseCreate.marksReqLabel')}
                       type="number"
                       min="1"
                       value={qMarks}
@@ -3714,7 +4629,7 @@ export const AdminCourseCreate: React.FC = () => {
                         size="sm"
                         onClick={handleResetQForm}
                       >
-                        Cancel
+                        {t('common.cancel')}
                       </Button>
                     )}
                     <Button
@@ -3724,7 +4639,7 @@ export const AdminCourseCreate: React.FC = () => {
                       onClick={handleSaveQuestion}
                       leftIcon={<Plus className="w-3.5 h-3.5" />}
                     >
-                      {editingQIndex !== null ? 'Update Question' : 'Add Question'}
+                      {editingQIndex !== null ? t('admin.courseCreate.updateQuestion') : t('admin.courseCreate.addQuestion')}
                     </Button>
                   </div>
                 </div>
@@ -3735,10 +4650,10 @@ export const AdminCourseCreate: React.FC = () => {
                 <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-3">
                   <HelpCircle className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto" />
                   <p className="text-xs font-semibold text-slate-500">
-                    No examination questions added yet. Use the builder above, upload a CSV file, or click &quot;Add Sample Question&quot;.
+                    {t('admin.courseCreate.noExamQuestionsYet')}
                   </p>
                   <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
-                    * Paid courses require an examination with at least 1 question to publish.
+                    {t('admin.courseCreate.paidExamReqHint')}
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <Button
@@ -3748,7 +4663,7 @@ export const AdminCourseCreate: React.FC = () => {
                       onClick={handleAddSampleExamQuestion}
                       leftIcon={<Plus className="w-3.5 h-3.5" />}
                     >
-                      Add Sample Question
+                      {t('admin.courseCreate.addSampleQBtn')}
                     </Button>
                   </div>
                 </div>
@@ -3810,7 +4725,7 @@ export const AdminCourseCreate: React.FC = () => {
                           type="button"
                           onClick={() => handleEditQuestion(idx)}
                           className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-950/40 rounded-lg transition-colors"
-                          title="Edit question"
+                          title={t('admin.manageQuestions.titleEditQuestion')}
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
@@ -3818,7 +4733,7 @@ export const AdminCourseCreate: React.FC = () => {
                           type="button"
                           onClick={() => handleDeleteExamQuestion(idx)}
                           className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
-                          title="Delete question"
+                          title={t('admin.manageQuestions.titleDeleteQuestion')}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -3839,7 +4754,7 @@ export const AdminCourseCreate: React.FC = () => {
                 onClick={() => setStep(2)}
                 leftIcon={<ArrowLeft className="w-4 h-4" />}
               >
-                Back: Content
+                {t('admin.courseCreate.backContentBtn')}
               </Button>
               <div className={FORM_BUTTON_GROUP_CLASS}>
                 <Button
@@ -3850,7 +4765,7 @@ export const AdminCourseCreate: React.FC = () => {
                   onClick={handleSaveDraftFromWizard}
                   leftIcon={<Save className="w-4 h-4" />}
                 >
-                  Save as Draft
+                  {t('common.saveDraft')}
                 </Button>
                 <Button
                   type="button"
@@ -3864,7 +4779,7 @@ export const AdminCourseCreate: React.FC = () => {
                   }}
                   rightIcon={<ArrowRight className="w-4 h-4" />}
                 >
-                  Next: Certificate
+                  {t('admin.courseCreate.nextCertificateBtn')}
                 </Button>
               </div>
             </div>
@@ -3882,10 +4797,10 @@ export const AdminCourseCreate: React.FC = () => {
               <div>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Award className="w-5 h-5 text-amber-500" />
-                  Step 4: Certificate Template Selection
+                  {t('admin.courseCreate.step4Title')}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Select the certificate design and accreditation template issued upon successful completion and exam pass.
+                  {t('admin.courseCreate.step4Subtitle')}
                 </p>
               </div>
 
@@ -3896,7 +4811,7 @@ export const AdminCourseCreate: React.FC = () => {
                   onClick={() => setStep(3)}
                   leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
                 >
-                  Back: Examination
+                  {t('admin.courseCreate.backExamBtn')}
                 </Button>
                 <Button
                   variant="primary"
@@ -3904,7 +4819,7 @@ export const AdminCourseCreate: React.FC = () => {
                   onClick={() => setStep(5)}
                   rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
                 >
-                  Next: Review & Publish
+                  {t('admin.courseCreate.nextReviewBtn')}
                 </Button>
               </div>
             </div>
@@ -3913,8 +4828,8 @@ export const AdminCourseCreate: React.FC = () => {
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="flex-1 max-w-md relative">
                 <Input
-                  label="Search Certificate Templates"
-                  placeholder="Filter by template name, layout, signatory, or badge..."
+                  label={t('admin.courseCreate.searchTemplatesLabel')}
+                  placeholder={t('admin.courseCreate.searchTemplatesPlaceholder')}
                   value={templateSearchQuery}
                   onChange={(e) => setTemplateSearchQuery(e.target.value)}
                   className="pl-10 pr-9"
@@ -3924,7 +4839,7 @@ export const AdminCourseCreate: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setTemplateSearchQuery('')}
-                    aria-label="Clear template search"
+                    aria-label={t('admin.courseCreate.ariaClearTemplateSearch')}
                     className="absolute right-3 bottom-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -3949,7 +4864,7 @@ export const AdminCourseCreate: React.FC = () => {
                   className="font-bold border-emerald-600/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                   disabled={isUploadingCertTemplate}
                 >
-                  {isUploadingCertTemplate ? 'Uploading Template...' : 'Upload PNG/JPG Template (3:2)'}
+                  {isUploadingCertTemplate ? t('admin.courseCreate.uploadingTemplate') : t('admin.courseCreate.uploadTemplateBtn')}
                 </Button>
               </div>
             </div>
@@ -3975,9 +4890,9 @@ export const AdminCourseCreate: React.FC = () => {
                   {isOrphanedTemplate && (
                     <div className="p-4 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
                       <div className="space-y-0.5">
-                        <p className="font-bold">Assigned certificate template could not be found</p>
+                        <p className="font-bold">{t('admin.courseCreate.orphanedTitle')}</p>
                         <p>
-                          The template previously linked to this course was removed or missing from the database. Choose Default or select another uploaded template below.
+                          {t('admin.courseCreate.orphanedDesc')}
                         </p>
                       </div>
                       <Button
@@ -3987,7 +4902,7 @@ export const AdminCourseCreate: React.FC = () => {
                         onClick={() => setSelectedCertificateTemplateId('')}
                         className="shrink-0 bg-white dark:bg-slate-900"
                       >
-                        Switch to Default
+                        {t('admin.courseCreate.switchToDefaultBtn')}
                       </Button>
                     </div>
                   )}
@@ -4005,11 +4920,11 @@ export const AdminCourseCreate: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <Award className="w-4 h-4 text-brand-600" />
                           <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                            1. Default — Built-in TNV Certificate
+                            {t('admin.courseCreate.defaultTplTitle')}
                           </h4>
                         </div>
                         <p className="text-xs text-slate-500">
-                          Uses the standard built-in TNV certificate design (unchanged).
+                          {t('admin.courseCreate.defaultTplDesc')}
                         </p>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
@@ -4023,7 +4938,7 @@ export const AdminCourseCreate: React.FC = () => {
                           }}
                           leftIcon={<Eye className="w-3.5 h-3.5" />}
                         >
-                          Preview
+                          {t('common.preview')}
                         </Button>
                         <input
                           type="radio"
@@ -4039,21 +4954,21 @@ export const AdminCourseCreate: React.FC = () => {
                   {/* Option 2: Choose an Uploaded Template */}
                   <div className="space-y-2">
                     <div className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                      2. Choose Uploaded Template (PNG/JPG 3:2)
+                      {t('admin.courseCreate.chooseUploadedHeading')}
                     </div>
 
                     {uploadedTemplates.length === 0 ? (
                       <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-center space-y-1">
                         <Award className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
                         <p className="text-xs text-slate-500 font-semibold">
-                          No uploaded templates available yet. Upload a 3:2 PNG/JPG template above or under Certificate Templates.
+                          {t('admin.courseCreate.noUploadedTemplates')}
                         </p>
                       </div>
                     ) : filteredTemplates.length === 0 ? (
                       <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-center space-y-2">
                         <Search className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
                         <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold">
-                          No uploaded templates matched &ldquo;{templateSearchQuery}&rdquo;.
+                          {t('admin.courseCreate.noMatchedTemplates', { query: templateSearchQuery })}
                         </p>
                         <Button
                           type="button"
@@ -4061,7 +4976,7 @@ export const AdminCourseCreate: React.FC = () => {
                           size="sm"
                           onClick={() => setTemplateSearchQuery('')}
                         >
-                          Clear Search
+                          {t('admin.courseCreate.clearSearchBtn')}
                         </Button>
                       </div>
                     ) : (
@@ -4087,7 +5002,7 @@ export const AdminCourseCreate: React.FC = () => {
                                     </h4>
                                   </div>
                                   <p className="text-[11px] text-slate-500">
-                                    Uploaded PNG/JPG (3:2 base layout)
+                                    {t('admin.courseCreate.uploadedLayoutTag')}
                                   </p>
                                 </div>
 
@@ -4102,7 +5017,7 @@ export const AdminCourseCreate: React.FC = () => {
                                     }}
                                     leftIcon={<Eye className="w-3.5 h-3.5" />}
                                   >
-                                    Preview
+                                    {t('common.preview')}
                                   </Button>
                                   <input
                                     type="radio"
@@ -4132,7 +5047,7 @@ export const AdminCourseCreate: React.FC = () => {
                 onClick={() => setStep(3)}
                 leftIcon={<ArrowLeft className="w-4 h-4" />}
               >
-                Back: Examination
+                {t('admin.courseCreate.backExamBtn')}
               </Button>
               <div className={FORM_BUTTON_GROUP_CLASS}>
                 <Button
@@ -4143,7 +5058,7 @@ export const AdminCourseCreate: React.FC = () => {
                   onClick={handleSaveDraftFromWizard}
                   leftIcon={<Save className="w-4 h-4" />}
                 >
-                  Save as Draft
+                  {t('common.saveDraft')}
                 </Button>
                 <Button
                   type="button"
@@ -4152,7 +5067,7 @@ export const AdminCourseCreate: React.FC = () => {
                   onClick={() => setStep(5)}
                   rightIcon={<ArrowRight className="w-4 h-4" />}
                 >
-                  Next: Review & Publish
+                  {t('admin.courseCreate.nextReviewBtn')}
                 </Button>
               </div>
             </div>
@@ -4167,17 +5082,17 @@ export const AdminCourseCreate: React.FC = () => {
         <Card className="p-6 sm:p-8 space-y-6 border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="space-y-1">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              Step 5: Review and Publish Course
+              {t('admin.courseCreate.step5Title')}
             </h2>
             <p className="text-xs text-slate-500">
-              Review your course details, curriculum structure, examination, and accreditation template before making it live to students.
+              {t('admin.courseCreate.step5Subtitle')}
             </p>
           </div>
 
           {/* Course Summary Card */}
           <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-5 items-start">
             <img
-              src={thumbnailUrl.trim() || '/tnv-logo.png'}
+              src={thumbnailUrl.trim() || LOGO_MARK}
               alt={title}
               className="w-full sm:w-48 h-32 rounded-xl object-contain shrink-0 p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
             />
@@ -4186,34 +5101,35 @@ export const AdminCourseCreate: React.FC = () => {
                 <Badge variant="brand">{category}</Badge>
                 <Badge variant="outline">{level.toUpperCase()}</Badge>
                 {isPaid || (parseFloat(price) || 0) > 0 ? (
-                  <Badge variant="brand">₹{price} (PAID)</Badge>
+                  <Badge variant="brand">₹{price} ({t('admin.courseCreate.paidTag')})</Badge>
                 ) : (
-                  <Badge variant="outline">FREE COURSE</Badge>
+                  <Badge variant="outline">{t('admin.courseCreate.freeCourseTag')}</Badge>
                 )}
                 <Badge variant={isCoursePublished ? 'success' : 'warning'}>
-                  STATUS: {courseStatus.toUpperCase()}
+                  {t('admin.courseCreate.statusTag', { status: courseStatus.toUpperCase() })}
                 </Badge>
               </div>
               <h3 className="text-xl font-bold text-slate-900 dark:text-white">
-                {title || 'Untitled Draft Course'}
+                {title || t('admin.courseCreate.untitledDraft')}
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                {description || 'No description provided yet.'}
+                {description || t('admin.courseCreate.noDescYet')}
               </p>
               <div className="flex flex-wrap gap-4 text-xs text-slate-400 pt-1">
                 <span>
-                  Duration:{' '}
+                  {t('admin.courseCreate.durationLabel')}{' '}
                   <strong>
-                    {formatCourseDurationDisplay(
+                    {formatLocalizedCourseDuration(
                       { duration_hours: durationCheck.hours, duration: legacyDurationText },
-                      'Not set'
+                      t('admin.courseCreate.notSet'),
+                      t
                     )}
                   </strong>
                 </span>
-                <span>Instructor: <strong>{instructorName}</strong></span>
-                <span>Total Modules: <strong>{modules.length}</strong></span>
+                <span>{t('admin.courseCreate.instructorLabel')}: <strong>{instructorName}</strong></span>
+                <span>{t('admin.courseCreate.totalModulesLabel')} <strong>{modules.length}</strong></span>
                 <span>
-                  Total Sessions:{' '}
+                  {t('admin.courseCreate.totalSessionsLabel')}{' '}
                   <strong>{modules.reduce((sum, m) => sum + m.sessions.length, 0)}</strong>
                 </span>
               </div>
@@ -4225,20 +5141,20 @@ export const AdminCourseCreate: React.FC = () => {
             <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                 <GraduationCap className="w-4 h-4 text-brand-600" />
-                <span>Qualification Examination</span>
+                <span>{t('admin.courseCreate.qualExamHeading')}</span>
               </div>
               <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
                 {examTitle}
               </p>
               <div className="flex flex-wrap gap-2 text-xs text-slate-500 pt-1">
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold">
-                  {examQuestions.length} Question{examQuestions.length !== 1 ? 's' : ''}
+                  {t('admin.courseCreate.questionsCountWord', { count: examQuestions.length })}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold">
-                  {examDuration} Mins
+                  {examDuration} {t('admin.courseCreate.minsUnit')}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold">
-                  Pass: {examPassingMarks} / {examTotalMarks} ({examPassingPercentage}%)
+                  {t('admin.courseCreate.passSummaryLine', { pass: examPassingMarks, total: examTotalMarks, pct: examPassingPercentage })}
                 </span>
               </div>
             </div>
@@ -4246,11 +5162,11 @@ export const AdminCourseCreate: React.FC = () => {
             <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                 <Award className="w-4 h-4 text-amber-500" />
-                <span>Certificate Accreditation</span>
+                <span>{t('admin.courseCreate.certAccredHeading')}</span>
               </div>
               {(() => {
                 const tmpl = selectedCertificateTemplateId
-                  ? certificateTemplates.find((t) => t.id === selectedCertificateTemplateId)
+                  ? certificateTemplates.find((tpl) => tpl.id === selectedCertificateTemplateId)
                   : null;
                 const isOrphaned = Boolean(
                   selectedCertificateTemplateId &&
@@ -4261,22 +5177,22 @@ export const AdminCourseCreate: React.FC = () => {
                   <div>
                     <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
                       {isOrphaned
-                        ? 'Missing / Deleted Template (select a template in Step 4)'
+                        ? t('admin.courseCreate.missingTemplateName')
                         : tmpl
                         ? tmpl.template_name
-                        : 'Default Built-in Certificate'}
+                        : t('admin.courseCreate.defaultCertName')}
                     </p>
                     <div className="flex flex-wrap gap-2 text-xs text-slate-500 pt-1">
                       <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold">
                         {isOrphaned
-                          ? 'Template Missing'
+                          ? t('admin.courseCreate.templateMissingTag')
                           : tmpl?.file_path
-                          ? 'Uploaded 3:2 Template'
-                          : 'Default Built-in Layout'}
+                          ? t('admin.courseCreate.uploaded32Tag')
+                          : t('admin.courseCreate.defaultLayoutTag')}
                       </span>
                       {place.trim() && (
                         <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-semibold">
-                          Place: {place.trim()}
+                          {t('admin.courseCreate.placeLabel')}: {place.trim()}
                         </span>
                       )}
                     </div>
@@ -4289,7 +5205,7 @@ export const AdminCourseCreate: React.FC = () => {
           {/* Curriculum Tree Review */}
           <div className="space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Curriculum Specification Review
+              {t('admin.courseCreate.curriculumReviewHeading')}
             </h4>
 
             <div className="space-y-3 border border-slate-100 dark:border-slate-800 rounded-xl p-4 bg-white dark:bg-slate-900">
@@ -4300,18 +5216,19 @@ export const AdminCourseCreate: React.FC = () => {
                       {mIdx + 1}
                     </span>
                     <span>{m.title}</span>
-                    <span className="text-slate-400 font-normal">({m.sessions.length} Sessions)</span>
+                    <span className="text-slate-400 font-normal">({t('admin.courseCreate.sessionsCount', { count: m.sessions.length })})</span>
                   </div>
 
                   <div className="pl-7 space-y-1">
                     {m.sessions.map((s, sIdx) => (
-                      <div key={s.id} className="text-xs text-slate-500 flex items-center justify-between py-1 border-b border-slate-50 dark:border-slate-800/60 last:border-0">
-                        <span>{mIdx + 1}.{sIdx + 1} {s.title} ({s.duration_minutes} Mins)</span>
-                        {s.drive_url && (
-                          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                            Drive Resource Attached
+                      <div key={s.id} className="hover-row px-2.5 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-slate-50 dark:border-slate-800/60 last:border-0">
+                        <span className="hover-row-title font-semibold min-w-0">{mIdx + 1}.{sIdx + 1} {s.title}</span>
+                        <span className="font-mono text-[11px] text-slate-500 shrink-0 tabular-nums">{s.duration_minutes} {t('admin.courseCreate.minsUnit')}</span>
+                        {s.drive_url ? (
+                          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold shrink-0">
+                            {t('admin.courseCreate.driveAttached')}
                           </span>
-                        )}
+                        ) : <span />}
                       </div>
                     ))}
                   </div>
@@ -4345,7 +5262,7 @@ export const AdminCourseCreate: React.FC = () => {
                 onClick={() => setStep(4)}
                 leftIcon={<ArrowLeft className="w-4 h-4" />}
               >
-                Back to Certificate
+                {t('admin.courseCreate.backCertBtn')}
               </Button>
 
               <div className={FORM_BUTTON_GROUP_CLASS}>
@@ -4362,10 +5279,13 @@ export const AdminCourseCreate: React.FC = () => {
                     try {
                       const activeId = await upsertCourseRecord(buildCoursePayload('draft'));
                       await handleSaveExamForCourse(activeId);
-                      showSuccessBanner('Draft saved.');
+                      if (deliveryMode === 'batch') {
+                        await persistBatchConfig(activeId, 'draft');
+                      }
+                      showSuccessBanner(t('admin.courseCreate.bannerDraftSavedSimple'));
                       navigate('/admin/courses');
                     } catch (err: any) {
-                      setSaveErrorMsg(`Error saving draft: ${err?.message || 'Unknown error.'}`);
+                      setSaveErrorMsg(t('admin.courseCreate.errSaveDraft', { error: err?.message || t('common.error') }));
                     } finally {
                       setIsSaving(false);
                       saveInFlightRef.current = false;
@@ -4373,7 +5293,7 @@ export const AdminCourseCreate: React.FC = () => {
                   }}
                   leftIcon={<Save className="w-4 h-4" />}
                 >
-                  Save as Draft
+                  {t('common.saveDraft')}
                 </Button>
 
                 <span
@@ -4400,7 +5320,7 @@ export const AdminCourseCreate: React.FC = () => {
                     }}
                     leftIcon={<Globe className="w-4 h-4" />}
                   >
-                    Save &amp; Publish
+                    {t('common.saveAndPublish')}
                   </Button>
                 </span>
               </div>
@@ -4413,8 +5333,8 @@ export const AdminCourseCreate: React.FC = () => {
       <Modal
         isOpen={isCsvModalOpen}
         onClose={() => setIsCsvModalOpen(false)}
-        title="Upload Examination Questions (Excel / CSV)"
-        description="Upload a .xlsx or .csv file containing questions, options (including numeric options like 2, 3, 44), correct answers, and marks."
+        title={t('admin.courseCreate.csvModalTitle')}
+        description={t('admin.courseCreate.csvModalDesc')}
         maxWidth="3xl"
       >
         <div className="space-y-4">
@@ -4436,7 +5356,7 @@ export const AdminCourseCreate: React.FC = () => {
               size="sm"
               onClick={() => setIsCsvModalOpen(false)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
           </div>
         </div>
@@ -4448,12 +5368,12 @@ export const AdminCourseCreate: React.FC = () => {
         onClose={() => setPreviewTemplateTarget(null)}
         title={
           previewTemplateTarget === 'default'
-            ? 'Preview: Default Built-in TNV Certificate'
+            ? t('admin.courseCreate.previewDefaultTitle')
             : previewTemplateTarget
-            ? `Preview: ${previewTemplateTarget.template_name}`
-            : 'Certificate Preview'
+            ? t('admin.courseCreate.previewCustomTitle', { name: previewTemplateTarget.template_name })
+            : t('common.preview')
         }
-        description="Sample preview showing how student details will appear on this template before assigning it to the course."
+        description={t('admin.courseCreate.previewModalDesc')}
         maxWidth="3xl"
       >
         {previewTemplateTarget && (
@@ -4495,7 +5415,7 @@ export const AdminCourseCreate: React.FC = () => {
                 size="sm"
                 onClick={() => setPreviewTemplateTarget(null)}
               >
-                Close
+                {t('common.close')}
               </Button>
               <Button
                 type="button"
@@ -4508,7 +5428,7 @@ export const AdminCourseCreate: React.FC = () => {
                   setPreviewTemplateTarget(null);
                 }}
               >
-                Assign This Template
+                {t('admin.courseCreate.assignThisTemplateBtn')}
               </Button>
             </div>
           </div>

@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
+import { getLocalizedLiveCountdown, localizeCourse } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
+import { matchesDeliveryMode } from '../../lib/batchUtils';
 import {
   formatLiveSessionError,
   getLiveSessionTimingState,
@@ -31,6 +34,7 @@ import {
 
 export const LiveSessions: React.FC = () => {
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<'upcoming' | 'completed'>('upcoming');
   const [sessions, setSessions] = useState<LiveSession[]>([]);
@@ -68,13 +72,16 @@ export const LiveSessions: React.FC = () => {
         dataProvider.getNotesRequests(user.id),
       ]);
 
-      setEnrollments(enrs);
+      const spEnrs = enrs.filter((e) => matchesDeliveryMode(e, 'self_paced'));
+      setEnrollments(spEnrs);
       setAttendanceRecords(aList);
       setNotesRequests(nList);
 
-      // Strictly scope sessions to courses the student is actually enrolled in
-      const enrolledCourseIds = new Set(enrs.map((e) => e.course_id).filter(Boolean));
-      const studentSessions = sList.filter((s) => enrolledCourseIds.has(s.course_id));
+      // Strictly scope sessions to self-paced courses the student is actually enrolled in
+      const enrolledCourseIds = new Set(spEnrs.map((e) => e.course_id).filter(Boolean));
+      const studentSessions = sList.filter(
+        (s) => enrolledCourseIds.has(s.course_id) && matchesDeliveryMode(s, 'self_paced')
+      );
       setSessions(studentSessions);
     } catch (err) {
       const msg = formatLiveSessionError(err, 'Failed to load live sessions.');
@@ -102,14 +109,14 @@ export const LiveSessions: React.FC = () => {
 
     const currentTiming = getLiveSessionTimingState(session, new Date());
     if (currentTiming.status === 'ended') {
-      showToast('This live session has already ended.', 'warning', 4500);
+      showToast(t('student.live.endedToast'), 'warning', 4500);
       await loadData();
       return;
     }
 
     if (!isSafeJoinableMeetingUrl(session.meeting_link)) {
       showToast(
-        'The meeting link for this session is missing or invalid. Please ask your instructor to update it.',
+        t('student.live.invalidLinkToast'),
         'error',
         6000
       );
@@ -140,7 +147,7 @@ export const LiveSessions: React.FC = () => {
         return;
       }
       showToast(
-        `Joining meeting, but attendance auto-log reported: ${errMsg}`,
+        t('student.live.autoLogWarnToast', { msg: errMsg }),
         'warning',
         6000
       );
@@ -173,7 +180,7 @@ export const LiveSessions: React.FC = () => {
         message: notesMessage.trim(),
       });
 
-      setNotesSuccessMsg('Your notes request has been submitted to the instructors!');
+      setNotesSuccessMsg(t('student.live.notesSuccessMsg'));
       const updatedList = await dataProvider.getNotesRequests(user.id);
       setNotesRequests(updatedList);
       setTimeout(() => {
@@ -206,10 +213,10 @@ export const LiveSessions: React.FC = () => {
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
           <Radio className="w-8 h-8 text-brand-600 dark:text-brand-400" />
-          Live Sessions
+          {t('student.live.title')}
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Join scheduled live classes and Q&amp;A sessions via Google Meet when the room opens.
+          {t('student.live.subtitle')}
         </p>
       </div>
 
@@ -224,7 +231,7 @@ export const LiveSessions: React.FC = () => {
           }`}
         >
           <Calendar className="w-3.5 h-3.5" />
-          <span>Upcoming Sessions</span>
+          <span>{t('student.live.upcomingTab')}</span>
           <span
             className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
               activeTab === 'upcoming'
@@ -245,7 +252,7 @@ export const LiveSessions: React.FC = () => {
           }`}
         >
           <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>Completed Sessions</span>
+          <span>{t('student.live.completedTab')}</span>
           <span
             className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
               activeTab === 'completed'
@@ -265,7 +272,7 @@ export const LiveSessions: React.FC = () => {
             <span>{loadError}</span>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={loadData}>
-            Retry
+            {t('staff.live.retryBtn')}
           </Button>
         </div>
       )}
@@ -284,13 +291,13 @@ export const LiveSessions: React.FC = () => {
           <Video className="w-10 h-10 mx-auto text-slate-400 mb-3" />
           <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200">
             {activeTab === 'upcoming'
-              ? 'No upcoming masterclasses currently scheduled'
-              : 'No concluded masterclasses yet'}
+              ? t('student.live.emptyUpcomingTitle')
+              : t('student.live.emptyCompletedTitle')}
           </h3>
           <p className="text-slate-400 mt-1 max-w-sm mx-auto">
             {activeTab === 'upcoming'
-              ? 'Your instructor will schedule live workshops here. You will receive an immediate notification when a new live session is announced.'
-              : 'Concluded sessions will appear here with the option to request session notes and materials.'}
+              ? t('student.live.emptyUpcomingDesc')
+              : t('student.live.emptyCompletedDesc')}
           </p>
         </Card>
       ) : (
@@ -301,7 +308,7 @@ export const LiveSessions: React.FC = () => {
             const timing = getLiveSessionTimingState(s, currentTime);
             const isLive = timing.status === 'live';
             const isEnded = timing.status === 'ended';
-            const courseTitle = s.course?.title || 'Enrolled Course';
+            const courseTitle = s.course ? localizeCourse(s.course, language).title : t('common.course');
 
             return (
               <Card
@@ -319,16 +326,16 @@ export const LiveSessions: React.FC = () => {
                       {isLive ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300">
                           <span className="w-2 h-2 rounded-full bg-rose-600" />
-                          LIVE NOW
+                          {t('student.dashboard.liveNow')}
                         </span>
                       ) : isEnded ? (
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                          Session Completed
+                          {t('student.live.sessionCompletedBadge')}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
                           <Clock className="w-3 h-3" />
-                          {timing.countdown}
+                          {getLocalizedLiveCountdown(timing.countdown, t)}
                         </span>
                       )}
 
@@ -345,23 +352,23 @@ export const LiveSessions: React.FC = () => {
                       {att && (
                         att.status === 'present' ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Attendance Verified: Present
+                            <CheckCircle2 className="w-3.5 h-3.5" /> {t('student.live.attPresent')}
                           </span>
                         ) : att.status === 'late' ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                            <Clock className="w-3.5 h-3.5" /> Attendance: Late (&gt;15 min)
+                            <Clock className="w-3.5 h-3.5" /> {t('student.live.attLate')}
                           </span>
                         ) : att.status === 'excused' ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Attendance: Excused
+                            <CheckCircle2 className="w-3.5 h-3.5" /> {t('student.live.attExcused')}
                           </span>
                         ) : att.joined_at && (s.require_check_in_code ?? true) ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                            <Clock className="w-3.5 h-3.5" /> Joined • Enter 6-digit code to verify
+                            <Clock className="w-3.5 h-3.5" /> {t('student.live.attJoinedCode')}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400">
-                            Attendance: Absent
+                            {t('student.live.attAbsent')}
                           </span>
                         )
                       )}
@@ -370,7 +377,7 @@ export const LiveSessions: React.FC = () => {
                       {noteReq && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950/40 px-2 py-0.5 rounded-full border border-brand-200 dark:border-brand-800">
                           <FileText className="w-3 h-3" />
-                          {noteReq.status === 'fulfilled' ? 'Notes Delivered' : 'Notes Requested'}
+                          {noteReq.status === 'fulfilled' ? t('student.live.notesDelivered') : t('student.live.notesRequested')}
                         </span>
                       )}
                     </div>
@@ -394,7 +401,7 @@ export const LiveSessions: React.FC = () => {
                         <Clock className="w-4 h-4 text-brand-600" />
                         {s.start_time} - {s.end_time}
                       </span>
-                      <span>Instructor: {s.instructor_name || 'Course Instructor'}</span>
+                      <span>{t('student.courseView.instructorLine', { name: s.instructor_name || t('role.instructor') })}</span>
                     </div>
 
                     {/* Participation / Notes Action Row */}
@@ -404,8 +411,8 @@ export const LiveSessions: React.FC = () => {
                           <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
                             <CheckCircle2 className="w-3.5 h-3.5" />{' '}
                             {(s.require_check_in_code ?? true)
-                              ? 'Click Join Session to log your join time, then enter the 6-digit check-in code shared by your instructor.'
-                              : 'Google Meet room is open. Click Join Session within the window to record attendance automatically.'}
+                              ? t('student.live.joinCodeHint')
+                              : t('student.live.joinAutoHint')}
                           </span>
                           {user?.id && (
                             <LiveSessionCheckInBox
@@ -423,7 +430,7 @@ export const LiveSessions: React.FC = () => {
                       ) : !isEnded ? (
                         <div className="space-y-2">
                           <span className="text-slate-400 flex items-center gap-1">
-                            <Lock className="w-3 h-3" /> Access unlocks strictly at scheduled time ({s.start_time}). Early entry is prohibited.
+                            <Lock className="w-3 h-3" /> {t('student.live.lockedScheduleHint', { time: s.start_time })}
                           </span>
                           {user?.id && (
                             <LiveSessionCheckInBox
@@ -447,11 +454,11 @@ export const LiveSessions: React.FC = () => {
                             leftIcon={<FileText className="w-3.5 h-3.5" />}
                             className="bg-[#1b6b3a] hover:bg-[#15542d] text-white font-bold text-xs"
                           >
-                            {noteReq ? 'Request More Notes' : 'Request Notes'}
+                            {noteReq ? t('student.live.requestMoreNotes') : t('student.live.requestNotesBtn')}
                           </Button>
                           {noteReq?.admin_reply && (
                             <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                              Instructor Reply: "{noteReq.admin_reply}"
+                              {t('student.live.instructorReply')} &quot;{noteReq.admin_reply}&quot;
                             </span>
                           )}
                         </div>
@@ -470,7 +477,7 @@ export const LiveSessions: React.FC = () => {
                         rightIcon={<ExternalLink className="w-4 h-4" />}
                         className="bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-lg shadow-brand-600/20 px-6 py-2.5 text-xs"
                       >
-                        Join Session (Google Meet)
+                        {t('student.live.joinMeetBtn')}
                       </Button>
                     ) : isEnded ? (
                       <Button
@@ -480,7 +487,7 @@ export const LiveSessions: React.FC = () => {
                         leftIcon={<FileText className="w-3.5 h-3.5" />}
                         className="bg-[#1b6b3a] hover:bg-[#15542d] text-white font-bold text-xs shadow-sm"
                       >
-                        Request Notes
+                        {t('student.live.requestNotesBtn')}
                       </Button>
                     ) : (
                       <Button
@@ -490,7 +497,7 @@ export const LiveSessions: React.FC = () => {
                         leftIcon={<Lock className="w-3.5 h-3.5" />}
                         className="opacity-60 cursor-not-allowed text-xs font-semibold"
                       >
-                        Locked (Opens at {s.start_time})
+                        {t('student.live.lockedBtn', { time: s.start_time })}
                       </Button>
                     )}
                   </div>
@@ -505,8 +512,8 @@ export const LiveSessions: React.FC = () => {
       <Modal
         isOpen={Boolean(selectedSessionForNotes)}
         onClose={() => setSelectedSessionForNotes(null)}
-        title="Request Session Notes & Materials"
-        description="Submit a request to your instructor for handouts, slides, or code files"
+        title={t('student.live.notesModalTitle')}
+        description={t('student.live.notesModalDesc')}
         maxWidth="md"
       >
         {selectedSessionForNotes && (
@@ -520,32 +527,32 @@ export const LiveSessions: React.FC = () => {
 
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5">
               <div className="flex justify-between">
-                <span className="text-slate-400">Session:</span>
+                <span className="text-slate-400">{t('instructor.attendance.liveSessionLabel')}:</span>
                 <span className="font-bold text-slate-900 dark:text-white">{selectedSessionForNotes.title}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Course Track:</span>
+                <span className="text-slate-400">{t('student.live.courseTrackLabel')}</span>
                 <span className="font-semibold text-brand-600 dark:text-brand-400">
-                  {selectedSessionForNotes.course?.title || 'Enrolled Course'}
+                  {selectedSessionForNotes.course ? localizeCourse(selectedSessionForNotes.course, language).title : t('common.course')}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Instructor:</span>
+                <span className="text-slate-400">{t('role.instructor')}:</span>
                 <span className="font-medium text-slate-700 dark:text-slate-300">
-                  {selectedSessionForNotes.instructor_name || 'Course Instructor'}
+                  {selectedSessionForNotes.instructor_name || t('role.instructor')}
                 </span>
               </div>
             </div>
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Describe the Notes & Materials Needed *
+                {t('student.live.notesNeedLabel')}
               </label>
               <textarea
                 rows={4}
                 value={notesMessage}
                 onChange={(e) => setNotesMessage(e.target.value)}
-                placeholder="Specify the topics, slides, or questions you would like addressed in the session notes..."
+                placeholder={t('student.live.notesNeedPlaceholder')}
                 className="w-full rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 p-3.5 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                 required
               ></textarea>
@@ -558,7 +565,7 @@ export const LiveSessions: React.FC = () => {
                 size="sm"
                 onClick={() => setSelectedSessionForNotes(null)}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -568,7 +575,7 @@ export const LiveSessions: React.FC = () => {
                 rightIcon={<Send className="w-3.5 h-3.5" />}
                 className="bg-[#1b6b3a] hover:bg-[#15542d] text-white font-bold"
               >
-                Send Request
+                {t('student.live.sendRequestBtn')}
               </Button>
             </div>
           </form>

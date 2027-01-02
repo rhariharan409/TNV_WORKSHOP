@@ -1,8 +1,19 @@
+import { TRANSLATIONS } from '../i18n/translations';
+import { LANGUAGE_STORAGE_KEY, normalizeLanguageCode } from './localization';
+
 // CSV Export Utility for Administrative Reports
 
 export function exportToCSV(filename: string, rows: Record<string, any>[]): void {
   if (!rows || !rows.length) {
-    alert("No data available to export.");
+    let langCode = normalizeLanguageCode('en');
+    try {
+      if (typeof window !== 'undefined') {
+        langCode = normalizeLanguageCode(window.localStorage.getItem(LANGUAGE_STORAGE_KEY));
+      }
+    } catch {
+      // fallback to English
+    }
+    alert(TRANSLATIONS[langCode]['common.noDataToExport'] || 'No data available to export.');
     return;
   }
 

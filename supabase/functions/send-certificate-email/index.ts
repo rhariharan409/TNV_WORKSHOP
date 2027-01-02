@@ -32,6 +32,8 @@ interface SendCertificateEmailBody {
   pdfBase64?: string;
   verifyUrl?: string;
   simulateFailure?: boolean;
+  siteName?: string;
+  issuerName?: string;
 }
 
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
@@ -200,8 +202,18 @@ Deno.serve(async (req: Request) => {
   const templateId = payload.templateId ? String(payload.templateId).trim() : null;
   const batchKey = (payload.batchKey || `single-${certificateId || certificateNumber}`).trim();
   const toEmail = (payload.toEmail || '').trim();
+  const siteName = (
+    Deno.env.get('SITE_NAME') ||
+    payload.siteName ||
+    'TNV Workshop'
+  ).trim();
+  const issuerDisplayName = (
+    Deno.env.get('CERT_ISSUER_NAME') ||
+    payload.issuerName ||
+    (siteName === 'TNV Workshop' ? 'TNV Workshop Academy' : `${siteName} Academy`)
+  ).trim();
   const studentName = (payload.studentName || 'Student').trim().slice(0, 160);
-  const courseTitle = (payload.courseTitle || 'TNV Workshop Course').trim().slice(0, 200);
+  const courseTitle = (payload.courseTitle || `${siteName} Course`).trim().slice(0, 200);
   const issueDate = (payload.issueDate || new Date().toISOString().split('T')[0]).trim();
   const rawPdfBase64 = (payload.pdfBase64 || '').trim();
   const cleanPdfBase64 = rawPdfBase64.replace(/^data:[^;]+;base64,/i, '');
@@ -349,7 +361,7 @@ Deno.serve(async (req: Request) => {
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;">
       <div style="border-bottom: 2px solid #15803d; padding-bottom: 16px; margin-bottom: 20px;">
-        <h2 style="margin: 0; color: #15803d; font-size: 20px;">TNV Workshop Academy</h2>
+        <h2 style="margin: 0; color: #15803d; font-size: 20px;">${escapeHtml(issuerDisplayName)}</h2>
         <p style="margin: 4px 0 0; font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em;">Official Certificate Credential</p>
       </div>
       <p style="font-size: 15px; line-height: 1.6;">Dear <strong>${escapeHtml(studentName)}</strong>,</p>
@@ -380,7 +392,7 @@ Deno.serve(async (req: Request) => {
     `Issue Date: ${issueDate}`,
     `Verify Online: ${verifyUrl}`,
     '',
-    'TNV Workshop Academy',
+    issuerDisplayName,
   ].join('\n');
 
   try {
@@ -396,7 +408,7 @@ Deno.serve(async (req: Request) => {
 
     const info = await transporter.sendMail({
       from: {
-        name: 'TNV Workshop Academy',
+        name: issuerDisplayName,
         address: gmailUser,
       },
       to: toEmail,

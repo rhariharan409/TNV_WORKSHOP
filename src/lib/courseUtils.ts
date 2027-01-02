@@ -134,7 +134,7 @@ export function validateThumbnailFile(file: {
 
 export interface PublishValidationItem {
   key: string;
-  step: 1 | 2 | 3 | 4;
+  step: 1 | 2 | 3 | 4 | 6;
   message: string;
 }
 

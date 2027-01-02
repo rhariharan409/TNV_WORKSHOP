@@ -22,7 +22,7 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseStyles =
-    'inline-flex items-center justify-center font-bold rounded-full transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98]';
+    'hover-action inline-flex items-center justify-center font-bold rounded-full focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98]';
 
   const variants = {
     primary:
@@ -42,9 +42,9 @@ export const Button: React.FC<ButtonProps> = ({
   };
 
   const sizes = {
-    sm: 'text-xs px-4 py-2 gap-1.5 min-h-[44px] lg:min-h-0 h-auto lg:h-8',
-    md: 'text-xs sm:text-sm px-6 py-2.5 gap-2 min-h-[44px] lg:min-h-0 h-auto lg:h-10',
-    lg: 'text-sm sm:text-base px-8 py-3.5 gap-2.5 min-h-[48px] h-12',
+    sm: 'text-xs px-4 py-2 gap-1.5 min-h-[44px] lg:min-h-[32px] h-auto text-center leading-snug',
+    md: 'text-xs sm:text-sm px-6 py-2.5 gap-2 min-h-[44px] lg:min-h-[40px] h-auto text-center leading-snug',
+    lg: 'text-sm sm:text-base px-8 py-3.5 gap-2.5 min-h-[48px] h-auto text-center leading-snug',
   };
 
   return (

@@ -13,6 +13,7 @@ import {
   normalizeAndValidateMeetingLink,
   validateLiveSessionTimeRange,
 } from '../../lib/liveSessionUtils';
+import { getLocalizedLiveTimingLabel } from '../../lib/localization';
 import { LiveSessionQuickCheckIn } from '../../components/common/LiveSessionQuickCheckIn';
 import { LiveSession, Course } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -70,8 +71,8 @@ export const AdminLiveSessions: React.FC = () => {
     setLoadError(null);
     try {
       const [sList, allCourses] = await Promise.all([
-        dataProvider.getLiveSessions(undefined, adminId),
-        dataProvider.getCourses({ adminId }),
+        dataProvider.getLiveSessions(undefined, adminId, 'self_paced'),
+        dataProvider.getCourses({ adminId, deliveryMode: 'self_paced' }),
       ]);
 
       setSessions(sList);
@@ -148,20 +149,20 @@ export const AdminLiveSessions: React.FC = () => {
     setFormError(null);
 
     if (!courseId) {
-      const msg = 'Please select an associated published course.';
+      const msg = t('staff.live.errSelectPublishedCourse');
       setFormError(msg);
       showToast(msg, 'warning');
       return;
     }
 
     if (!title.trim()) {
-      setFormError('Session title is required.');
+      setFormError(t('staff.live.errSessionTitleRequired'));
       return;
     }
 
     const timeValidation = validateLiveSessionTimeRange(scheduledDate, startTime, endTime);
     if (!timeValidation.valid) {
-      setFormError(timeValidation.error || 'Invalid session time range.');
+      setFormError(timeValidation.error || t('staff.live.errInvalidTimeRange'));
       return;
     }
 
@@ -189,20 +190,20 @@ export const AdminLiveSessions: React.FC = () => {
         });
         setModalOpen(false);
         setEditingSession(null);
-        const msg = `Live session "${title.trim()}" updated successfully.`;
+        const msg = t('staff.live.toastUpdated', { title: title.trim() });
         setSuccessMessage(msg);
         showToast(msg, 'success', 4500);
       } else {
         await dataProvider.createLiveSession({
           title: title.trim(),
-          description: description.trim() || `Live session for ${selectedCourse?.title || 'the course'}`,
+          description: description.trim() || t('staff.live.descFallback', { course: selectedCourse?.title || t('common.course') }),
           course_id: courseId,
           scheduled_date: scheduledDate,
           start_time: startTime,
           end_time: endTime,
           meeting_link: validLink,
           platform: platform.trim() || 'Google Meet',
-          instructor_name: user?.full_name || 'Instructor',
+          instructor_name: user?.full_name || t('role.instructor'),
           is_published: true,
           course: selectedCourse,
         });
@@ -210,7 +211,7 @@ export const AdminLiveSessions: React.FC = () => {
         setModalOpen(false);
         setMeetingLink('');
         setMeetingLinkError(null);
-        const msg = `Live session "${title.trim()}" scheduled successfully for ${selectedCourse?.title || 'the course'}.`;
+        const msg = t('staff.live.toastScheduled', { title: title.trim(), course: selectedCourse?.title || t('common.course') });
         setSuccessMessage(msg);
         showToast(msg, 'success', 4500);
       }
@@ -219,7 +220,7 @@ export const AdminLiveSessions: React.FC = () => {
     } catch (err: any) {
       const msg = formatLiveSessionError(
         err,
-        editingSession ? 'Could not update live session.' : 'Could not schedule live session.'
+        editingSession ? t('staff.live.errUpdateFailed') : t('staff.live.errScheduleFailed')
       );
       console.error('Failed to save live session:', err);
       setFormError(msg);
@@ -230,15 +231,15 @@ export const AdminLiveSessions: React.FC = () => {
   };
 
   const handleEndSession = async (session: LiveSession) => {
-    if (!confirm(`End "${session.title}" now? Students will no longer be able to join.`)) return;
+    if (!confirm(t('staff.live.confirmEndSession', { title: session.title }))) return;
     setEndingSessionId(session.id);
     try {
       const updated = await dataProvider.endLiveSession(session.id, session);
       setSessions((prev) => prev.map((x) => (x.id === session.id ? { ...x, ...updated } : x)));
-      showToast(`Live session "${session.title}" has been ended.`, 'success', 4000);
+      showToast(t('staff.live.toastEnded', { title: session.title }), 'success', 4000);
       await loadData();
     } catch (err: any) {
-      const msg = formatLiveSessionError(err, 'Failed to end live session.');
+      const msg = formatLiveSessionError(err, t('staff.live.errEndFailed'));
       showToast(msg, 'error', 6000);
     } finally {
       setEndingSessionId(null);
@@ -246,13 +247,13 @@ export const AdminLiveSessions: React.FC = () => {
   };
 
   const handleDeleteSession = async (id: string, sessionTitle: string) => {
-    if (confirm(`Are you sure you want to cancel and remove "${sessionTitle}"?`)) {
+    if (confirm(t('staff.live.confirmDeleteSession', { title: sessionTitle }))) {
       try {
         await dataProvider.deleteLiveSession(id);
-        showToast(`Deleted live session "${sessionTitle}".`, 'info', 3500);
+        showToast(t('staff.live.toastDeleted', { title: sessionTitle }), 'info', 3500);
         await loadData();
       } catch (err: any) {
-        showToast(formatLiveSessionError(err, 'Failed to delete live session.'), 'error', 6000);
+        showToast(formatLiveSessionError(err, t('staff.live.errDeleteFailed')), 'error', 6000);
       }
     }
   };
@@ -366,7 +367,7 @@ export const AdminLiveSessions: React.FC = () => {
                             : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
                             }`}
                         >
-                          {timing.label === 'Upcoming' ? t('student.dashboard.upcoming') : timing.label === 'Ended' ? t('student.dashboard.ended') : timing.label}
+                          {getLocalizedLiveTimingLabel(timing, t)}
                         </span>
                       )}
 
@@ -587,9 +588,9 @@ export const AdminLiveSessions: React.FC = () => {
                 }}
                 className="w-full h-11 px-4 rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
               >
-                <option value="Google Meet">Google Meet</option>
-                <option value="Zoom">Zoom</option>
-                <option value="Microsoft Teams">Microsoft Teams</option>
+                <option value="Google Meet">{t('staff.live.platformGoogleMeet')}</option>
+                <option value="Zoom">{t('staff.live.platformZoom')}</option>
+                <option value="Microsoft Teams">{t('staff.live.platformMicrosoftTeams')}</option>
               </select>
             </div>
           </div>

@@ -9,6 +9,7 @@ import {
 } from '../lib/authSession';
 import { dataProvider, clearInstructorCache } from '../lib/dataProvider';
 import { generateUUID, EMAIL_REGEX } from '../lib/utils';
+import { CERT_ORGANIZATION_NAME } from '../config/brand';
 
 interface AuthContextType {
   user: Profile | null;
@@ -358,7 +359,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             signInData.user.user_metadata?.full_name?.replace(/materadmin/gi, 'masteradmin') ||
             (isProfileAdmin ? 'masteradmin' : 'TNV Student'),
           role: isProfileAdmin ? 'master_admin' : 'student',
-          college_name: isProfileAdmin ? 'TNV Workshop Academy' : 'Engineering College',
+          college_name: isProfileAdmin ? CERT_ORGANIZATION_NAME : 'Engineering College',
           department: isProfileAdmin ? 'Administration' : 'Information Technology',
           year_of_study: isProfileAdmin ? 'Faculty' : '3rd Year',
           phone: isProfileAdmin ? '+91 98765 43210' : '+91 98765 00000',
@@ -392,7 +393,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         email: 'masteradmin@gmail.com',
         full_name: 'masteradmin',
         role: 'master_admin',
-        college_name: 'TNV Workshop Academy',
+        college_name: CERT_ORGANIZATION_NAME,
         department: 'Administration',
         year_of_study: 'Faculty',
         phone: '+91 98765 43210',

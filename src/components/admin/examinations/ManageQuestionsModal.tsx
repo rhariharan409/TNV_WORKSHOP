@@ -163,13 +163,13 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
   const handleDeleteClick = async (qId: string) => {
     if (isLocked) return;
-    if (!confirm('Are you sure you want to delete this question?')) return;
+    if (!confirm(t('admin.manageQuestions.confirmDelete'))) return;
     try {
       await dataProvider.deleteExamQuestion(qId);
       await loadQuestions();
       onQuestionsUpdated();
     } catch (err: any) {
-      alert(`Delete failed: ${err.message}`);
+      alert(t('admin.manageQuestions.alertDeleteFailed', { error: err.message }));
     }
   };
 
@@ -207,7 +207,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
     const marksNum = parseInt(qMarks, 10) || 2;
 
     if (!txt) {
-      setFormError('Question prompt is required.');
+      setFormError(t('admin.manageQuestions.errPromptRequired'));
       return;
     }
 
@@ -220,21 +220,21 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
     const nonBlankOpts = rawOptions.filter((o) => o.text.length > 0);
 
     if (nonBlankOpts.length < 2) {
-      setFormError('At least 2 options (e.g. Option A and Option B) are required.');
+      setFormError(t('admin.manageQuestions.errMinOptions'));
       return;
     }
 
     const options = nonBlankOpts.map((o) => o.text);
     const setOfOpts = new Set(options.map((o) => o.toLowerCase()));
     if (setOfOpts.size !== options.length) {
-      setFormError('Each option value must be distinct (no duplicate options).');
+      setFormError(t('admin.manageQuestions.errDuplicateOptions'));
       return;
     }
 
     // Determine correct option index:
     const resolvedCorrectIdx = nonBlankOpts.findIndex((o) => o.origIdx === qCorrect);
     if (resolvedCorrectIdx === -1) {
-      setFormError('The option selected as "Correct" is empty. Please select a valid option or enter its text.');
+      setFormError(t('admin.manageQuestions.errEmptyCorrectOption'));
       return;
     }
 
@@ -289,7 +289,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
   const handleImportValidBatch = async (validRows: ParsedQuestionRow[]) => {
     if (!exam || isLocked) return;
     if (validRows.length === 0) {
-      alert('No valid question rows found to import.');
+      alert(t('admin.manageQuestions.alertNoValidImport'));
       return;
     }
 
@@ -305,14 +305,14 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
       await dataProvider.importExamQuestionsCSV(exam.id, payload, csvImportMode === 'replace');
       alert(
         csvImportMode === 'replace'
-          ? `Successfully replaced question bank with ${validRows.length} questions (all placeholders removed)!`
-          : `Successfully imported ${validRows.length} questions into the question bank!`
+          ? t('admin.manageQuestions.alertImportReplaced', { count: validRows.length })
+          : t('admin.manageQuestions.alertImportAppended', { count: validRows.length })
       );
       setActiveTab('list');
       await loadQuestions();
       onQuestionsUpdated();
     } catch (err: any) {
-      alert(`Import failed: ${err.message}`);
+      alert(t('admin.manageQuestions.alertImportFailed', { error: err.message }));
     } finally {
       setIsImporting(false);
     }
@@ -325,8 +325,8 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Question Bank: ${exam?.title || 'Examination'}`}
-      description="Manage MCQ questions, set correct options, reorder index, and import via Excel or CSV"
+      title={t('admin.qModal.title', { title: exam?.title || t('admin.exams.title') })}
+      description={t('admin.qModal.modalDesc')}
       maxWidth="3xl"
     >
       <div className="space-y-5">
@@ -342,12 +342,12 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
             >
               {isMinimumMet ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
               <span>
-                {qCount} / 10 minimum questions
+                {t('admin.qModal.minQuestions', { count: qCount })}
               </span>
             </div>
 
             <span className="text-xs text-slate-500 font-semibold">
-              Total Marks: {questions.reduce((sum, q) => sum + (q.marks || 2), 0)}
+              {t('admin.qModal.totalMarks', { marks: questions.reduce((sum, q) => sum + (q.marks || 2), 0) })}
             </span>
           </div>
 
@@ -416,10 +416,10 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
               <div>
                 <span className="font-bold block">
-                  Students have already attempted this exam ({attemptsCount} attempt{attemptsCount > 1 ? 's' : ''}).
+                  {t('admin.qModal.lockedTitle', { count: attemptsCount })}
                 </span>
                 <span className="text-[11px] text-amber-800 dark:text-amber-300">
-                  Editing or deleting questions is locked to preserve academic score integrity. Duplicate it to make changes.
+                  {t('admin.qModal.lockedDesc')}
                 </span>
               </div>
             </div>
@@ -431,7 +431,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
               leftIcon={<Copy className="w-3.5 h-3.5" />}
               className="shrink-0 font-bold border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 bg-white dark:bg-slate-900"
             >
-              Duplicate Exam
+              {t('admin.qModal.duplicateBtn')}
             </Button>
           </div>
         )}
@@ -443,7 +443,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
               <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200 font-medium">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>{placeholderQuestions.length} incomplete question(s) found in bank.</span>
+                  <span>{t('admin.qModal.incompleteFound', { count: placeholderQuestions.length })}</span>
                 </div>
                 <Button
                   type="button"
@@ -453,27 +453,27 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                   leftIcon={<Trash2 className="w-3.5 h-3.5" />}
                   className="font-bold text-xs"
                 >
-                  Remove Incomplete
+                  {t('admin.qModal.removeIncompleteBtn')}
                 </Button>
               </div>
             )}
 
             {isLoading ? (
-              <div className="p-8 text-center text-xs text-slate-400">Loading questions...</div>
+              <div className="p-8 text-center text-xs text-slate-400">{t('admin.qModal.loading')}</div>
             ) : questions.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 space-y-2">
                 <HelpCircle className="w-8 h-8 text-slate-400 mx-auto" />
-                <p className="font-bold text-slate-700 dark:text-slate-300">No questions in this examination bank yet.</p>
+                <p className="font-bold text-slate-700 dark:text-slate-300">{t('admin.qModal.noQuestionsTitle')}</p>
                 <p className="text-[11px] text-slate-400">
-                  Add questions individually or upload a batch via the CSV import template.
+                  {t('admin.qModal.noQuestionsDesc')}
                 </p>
                 {!isLocked && (
                   <div className="flex justify-center gap-2 pt-2">
                     <Button variant="primary" size="sm" onClick={() => setActiveTab('add')} leftIcon={<Plus className="w-4 h-4" />}>
-                      Add Question
+                      {t('admin.exams.addQuestionTab')}
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => setActiveTab('csv')} leftIcon={<Upload className="w-4 h-4" />}>
-                      CSV Import
+                      {t('admin.exams.csvImportTab')}
                     </Button>
                   </div>
                 )}
@@ -493,8 +493,8 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                         <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-400">
                           Q{idx + 1}
                         </span>
-                        <span className="text-[10px] text-slate-400 font-bold">• {q.marks || 2} Marks</span>
-                        <span className="text-[10px] text-slate-400 font-mono">Order #{q.order_index}</span>
+                        <span className="text-[10px] text-slate-400 font-bold">{t('admin.qModal.marksBadge', { marks: q.marks || 2 })}</span>
+                        <span className="text-[10px] text-slate-400 font-mono">{t('admin.qModal.orderBadge', { order: q.order_index })}</span>
                         {savedLangs.map((lc) => (
                           <span
                             key={lc}
@@ -514,7 +514,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                           disabled={idx === 0}
                           onClick={() => handleMoveOrder(idx, 'up')}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 disabled:opacity-30 transition-colors"
-                          title="Move up"
+                          title={t('admin.manageQuestions.titleMoveUp')}
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -523,7 +523,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                           disabled={idx === questions.length - 1}
                           onClick={() => handleMoveOrder(idx, 'down')}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 disabled:opacity-30 transition-colors"
-                          title="Move down"
+                          title={t('admin.manageQuestions.titleMoveDown')}
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -531,7 +531,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                           type="button"
                           onClick={() => handleEditClick(rawQ)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                          title="Edit question"
+                          title={t('admin.manageQuestions.titleEditQuestion')}
                         >
                           <FileEdit className="w-3.5 h-3.5" />
                         </button>
@@ -539,7 +539,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                           type="button"
                           onClick={() => handleDeleteClick(rawQ.id)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                          title="Delete question"
+                          title={t('admin.manageQuestions.titleDeleteQuestion')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -565,7 +565,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                           </span>
                           {isCorrect && (
                             <span className="flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-extrabold uppercase">
-                              <Check className="w-3 h-3" /> Correct
+                              <Check className="w-3 h-3" /> {t('admin.qModal.correctLabel')}
                             </span>
                           )}
                         </div>
@@ -584,7 +584,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
           <form onSubmit={handleSaveQuestion} className="space-y-3.5 max-h-[55vh] overflow-y-auto pr-1">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                {editingQId ? 'Edit Question' : '+ Add Question to Exam'}
+                {editingQId ? t('admin.qModal.editQuestion') : t('admin.qModal.addQuestion')}
               </span>
               <button
                 type="button"
@@ -594,7 +594,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                 }}
                 className="text-xs text-slate-500 hover:underline"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
             </div>
 
@@ -613,7 +613,9 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                 rows={2}
                 value={qText}
                 onChange={(e) => setQText(e.target.value)}
-                placeholder={`State the question in ${getLanguageMeta(authoringLanguage).englishName}...`}
+                placeholder={t('admin.courseCreate.mcqPromptPlaceholder', {
+                  lang: getLanguageMeta(authoringLanguage).englishName,
+                })}
                 className="w-full rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 p-3 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                 required
               ></textarea>
@@ -627,7 +629,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 flex items-center justify-between">
-                  <span>Option A *</span>
+                  <span>{t('admin.exams.optionA')} *</span>
                   <label className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 cursor-pointer">
                     <input
                       type="radio"
@@ -635,14 +637,14 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                       checked={qCorrect === 0}
                       onChange={() => setQCorrect(0)}
                     />
-                    Correct Option
+                    {t('admin.qModal.correctOption')}
                   </label>
                 </label>
                 <input
                   type="text"
                   value={qOptA}
                   onChange={(e) => setQOptA(e.target.value)}
-                  placeholder="Enter Option A text"
+                  placeholder={t('admin.qModal.optPlaceholder', { letter: 'A' })}
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                   required
                 />
@@ -650,7 +652,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 flex items-center justify-between">
-                  <span>Option B *</span>
+                  <span>{t('admin.exams.optionB')} *</span>
                   <label className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 cursor-pointer">
                     <input
                       type="radio"
@@ -658,14 +660,14 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                       checked={qCorrect === 1}
                       onChange={() => setQCorrect(1)}
                     />
-                    Correct Option
+                    {t('admin.qModal.correctOption')}
                   </label>
                 </label>
                 <input
                   type="text"
                   value={qOptB}
                   onChange={(e) => setQOptB(e.target.value)}
-                  placeholder="Enter Option B text"
+                  placeholder={t('admin.qModal.optPlaceholder', { letter: 'B' })}
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                   required
                 />
@@ -673,7 +675,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 flex items-center justify-between">
-                  <span>Option C *</span>
+                  <span>{t('admin.exams.optionC')} *</span>
                   <label className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 cursor-pointer">
                     <input
                       type="radio"
@@ -681,14 +683,14 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                       checked={qCorrect === 2}
                       onChange={() => setQCorrect(2)}
                     />
-                    Correct Option
+                    {t('admin.qModal.correctOption')}
                   </label>
                 </label>
                 <input
                   type="text"
                   value={qOptC}
                   onChange={(e) => setQOptC(e.target.value)}
-                  placeholder="Enter Option C text"
+                  placeholder={t('admin.qModal.optPlaceholder', { letter: 'C' })}
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                   required
                 />
@@ -696,7 +698,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 flex items-center justify-between">
-                  <span>Option D *</span>
+                  <span>{t('admin.exams.optionD')} *</span>
                   <label className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 cursor-pointer">
                     <input
                       type="radio"
@@ -704,14 +706,14 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
                       checked={qCorrect === 3}
                       onChange={() => setQCorrect(3)}
                     />
-                    Correct Option
+                    {t('admin.qModal.correctOption')}
                   </label>
                 </label>
                 <input
                   type="text"
                   value={qOptD}
                   onChange={(e) => setQOptD(e.target.value)}
-                  placeholder="Enter Option D text"
+                  placeholder={t('admin.qModal.optPlaceholder', { letter: 'D' })}
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                   required
                 />
@@ -720,7 +722,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
             <div className="flex items-center justify-between pt-2">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">Marks:</span>
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">{t('admin.qModal.marksLabel')}</span>
                 <input
                   type="number"
                   min="1"
@@ -733,10 +735,10 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
               <div className="flex items-center gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => setActiveTab('list')}>
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button type="submit" variant="primary" size="sm" isLoading={isSavingQ}>
-                  {editingQId ? 'Update Question' : 'Save Question'}
+                  {editingQId ? t('admin.qModal.updateQuestionBtn') : t('admin.exams.saveQuestion')}
                 </Button>
               </div>
             </div>
@@ -758,7 +760,7 @@ export const ManageQuestionsModal: React.FC<ManageQuestionsModalProps> = ({
 
         <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
           <Button variant="outline" size="sm" onClick={onClose}>
-            Close
+            {t('common.close')}
           </Button>
         </div>
       </div>

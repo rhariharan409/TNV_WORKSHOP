@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Assignment, AssignmentSubmission } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -13,6 +14,7 @@ import { ArrowLeft, Clock, Send, CheckCircle2, MessageSquare } from 'lucide-reac
 export const AssignmentDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const [assignment, setAssignment] = useState<Assignment | null>(null);
@@ -63,7 +65,7 @@ export const AssignmentDetail: React.FC = () => {
     return (
       <div className="py-20 text-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-brand-600 border-t-transparent mx-auto mb-3"></div>
-        <p className="text-xs text-slate-500 font-semibold uppercase">Loading Assignment...</p>
+        <p className="text-xs text-slate-500 font-semibold uppercase">{t('student.assignments.loadingDetail')}</p>
       </div>
     );
   }
@@ -74,18 +76,18 @@ export const AssignmentDetail: React.FC = () => {
         to="/student/assignments"
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-brand-600 mb-1"
       >
-        <ArrowLeft className="w-3.5 h-3.5" /> Back to Assignments List
+        <ArrowLeft className="w-3.5 h-3.5" /> {t('student.assignments.backToList')}
       </Link>
 
       <Card wavy className="p-6 sm:p-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
           <div className="space-y-1">
             <span className="text-[11px] font-bold text-brand-600 dark:text-brand-400 uppercase tracking-wider">
-              Max Marks: {assignment.max_marks} (Pass: {assignment.passing_marks})
+              {t('student.assignments.marksDetailMeta', { max: assignment.max_marks, pass: assignment.passing_marks })}
             </span>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{assignment.title}</h1>
             <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-1">
-              <Clock className="w-3.5 h-3.5" /> Deadline: {formatDate(assignment.due_date)}
+              <Clock className="w-3.5 h-3.5" /> {t('student.assignments.deadlineLine', { date: formatDate(assignment.due_date) })}
             </p>
           </div>
 
@@ -94,7 +96,7 @@ export const AssignmentDetail: React.FC = () => {
               <StatusBadge status={submission.status} />
             ) : (
               <span className="text-xs font-bold text-amber-600 bg-amber-50 dark:bg-amber-950/60 px-3 py-1.5 rounded-full border border-amber-200 dark:border-amber-900">
-                Not Submitted
+                {t('student.assignments.notSubmittedBadge')}
               </span>
             )}
           </div>
@@ -103,7 +105,7 @@ export const AssignmentDetail: React.FC = () => {
         {/* Instructions */}
         <div className="space-y-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-            Assignment Brief & Description
+            {t('student.assignments.briefHeading')}
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
             {assignment.description}
@@ -113,7 +115,7 @@ export const AssignmentDetail: React.FC = () => {
         {assignment.instructions && (
           <div className="space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-              Submission Guidelines
+              {t('student.assignments.guidelinesHeading')}
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">{assignment.instructions}</p>
           </div>
@@ -125,17 +127,17 @@ export const AssignmentDetail: React.FC = () => {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-bold text-sm text-emerald-900 dark:text-emerald-200">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                <span>Evaluation Published</span>
+                <span>{t('student.assignments.evalPublished')}</span>
               </div>
               <span className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
-                Score: {submission.marks_obtained} / {assignment.max_marks}
+                {t('student.assignments.scoreLine', { score: submission.marks_obtained, max: assignment.max_marks })}
               </span>
             </div>
             {submission.feedback && (
               <div className="text-xs text-emerald-800 dark:text-emerald-300/90 pt-1 flex items-start gap-2">
                 <MessageSquare className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold block">Mentor Feedback:</span>
+                  <span className="font-semibold block">{t('student.assignments.mentorFeedback')}</span>
                   <span>{submission.feedback}</span>
                 </div>
               </div>
@@ -146,35 +148,35 @@ export const AssignmentDetail: React.FC = () => {
         {/* Submission Form */}
         <form onSubmit={handleSubmit} className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-            {submission ? 'Update Your Submission' : 'Submit Your Solution'}
+            {submission ? t('student.assignments.updateSubHeading') : t('student.assignments.submitSubHeading')}
           </h3>
 
           {successMessage && (
             <div className="p-3 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold">
-              Assignment submission successfully recorded!
+              {t('student.assignments.submittedSuccess')}
             </div>
           )}
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Solution Notes / GitHub Code Link *
+              {t('student.assignments.notesCodeLabel')}
             </label>
             <textarea
               rows={4}
               value={submissionText}
               onChange={(e) => setSubmissionText(e.target.value)}
-              placeholder="Paste your GitHub repository link or solution code description..."
+              placeholder={t('student.assignments.notesCodePlaceholder')}
               className="w-full rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 p-3.5 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
               required
             ></textarea>
           </div>
 
           <Input
-            label="Supporting Document / Drive File URL (Optional)"
+            label={t('student.assignments.fileUrlLabel')}
             placeholder="https://drive.google.com/file/d/..."
             value={fileUrl}
             onChange={(e) => setFileUrl(e.target.value)}
-            helperText="Link to PDF or repository documentation"
+            helperText={t('student.assignments.fileUrlHelper')}
           />
 
           <Button
@@ -184,7 +186,7 @@ export const AssignmentDetail: React.FC = () => {
             isLoading={isSubmitting}
             rightIcon={<Send className="w-4 h-4" />}
           >
-            {submission ? 'Update Submission' : 'Submit Assignment'}
+            {submission ? t('student.assignments.updateSubBtn') : t('student.assignments.submitSubBtn')}
           </Button>
         </form>
       </Card>

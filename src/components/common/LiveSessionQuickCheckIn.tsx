@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { KeyRound, Copy, Check } from 'lucide-react';
 import { LiveSession } from '../../types/database';
 import { dataProvider } from '../../lib/dataProvider';
+import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { formatLiveSessionError } from '../../lib/liveSessionUtils';
 import { Button } from '../ui/Button';
@@ -15,6 +16,7 @@ export const LiveSessionQuickCheckIn: React.FC<LiveSessionQuickCheckInProps> = (
   session,
   onSessionUpdated,
 }) => {
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const [isStarting, setIsStarting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -35,9 +37,9 @@ export const LiveSessionQuickCheckIn: React.FC<LiveSessionQuickCheckInProps> = (
         code_expires_at: res.code_expires_at,
         require_check_in_code: res.require_check_in_code,
       });
-      showToast(`Check-in code ${res.check_in_code} generated (valid 10 min).`, 'success');
+      showToast(t('shared.checkIn.generatedToast', { code: res.check_in_code }), 'success');
     } catch (err: any) {
-      showToast(formatLiveSessionError(err, 'Could not generate check-in code.'), 'error', 6000);
+      showToast(formatLiveSessionError(err, t('shared.checkIn.generateError')), 'error', 6000);
     } finally {
       setIsStarting(false);
     }
@@ -56,7 +58,7 @@ export const LiveSessionQuickCheckIn: React.FC<LiveSessionQuickCheckInProps> = (
         <button
           type="button"
           onClick={handleCopy}
-          title="Click to copy active 6-digit check-in code"
+          title={t('shared.checkIn.copyTooltip')}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700 text-xs font-mono font-black tracking-widest text-emerald-800 dark:text-emerald-200"
         >
           <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
@@ -72,7 +74,7 @@ export const LiveSessionQuickCheckIn: React.FC<LiveSessionQuickCheckInProps> = (
         onClick={handleStart}
         leftIcon={<KeyRound className="w-3.5 h-3.5 text-[#1b6b3a]" />}
       >
-        {isCodeActive ? 'New Code' : 'Start Check-In'}
+        {isCodeActive ? t('shared.checkIn.newCodeShort') : t('shared.checkIn.startCheckIn')}
       </Button>
     </div>
   );

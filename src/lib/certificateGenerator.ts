@@ -2,7 +2,12 @@ import { jsPDF } from "jspdf";
 import confetti from "canvas-confetti";
 import type { AdminSettings, Certificate, CertificateTemplate, Profile } from "../types/database";
 import {
-  CERTIFICATE_DEFAULT_ACADEMY_NAME,
+  CERT_ISSUER_NAME,
+  CERT_ORGANIZATION_NAME,
+  LOGO_MARK,
+} from "../config/brand.js";
+import {
+  CERTIFICATE_DEFAULT_ACADEMY_NAME as _RAW_DEFAULT_ACADEMY_NAME,
   CERTIFICATE_DEFAULT_BADGE_TITLE,
   CERTIFICATE_DEFAULT_SIGNATORY_NAME,
   CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
@@ -10,10 +15,13 @@ import {
   CERTIFICATE_THEMES,
   computeCertificateScoreAndGrade,
   drawDefaultCertificateToPdfDoc,
+  formatBatchCertificateDateRange,
   normalizeCertificateLayout,
   validateCertificateData,
   type CertificateLayoutType,
 } from "./certificateBaseLayout.js";
+
+export const CERTIFICATE_DEFAULT_ACADEMY_NAME = CERT_ISSUER_NAME;
 
 export type CertificateLayout = CertificateLayoutType;
 
@@ -38,6 +46,9 @@ export interface CertificateData {
   organizationSubtitle?: string;
   templateFilePath?: string | null;
   requestedTemplateError?: string | null;
+  batchName?: string | null;
+  batchDateRange?: string | null;
+  creditsScore?: string | null;
 }
 
 export interface CertificateValidationResult {
@@ -51,13 +62,13 @@ export interface CertificateRenderAssets {
 }
 
 export {
-  CERTIFICATE_DEFAULT_ACADEMY_NAME,
   CERTIFICATE_DEFAULT_BADGE_TITLE,
   CERTIFICATE_DEFAULT_SIGNATORY_NAME,
   CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
   CERTIFICATE_DEFAULT_SUBTITLE,
   CERTIFICATE_THEMES,
   computeCertificateScoreAndGrade,
+  formatBatchCertificateDateRange,
   normalizeCertificateLayout,
   validateCertificateData,
 };
@@ -83,6 +94,7 @@ export function buildCertificateDataFromRecord(
     fallbackStudent?: Partial<Profile> | null;
     fallbackCourseTitle?: string;
     explicitTemplate?: CertificateTemplate | null;
+    includeCreditsScore?: boolean;
   }
 ): CertificateData {
   const requestedTemplateId = cert.course?.certificate_template_id ?? null;
@@ -114,13 +126,29 @@ export function buildCertificateDataFromRecord(
     "Technical Workshop Program";
 
   const { score, grade } = computeCertificateScoreAndGrade(cert.overall_score, cert.grade);
+  const batchInfo = (cert as any).batch;
+  const batchName = batchInfo?.name ? String(batchInfo.name).trim() : null;
+  const batchDateRange =
+    batchInfo?.starts_on && batchInfo?.ends_on
+      ? formatBatchCertificateDateRange(batchInfo.starts_on, batchInfo.ends_on, batchInfo.timezone)
+      : null;
+  const rawCreditsEarned = (cert as any).credits_earned;
+  const showCredits = options?.includeCreditsScore !== false;
+  const creditsScore =
+    showCredits && rawCreditsEarned !== undefined && rawCreditsEarned !== null
+      ? `${Number(rawCreditsEarned)}${
+          batchInfo?.pass_credits !== undefined && batchInfo?.pass_credits !== null
+            ? ` (Pass: ${Number(batchInfo.pass_credits)})`
+            : ''
+        }`
+      : null;
 
   return {
     studentName: cert.student?.full_name || options?.fallbackStudent?.full_name || "Enrolled Student",
     collegeName:
       cert.student?.college_name ||
       options?.fallbackStudent?.college_name ||
-      "TNV Workshop Academy",
+      CERT_ORGANIZATION_NAME,
     department:
       cert.student?.department ||
       options?.fallbackStudent?.department ||
@@ -130,6 +158,9 @@ export function buildCertificateDataFromRecord(
     completionDate: cert.completion_date || cert.issue_date,
     issueDate: cert.issue_date,
     place: cert.course?.place ?? null,
+    batchName,
+    batchDateRange,
+    creditsScore,
     overallScore: score ?? undefined,
     grade: grade ?? undefined,
     isForceIssued: Boolean(cert.is_force_issued),
@@ -203,7 +234,7 @@ async function loadImageAsPngDataUrl(src: string, timeoutMs = 2500): Promise<str
 export async function preloadCertificateLogo(): Promise<string | null> {
   if (cachedLogoDataUrl) return cachedLogoDataUrl;
   if (logoLoadPromise) return logoLoadPromise;
-  logoLoadPromise = loadImageAsPngDataUrl("/tnv-logo.png", 3000).then((url) => {
+  logoLoadPromise = loadImageAsPngDataUrl(LOGO_MARK, 3000).then((url) => {
     cachedLogoDataUrl = url;
     return url;
   });
@@ -248,7 +279,14 @@ export function generateCertificatePDF(
     signatureDataUrl: assets?.signatureDataUrl ?? null,
   };
 
-  return drawDefaultCertificateToPdfDoc(doc, data, resolvedAssets);
+  return drawDefaultCertificateToPdfDoc(
+    doc,
+    {
+      ...data,
+      organizationName: data.organizationName || CERT_ISSUER_NAME,
+    },
+    resolvedAssets
+  );
 }
 
 export async function generateCertificatePDFAsync(data: CertificateData): Promise<jsPDF> {
@@ -272,6 +310,9 @@ export async function generateCertificatePDFAsync(data: CertificateData): Promis
       overallScore: score,
       grade,
       place: data.place ?? null,
+      batchName: data.batchName ?? null,
+      batchDateRange: data.batchDateRange ?? null,
+      creditsScore: data.creditsScore ?? null,
       templateFilePath: data.templateFilePath,
     });
   }

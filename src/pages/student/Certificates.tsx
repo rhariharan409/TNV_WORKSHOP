@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { localizeCourse } from '../../lib/localization';
+import { getLocalizedEligibilityLabel, localizeCourse } from '../../lib/localization';
 import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
+import { matchesDeliveryMode } from '../../lib/batchUtils';
 import { AdminSettings, Certificate, CertificateTemplate, CourseEnrollment, WorkshopEnrollment } from '../../types/database';
 import { buildCertificateDataFromRecord, downloadCertificate } from '../../lib/certificateGenerator';
 import {
@@ -72,17 +73,19 @@ export const Certificates: React.FC = () => {
         dataProvider.getAdminSettings().catch(() => null),
       ]);
 
-      setCourseEnrollments(cEnrs);
+      const spEnrollments = cEnrs.filter((e) => matchesDeliveryMode(e, 'self_paced'));
+      const spCerts = certs.filter((c) => matchesDeliveryMode(c, 'self_paced'));
+      setCourseEnrollments(spEnrollments);
       setWorkshopEnrollments(wEnrs);
-      setCertificates(certs);
+      setCertificates(spCerts);
       setCertificateTemplates(tpls || []);
       setAdminSettings(appSettings);
 
       // Check eligibility for each enrolled course
-      const eligPromises = cEnrs.map(async (enr) => {
+      const eligPromises = spEnrollments.map(async (enr) => {
         try {
           const res = await dataProvider.checkCourseCertificateEligibility(user.id, enr.course_id);
-          const hasCert = certs.some((c) => c.course_id === enr.course_id && c.status === 'issued');
+          const hasCert = spCerts.some((c) => c.course_id === enr.course_id && c.status === 'issued');
           return {
             courseId: enr.course_id,
             courseTitle: enr.course?.title || 'Course',
@@ -90,7 +93,7 @@ export const Certificates: React.FC = () => {
             already_issued: hasCert || res?.already_issued,
           };
         } catch {
-          const hasCert = certs.some((c) => c.course_id === enr.course_id && c.status === 'issued');
+          const hasCert = spCerts.some((c) => c.course_id === enr.course_id && c.status === 'issued');
           const progress = Number(enr.progress_percentage) || 0;
           const activeCourseExam = await dataProvider.getCourseFinalExam(enr.course_id).catch(() => null);
           const examStatus = activeCourseExam
@@ -181,7 +184,7 @@ export const Certificates: React.FC = () => {
       <div className="py-20 text-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-emerald-600 border-t-transparent mx-auto mb-3"></div>
         <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
-          Verifying Official Certificate Records...
+          {t('student.certificates.verifyingRecords')}
         </p>
       </div>
     );
@@ -215,10 +218,10 @@ export const Certificates: React.FC = () => {
           <div className="flex items-center justify-between">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <Award className="w-5 h-5 text-amber-500" />
-              <span>Earned Credentials ({issuedCerts.length})</span>
+              <span>{t('student.certificates.earnedCount', { count: issuedCerts.length })}</span>
             </h2>
             <span className="text-xs text-slate-400 font-medium">
-              Verified & Available for Download
+              {t('student.certificates.verifiedAvailable')}
             </span>
           </div>
 
@@ -232,7 +235,7 @@ export const Certificates: React.FC = () => {
                   <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-emerald-50/45 dark:bg-emerald-950/25 border border-emerald-200/75 dark:border-emerald-800/45 rounded-2xl shadow-xs">
                     <div className="flex items-center gap-2">
                       <Badge variant="success" className="px-3 py-1 font-bold">
-                        Verified & Active
+                        {t('student.certificates.verifiedActiveBadge')}
                       </Badge>
                       <span className="text-xs font-mono text-slate-500">
                         ID: <strong className="text-slate-800 dark:text-slate-200">{cert.certificate_number}</strong>
@@ -285,18 +288,18 @@ export const Certificates: React.FC = () => {
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <GraduationCap className="w-5 h-5 text-emerald-600" />
-            <span>Course Certification Tracks & Progress</span>
+            <span>{t('student.certificates.tracksHeading')}</span>
           </h2>
           <span className="text-xs text-slate-400 font-medium">
-            100% Course Completion required for Certification
+            {t('student.certificates.completionReqHint')}
           </span>
         </div>
 
         {courseEligibilities.length === 0 ? (
           <Card className="p-8 text-center text-xs text-slate-500 space-y-3">
-            <p>You have not enrolled in any courses yet.</p>
+            <p>{t('student.certificates.noEnrolledCourses')}</p>
             <Link to="/student/available-courses">
-              <Button variant="primary" size="sm">Explore Available Courses</Button>
+              <Button variant="primary" size="sm">{t('student.certificates.exploreAvailableBtn')}</Button>
             </Link>
           </Card>
         ) : (
@@ -311,7 +314,7 @@ export const Certificates: React.FC = () => {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
                     <div>
                       <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">
-                        Course Certification Track
+                        {t('student.certificates.trackTag')}
                       </span>
                       <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
                         {(() => {
@@ -323,17 +326,20 @@ export const Certificates: React.FC = () => {
 
                     <div>
                       {elig.already_issued ? (
-                        <Badge variant="success">Certificate Active & Issued</Badge>
+                        <Badge variant="success">{t('student.certificates.certActiveIssued')}</Badge>
                       ) : elig.is_eligible ? (
                         <Badge variant="brand" className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                          {elig.status_label || 'Eligible'} — Pending Admin Issuance
+                          {t('student.certificates.eligiblePendingIssuance', { label: getLocalizedEligibilityLabel(elig.status_label || 'Eligible', t) })}
                         </Badge>
                       ) : (
                         <Badge variant="outline">
-                          {elig.status_label ||
-                            (elig.sessions_completed && !elig.exams_satisfied
-                              ? 'Pending: pass the examination'
-                              : 'Pending: complete all modules')}
+                          {getLocalizedEligibilityLabel(
+                            elig.status_label ||
+                              (elig.sessions_completed && !elig.exams_satisfied
+                                ? 'Pending: pass the examination'
+                                : 'Pending: complete all modules'),
+                            t
+                          )}
                         </Badge>
                       )}
                     </div>
@@ -344,7 +350,7 @@ export const Certificates: React.FC = () => {
                     {/* Sessions */}
                     <div className="p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">1. All Sessions</span>
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{t('student.certificates.step1Sessions')}</span>
                         {elig.sessions_completed || sessionPct >= 100 ? (
                           <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                         ) : (
@@ -353,14 +359,14 @@ export const Certificates: React.FC = () => {
                       </div>
                       <ProgressBar value={sessionPct} size="sm" />
                       <p className="text-[11px] text-slate-500">
-                        {elig.completed_sessions} of {elig.total_sessions} completed ({sessionPct}%)
+                        {t('student.certificates.sessionsProgress', { done: elig.completed_sessions, total: elig.total_sessions, pct: sessionPct })}
                       </p>
                     </div>
 
                     {/* Assignments */}
                     <div className="p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">2. Assignments</span>
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{t('student.certificates.step2Assignments')}</span>
                         {elig.assignments_satisfied ? (
                           <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                         ) : (
@@ -368,15 +374,15 @@ export const Certificates: React.FC = () => {
                         )}
                       </div>
                       <p className="text-xs font-semibold text-slate-900 dark:text-white pt-1">
-                        {elig.assignments_satisfied ? 'Passed & Submitted' : 'Assignments Pending'}
+                        {elig.assignments_satisfied ? t('student.certificates.passedSubmitted') : t('student.certificates.assignmentsPending')}
                       </p>
-                      <p className="text-[11px] text-slate-500">Course practical tasks</p>
+                      <p className="text-[11px] text-slate-500">{t('student.certificates.practicalTasksSub')}</p>
                     </div>
 
                     {/* Exam */}
                     <div className="p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">3. Examination</span>
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{t('student.certificates.step3Exam')}</span>
                         {elig.exams_satisfied ? (
                           <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                         ) : (
@@ -384,28 +390,28 @@ export const Certificates: React.FC = () => {
                         )}
                       </div>
                       <p className="text-xs font-semibold text-slate-900 dark:text-white pt-1">
-                        {elig.exams_satisfied ? 'Exam Cleared / Not Required' : 'Exam Pending'}
+                        {elig.exams_satisfied ? t('student.certificates.examCleared') : t('student.certificates.examPending')}
                       </p>
-                      <p className="text-[11px] text-slate-500">Final evaluation</p>
+                      <p className="text-[11px] text-slate-500">{t('student.certificates.finalEvalSub')}</p>
                     </div>
                   </div>
 
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                     <Link to={`/student/courses/${elig.courseId}`}>
                       <Button variant="outline" size="sm">
-                        Go to Course Learning
+                        {t('student.certificates.goToLearningBtn')}
                       </Button>
                     </Link>
 
                     {elig.already_issued ? (
                       <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4" />
-                        Your certificate has been issued and is available above.
+                        {t('student.certificates.issuedAboveMsg')}
                       </p>
                     ) : elig.is_eligible ? (
                       <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                         <Award className="w-4 h-4" />
-                        All course requirements completed. Pending administrator issuance.
+                        {t('student.certificates.pendingIssuanceMsg')}
                       </p>
                     ) : null}
                   </div>

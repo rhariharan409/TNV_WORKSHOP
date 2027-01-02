@@ -139,7 +139,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
           department: r.department,
           yearOfStudy: r.yearOfStudy,
           status: 'failed',
-          reason: r.reason || 'Validation failed',
+          reason: r.reason || t('admin.bulkAdd.reasonFallback'),
         })
       );
 
@@ -153,16 +153,16 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
       });
 
       if (serverRes.addedCount > 0 && combinedFailed.length === 0) {
-        showToast(`Created ${serverRes.addedCount} student account(s) successfully.`, 'success', 5000);
+        showToast(t('admin.bulkAdd.toastAllSuccess', { count: serverRes.addedCount }), 'success', 5000);
       } else if (serverRes.addedCount > 0) {
         showToast(
-          `Added ${serverRes.addedCount} student(s); ${combinedFailed.length} row(s) skipped/failed.`,
+          t('admin.bulkAdd.toastPartialSuccess', { added: serverRes.addedCount, failed: combinedFailed.length }),
           'warning',
           6000
         );
       } else {
         showToast(
-          `No new students created (${combinedFailed.length} failed/skipped).`,
+          t('admin.bulkAdd.toastNoneAdded', { failed: combinedFailed.length }),
           'warning',
           6000
         );
@@ -172,7 +172,7 @@ export const BulkAddStudentsModal: React.FC<BulkAddStudentsModalProps> = ({
         await onCompleted();
       }
     } catch (err: any) {
-      const msg = err?.message || 'Bulk student creation failed.';
+      const msg = err?.message || t('admin.bulkAdd.toastFailed');
       setParseError(msg);
       showToast(msg, 'error', 6000);
     } finally {

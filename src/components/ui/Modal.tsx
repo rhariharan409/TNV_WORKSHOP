@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { useLanguage } from '../../context/LanguageContext';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -21,6 +22,7 @@ export const Modal: React.FC<ModalProps> = ({
   footer,
   maxWidth = 'md',
 }) => {
+  const { t } = useLanguage();
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) onClose();
@@ -71,7 +73,7 @@ export const Modal: React.FC<ModalProps> = ({
           <button
             onClick={onClose}
             className="min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 w-11 h-11 lg:w-9 lg:h-9 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-700 dark:text-slate-300 flex items-center justify-center transition-all focus:outline-none"
-            aria-label="Close dialog"
+            aria-label={t('ui.closeDialog')}
           >
             <X className="w-4 h-4" />
           </button>

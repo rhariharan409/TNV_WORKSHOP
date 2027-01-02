@@ -2,7 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { localizeCourse, localizeExamination, getLocalizedEligibilityLabel } from '../../lib/localization';
+import {
+  formatLocalizedCourseDuration,
+  getLocalizedCategoryLabel,
+  getLocalizedEligibilityLabel,
+  getLocalizedLevelLabel,
+  localizeCourse,
+  localizeExamination,
+} from '../../lib/localization';
 import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
 import {
@@ -23,7 +30,6 @@ import {
 } from '../../types/database';
 import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboardModal';
 import { formatCurrency, formatDate, cn, getCardAccent } from '../../lib/utils';
-import { formatCourseDurationDisplay } from '../../lib/courseUtils';
 import { courseHasModules } from '../../lib/gradingUtils.js';
 import { buildCertificateDataFromRecord, downloadCertificate } from '../../lib/certificateGenerator';
 import {
@@ -351,7 +357,7 @@ export const StudentDashboard: React.FC = () => {
 
       {/* 3. DYNAMIC METRICS WITH GREEN & YELLOW ACCENT BORDERS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <Card accent="green" className="p-5 space-y-2">
+        <Card accent="green" className="hover-card p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               {t('student.dashboard.enrolledCourses')}
@@ -371,7 +377,7 @@ export const StudentDashboard: React.FC = () => {
           </p>
         </Card>
 
-        <Card accent="yellow" className="p-5 space-y-2">
+        <Card accent="yellow" className="hover-card p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               {t('student.dashboard.overallProgress')}
@@ -387,7 +393,7 @@ export const StudentDashboard: React.FC = () => {
           <p className="text-[11px] text-slate-400">{t('student.dashboard.sessionsCompletedCount', { count: metrics.completedSessions })}</p>
         </Card>
 
-        <Card accent="green" className="p-5 space-y-2">
+        <Card accent="green" className="hover-card p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               {t('student.dashboard.pendingTasks')}
@@ -409,7 +415,7 @@ export const StudentDashboard: React.FC = () => {
           </p>
         </Card>
 
-        <Card accent="yellow" className="p-5 space-y-2">
+        <Card accent="yellow" className="hover-card p-5 space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               {t('student.dashboard.certificatesCard')}
@@ -457,7 +463,7 @@ export const StudentDashboard: React.FC = () => {
                   <Card
                     key={enr.id}
                     className={cn(
-                      "p-5 space-y-4 hover:border-slate-300 dark:hover:border-slate-700 transition-all",
+                      "hover-card p-5 space-y-4",
                       accent.topBorder
                     )}
                   >
@@ -465,10 +471,10 @@ export const StudentDashboard: React.FC = () => {
                       <div>
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 dark:bg-brand-950/50 dark:text-brand-300 uppercase">
-                            {c?.category || 'Development'}
+                            {getLocalizedCategoryLabel(c?.category || 'Development', t)}
                           </span>
                           <span className="text-[10px] font-semibold text-slate-400 capitalize">
-                            {c?.level || 'All Levels'}
+                            {getLocalizedLevelLabel(c?.level, t)}
                           </span>
                         </div>
                         <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -566,7 +572,7 @@ export const StudentDashboard: React.FC = () => {
                           </p>
                         </div>
                         <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
-                          <span className="text-[11px] text-slate-400 font-medium">{formatCourseDurationDisplay(c, t('common.flexible'))}</span>
+                          <span className="text-[11px] text-slate-400 font-medium">{formatLocalizedCourseDuration(c, t('common.flexible'), t)}</span>
                           <Link to={c.is_paid ? `/student/courses/${c.id}/enroll` : '/student/available-courses'}>
                             <Button variant="primary" size="sm" className="text-xs font-bold">
                               {c.is_paid ? `Pay ₹${c.price || 0}` : t('student.courses.enrollNow')}
@@ -629,7 +635,7 @@ export const StudentDashboard: React.FC = () => {
                             <span className="text-[10px] font-bold text-brand-600">{t('student.dashboard.upcoming')}</span>
                           )}
                           <span className="text-[10px] font-semibold text-slate-400">
-                            {ls.course?.title || 'Live Session'}
+                            {ls.course?.title || t('student.dashboard.liveSessionFallback')}
                           </span>
                         </div>
                         <h4 className="font-bold text-sm text-slate-900 dark:text-white">{ls.title}</h4>
@@ -647,7 +653,7 @@ export const StudentDashboard: React.FC = () => {
                             onClick={async () => {
                               if (!isSafeJoinableMeetingUrl(ls.meeting_link)) {
                                 showToast(
-                                  'Meeting link is missing or invalid. Please contact your instructor.',
+                                  t('student.dashboard.errInvalidMeetingLink'),
                                   'error',
                                   5000
                                 );
@@ -658,7 +664,7 @@ export const StudentDashboard: React.FC = () => {
                                   await dataProvider.logLiveSessionJoin(ls.id, user.id);
                                 } catch (err) {
                                   showToast(
-                                    formatLiveSessionError(err, 'Could not log live session join.'),
+                                    formatLiveSessionError(err, t('student.dashboard.errLogJoinFailed')),
                                     'warning',
                                     5000
                                   );

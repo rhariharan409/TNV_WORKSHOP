@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedCategoryLabel } from '../../lib/localization';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Assignment, Course, AssignmentSubmission } from '../../types/database';
@@ -62,7 +63,7 @@ export const AdminAssignments: React.FC = () => {
     try {
       const [aList, cList, sList] = await Promise.all([
         dataProvider.getAssignments(undefined, adminId),
-        dataProvider.getCourses({ adminId }),
+        dataProvider.getCourses({ adminId, deliveryMode: 'all' }),
         dataProvider.getAssignmentSubmissions(undefined, undefined, adminId),
       ]);
       setAssignments(aList);
@@ -112,21 +113,21 @@ export const AdminAssignments: React.FC = () => {
       setDescription('');
       setInstructions('');
       await loadData();
-      alert('Assignment successfully created and published for enrolled students!');
+      alert(t('staff.assignments.alertCreated'));
     } catch (err: any) {
-      alert(`Failed to create assignment: ${err.message}`);
+      alert(t('staff.assignments.alertCreateFailed', { error: err.message }));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleDeleteAssignment = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this assignment?')) return;
+    if (!confirm(t('staff.assignments.confirmDelete'))) return;
     try {
       await dataProvider.deleteAssignment(id);
       await loadData();
     } catch (err: any) {
-      alert(`Delete failed: ${err.message}`);
+      alert(t('staff.assignments.alertDeleteFailed', { error: err.message }));
     }
   };
 
@@ -145,7 +146,7 @@ export const AdminAssignments: React.FC = () => {
       setActiveSub(null);
       await loadData();
     } catch (err: any) {
-      alert(`Grading failed: ${err.message}`);
+      alert(t('staff.assignments.alertGradeFailed', { error: err.message }));
     } finally {
       setIsGrading(false);
     }
@@ -231,7 +232,7 @@ export const AdminAssignments: React.FC = () => {
                         <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-400 flex items-center justify-center font-bold text-sm shrink-0 border border-brand-100 dark:border-brand-900/50">
                           <BookOpen className="w-5 h-5" />
                         </div>
-                        <Badge variant="brand">{c.category || 'Workshop'}</Badge>
+                        <Badge variant="brand">{getLocalizedCategoryLabel(c.category, t)}</Badge>
                       </div>
 
                       <div>
@@ -320,7 +321,7 @@ export const AdminAssignments: React.FC = () => {
             <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Badge variant="brand">{selectedCourse?.category || 'Workshop'}</Badge>
+                  <Badge variant="brand">{getLocalizedCategoryLabel(selectedCourse?.category, t)}</Badge>
                   <span className="text-xs text-slate-400">
                     {t('admin.reports.instructorPrefix', { name: selectedCourse?.instructor_name || t('role.admin') })}
                   </span>
@@ -430,7 +431,7 @@ export const AdminAssignments: React.FC = () => {
                       </tr>
                     ) : (
                       courseSubmissions.map((s) => (
-                        <tr key={s.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+                        <tr key={s.id} className="hover-row">
                           <td className="py-3.5 px-4">
                             <span className="font-bold text-slate-900 dark:text-white block">
                               {s.student?.full_name || t('common.student')}

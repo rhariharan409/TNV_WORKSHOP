@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
+import { useLanguage } from '../../context/LanguageContext';
 
 export interface ProgressBarProps {
   value: number; // 0 to 100
@@ -18,6 +19,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   size = 'md',
   variant = 'brand',
 }) => {
+  const { t } = useLanguage();
   const safeMax = Number.isFinite(Number(max)) && Number(max) > 0 ? Number(max) : 100;
   const safeValue = Number.isFinite(Number(value)) ? Number(value) : 0;
   const percentage = Math.min(Math.max(Math.round((safeValue / safeMax) * 100), 0), 100);
@@ -38,7 +40,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
     <div className={cn('w-full', className)}>
       {showLabel && (
         <div className="flex justify-between items-center mb-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
-          <span>Progress</span>
+          <span>{t('ui.progress')}</span>
           <span>{percentage}%</span>
         </div>
       )}

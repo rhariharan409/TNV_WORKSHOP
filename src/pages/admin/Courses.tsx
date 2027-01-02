@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { localizeCourse } from '../../lib/localization';
+import { getLocalizedCategoryLabel, localizeCourse } from '../../lib/localization';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course } from '../../types/database';
+import { LOGO_MARK } from '../../config/brand';
 import { formatDate, cn, getCardAccent } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -59,7 +60,7 @@ export const AdminCourses: React.FC = () => {
     const isSuperAdmin = isFullAdmin;
     const adminId = isRestrictedAdmin ? user.id : undefined;
     const [cList, eList] = await Promise.all([
-      dataProvider.getCourses({ adminId, isSuperAdmin }),
+      dataProvider.getCourses({ adminId, isSuperAdmin, deliveryMode: 'all' }),
       dataProvider.getExaminations(undefined, adminId, true),
     ]);
     setCourses(cList);
@@ -98,26 +99,26 @@ export const AdminCourses: React.FC = () => {
             }
           }
         } catch {}
-        showNotification(`"${course.title}" published! Placed into Published Courses section.`);
+        showNotification(t('admin.courses.bannerPublished', { title: course.title }));
         switchTab('published');
       }
       await loadData();
     } catch (err: any) {
-      alert(`Error updating publication status: ${err.message}`);
+      alert(t('admin.courses.alertTogglePublishErr', { error: err.message }));
     } finally {
       setActionLoading(null);
     }
   };
 
   const handleDeleteCourse = async (id: string, title: string) => {
-    if (confirm(`Are you sure you want to delete "${title}"? All associated modules and sessions will be removed permanently.`)) {
+    if (confirm(t('admin.courses.confirmDeleteCourse', { title }))) {
       setActionLoading(id);
       try {
         await dataProvider.deleteCourse(id);
-        showNotification(`"${title}" deleted successfully.`);
+        showNotification(t('admin.courses.bannerDeleted', { title }));
         await loadData();
       } catch (err: any) {
-        alert(`Error deleting course: ${err.message}`);
+        alert(t('admin.courses.alertDeleteCourseErr', { error: err.message }));
       } finally {
         setActionLoading(null);
       }
@@ -270,7 +271,7 @@ export const AdminCourses: React.FC = () => {
               <Card
                 key={course.id}
                 className={cn(
-                  "overflow-hidden flex flex-col justify-between border-slate-200 dark:border-slate-800 shadow-sm hover:border-brand-green/40 transition-all",
+                  "hover-card overflow-hidden flex flex-col justify-between border-slate-200 dark:border-slate-800 shadow-sm",
                   accent.topBorder
                 )}
               >
@@ -279,7 +280,7 @@ export const AdminCourses: React.FC = () => {
                     <img
                       src={
                         course.thumbnail_url ||
-                        '/tnv-logo.png'
+                        LOGO_MARK
                       }
                       alt={course.title}
                       className="w-full h-full object-contain max-h-40 transition-transform duration-300 hover:scale-105"
@@ -294,7 +295,7 @@ export const AdminCourses: React.FC = () => {
                     </div>
                     {course.category && (
                       <div className="absolute bottom-3 left-3 bg-slate-900/80 backdrop-blur-sm px-2.5 py-1 rounded-lg text-white font-bold text-[11px]">
-                        {course.category}
+                        {getLocalizedCategoryLabel(course.category, t)}
                       </div>
                     )}
                   </div>
@@ -376,7 +377,7 @@ export const AdminCourses: React.FC = () => {
                         onClick={() => handleDeleteCourse(course.id, course.title)}
                         disabled={isProcessing}
                         className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors border border-rose-200 dark:border-rose-900"
-                        title="Delete course"
+                        title={t('admin.courses.titleDeleteCourse')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

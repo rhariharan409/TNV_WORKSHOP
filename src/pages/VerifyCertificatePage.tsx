@@ -8,6 +8,7 @@ import {
   CERTIFICATE_DEFAULT_SIGNATORY_NAME,
   CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
   downloadCertificate,
+  formatBatchCertificateDateRange,
   type CertificateData,
   type CertificateLayout,
 } from '../lib/certificateGenerator';
@@ -15,10 +16,13 @@ import { CertificateRenderer } from '../components/certificates/CertificateRende
 import { Button } from '../components/ui/Button';
 import { Card, CardContent } from '../components/ui/Card';
 import { Award, CheckCircle2, XCircle, Download, Search, ShieldCheck } from 'lucide-react';
+import { CERT_ORGANIZATION_NAME, SITE_NAME } from '../config/brand';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export const VerifyCertificatePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { t } = useLanguage();
+  usePageTitle(t('verify.title'));
   const [searchId, setSearchId] = useState(id || '');
   const [verifiedCert, setVerifiedCert] = useState<any>(null);
   const [searched, setSearched] = useState(false);
@@ -56,28 +60,50 @@ export const VerifyCertificatePage: React.FC = () => {
     }
   };
 
-  const buildVerifiedCertificateData = (cert: any): CertificateData => ({
-    studentName: cert.student_name || 'Enrolled Student',
-    collegeName: cert.college_name || 'TNV Workshop Academy',
-    department: cert.department || '',
-    workshopTitle: cert.course_title || cert.workshop_title || 'TNV Workshop Program',
-    certificateNumber: cert.certificate_number,
-    completionDate: cert.completion_date || cert.issue_date,
-    issueDate: cert.issue_date,
-    overallScore:
-      cert.overall_score !== undefined && cert.overall_score !== null
-        ? cert.overall_score
-        : undefined,
-    grade: cert.grade || undefined,
-    signatoryName: cert.signatory_name || CERTIFICATE_DEFAULT_SIGNATORY_NAME,
-    signatoryTitle: cert.signatory_title || CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
-    signatureImageUrl: cert.signature_image_url || null,
-    badgeTitle: cert.badge_title || CERTIFICATE_DEFAULT_BADGE_TITLE,
-    layout: (cert.layout || 'classic') as CertificateLayout,
-    place: cert.place ?? null,
-    isForceIssued: Boolean(cert.is_force_issued),
-    templateFilePath: cert.file_path ?? null,
-  });
+  const buildVerifiedCertificateData = (cert: any): CertificateData => {
+    const batchDateRange =
+      cert.batch_starts_on && cert.batch_ends_on
+        ? formatBatchCertificateDateRange(
+            cert.batch_starts_on,
+            cert.batch_ends_on,
+            cert.batch_timezone || 'Asia/Kolkata'
+          )
+        : null;
+    const creditsScore =
+      cert.batch_id && cert.credits_earned !== undefined && cert.credits_earned !== null
+        ? `${Number(cert.credits_earned)}${
+            cert.pass_credits !== undefined && cert.pass_credits !== null
+              ? ` (Pass: ${Number(cert.pass_credits)})`
+              : ''
+          }`
+        : null;
+
+    return {
+      studentName: cert.student_name || 'Enrolled Student',
+      collegeName: cert.college_name || CERT_ORGANIZATION_NAME,
+      department: cert.department || '',
+      workshopTitle: cert.course_title || cert.workshop_title || `${SITE_NAME} Program`,
+      certificateNumber: cert.certificate_number,
+      completionDate: cert.completion_date || cert.issue_date,
+      issueDate: cert.issue_date,
+      overallScore:
+        cert.overall_score !== undefined && cert.overall_score !== null
+          ? cert.overall_score
+          : undefined,
+      grade: cert.grade || undefined,
+      signatoryName: cert.signatory_name || CERTIFICATE_DEFAULT_SIGNATORY_NAME,
+      signatoryTitle: cert.signatory_title || CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
+      signatureImageUrl: cert.signature_image_url || null,
+      badgeTitle: cert.badge_title || CERTIFICATE_DEFAULT_BADGE_TITLE,
+      layout: (cert.layout || 'classic') as CertificateLayout,
+      place: cert.place ?? null,
+      batchName: cert.batch_name ?? null,
+      batchDateRange,
+      creditsScore,
+      isForceIssued: Boolean(cert.is_force_issued),
+      templateFilePath: cert.file_path ?? null,
+    };
+  };
 
   const handleDownloadPDF = async () => {
     if (!verifiedCert) return;
@@ -162,9 +188,24 @@ export const VerifyCertificatePage: React.FC = () => {
                   <div className="sm:col-span-2 min-w-0">
                     <span className="text-slate-500 block">{t('verify.courseProgramTitle')}</span>
                     <span className="font-bold text-brand-600 dark:text-brand-400 text-sm break-words">
-                      {verifiedCert.course_title || verifiedCert.workshop_title || 'TNV Workshop Curriculum'}
+                      {verifiedCert.course_title || verifiedCert.workshop_title || `${SITE_NAME} Curriculum`}
                     </span>
                   </div>
+                  {verifiedCert.batch_name && (
+                    <div className="sm:col-span-2 min-w-0">
+                      <span className="text-slate-500 block">Cohort Batch</span>
+                      <span className="font-bold text-slate-900 dark:text-white text-sm break-words">
+                        {verifiedCert.batch_name}
+                        {verifiedCert.batch_starts_on && verifiedCert.batch_ends_on
+                          ? ` (${formatBatchCertificateDateRange(
+                              verifiedCert.batch_starts_on,
+                              verifiedCert.batch_ends_on,
+                              verifiedCert.batch_timezone || 'Asia/Kolkata'
+                            )})`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
                   {((verifiedCert.overall_score !== undefined && verifiedCert.overall_score !== null) ||
                   verifiedCert.grade) ? (
                     <div>

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import { Logo } from '../common/Logo';
 import {
   computePalmLeafDimensions,
   paginatePalmLeafPagesForMobile,
@@ -41,6 +43,7 @@ const LEAF_BASE_STYLE: React.CSSProperties = {
 };
 
 export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '' }) => {
+  const { t } = useLanguage();
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
   );
@@ -329,16 +332,20 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
             {page.isCover ? (
               <div className="my-auto flex items-center gap-3 sm:gap-4 py-1">
                 {page.logoSrc && (
-                  <div
-                    className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-white p-1.5 border-2 shadow-xs shrink-0 flex items-center justify-center"
-                    style={{ borderColor: 'var(--leaf-frame)' }}
-                  >
-                    <img
-                      src={page.logoSrc}
+                  <>
+                    <Logo
+                      variant="mark"
+                      size="lg"
                       alt={page.logoAlt || 'Tamil Nadu Volunteers Logo'}
-                      className="w-full h-full object-contain rounded-full"
+                      className="hidden sm:inline-flex"
                     />
-                  </div>
+                    <Logo
+                      variant="mark"
+                      size="md"
+                      alt={page.logoAlt || 'Tamil Nadu Volunteers Logo'}
+                      className="sm:hidden"
+                    />
+                  </>
                 )}
                 <div className="min-w-0 space-y-1">
                   <h2
@@ -395,10 +402,10 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
               style={{ borderColor: 'var(--leaf-frame)' }}
             >
               <span className="truncate" style={ENGRAVED_TEXT_STYLE}>
-                Tamil Nadu Volunteers
+                {t('book.orgSubtitle')}
               </span>
               <span className="shrink-0 tracking-normal" style={ENGRAVED_TEXT_STYLE}>
-                Learn &middot; Serve
+                {t('book.learnServe')}
               </span>
             </div>
           </div>
@@ -450,8 +457,8 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
     <div
       className={`w-full flex flex-col items-center gap-4 focus:outline-none overflow-x-clip ${className}`}
       role="region"
-      aria-roledescription="palm-leaf manuscript"
-      aria-label="TNV Workshop palm-leaf manuscript"
+      aria-roledescription={t('book.ariaManuscript')}
+      aria-label={t('palmBook.ariaLabel')}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onMouseEnter={() => setIsPaused(true)}
@@ -471,7 +478,7 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
           className="relative w-full lg:h-[280px] cursor-pointer"
           style={bundleHeightStyle}
           onClick={handleLeafTap}
-          title="Tap palm leaf to turn to the next page"
+          title={t('book.tapLeafTitle')}
         >
           {/* Underlying Stacked Leaf Edges */}
           <div
@@ -586,7 +593,7 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
             handlePrev();
           }}
           disabled={isTurning}
-          aria-label="Previous leaf"
+          aria-label={t('palmBook.prevLeaf')}
           className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-white/15 hover:bg-brand-yellow text-white hover:text-slate-950 border border-white/50 transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
         >
           <ChevronLeft className="w-5 h-5" />
@@ -606,7 +613,7 @@ export const PalmLeafBook: React.FC<PalmLeafBookProps> = ({ pages, className = '
             handleNext();
           }}
           disabled={isTurning}
-          aria-label="Next leaf"
+          aria-label={t('palmBook.nextLeaf')}
           className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-white/15 hover:bg-brand-yellow text-white hover:text-slate-950 border border-white/50 transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
         >
           <ChevronRight className="w-5 h-5" />

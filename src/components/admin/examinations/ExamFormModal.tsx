@@ -103,19 +103,19 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
 
     const dur = parseInt(duration, 10);
     if (isNaN(dur) || dur < 5) {
-      setErrorMsg('Duration minutes must be at least 5 minutes.');
+      setErrorMsg(t('admin.examForm.errDurationMin'));
       return;
     }
 
     const passPct = parseInt(passingPercentage, 10);
     if (isNaN(passPct) || passPct < 1 || passPct > 100) {
-      setErrorMsg('Passing percentage must be between 1% and 100%.');
+      setErrorMsg(t('admin.examForm.errPassPct'));
       return;
     }
 
     const maxAtt = parseInt(maxAttempts, 10);
     if (isNaN(maxAtt) || maxAtt < 1) {
-      setErrorMsg('Max attempts must be at least 1.');
+      setErrorMsg(t('admin.examForm.errMaxAttempts'));
       return;
     }
 
@@ -129,12 +129,12 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
     if (!windowValidation.valid) {
       setStartWindowError(windowValidation.startError);
       setEndWindowError(windowValidation.endError);
-      setErrorMsg(windowValidation.generalError || 'Invalid exam schedule dates.');
+      setErrorMsg(windowValidation.generalError || t('admin.examForm.errInvalidSchedule'));
       return;
     }
 
     if (isPublished && questionsCount === 0) {
-      setErrorMsg('Add questions first before publishing.');
+      setErrorMsg(t('admin.examForm.errAddQuestionsFirst'));
       return;
     }
 
@@ -186,8 +186,8 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={exam ? 'Edit Examination Settings' : 'Create New Examination (Draft)'}
-      description="Configure duration, passing score, schedule dates, and attempt settings"
+      title={exam ? t('admin.examModal.editTitle') : t('admin.examModal.createTitle')}
+      description={t('admin.examModal.modalDesc')}
       maxWidth="2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -214,15 +214,17 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Select
-            label="Target Course *"
+            label={t('admin.examModal.targetCourseLabel')}
             value={courseId}
             onChange={(e) => setCourseId(e.target.value)}
             options={courses.map((c) => ({ value: c.id, label: c.title }))}
           />
 
           <Input
-            label={`Examination Title (${getLanguageMeta(authoringLanguage).nativeName}) *`}
-            placeholder={authoringLanguage !== 'en' && title.trim() ? title : 'e.g. Final Course Exam'}
+            label={t('admin.examModal.titleLabel', { lang: getLanguageMeta(authoringLanguage).nativeName })}
+            placeholder={
+              authoringLanguage !== 'en' && title.trim() ? title : t('admin.examModal.titlePlaceholder')
+            }
             value={
               authoringLanguage === 'en'
                 ? title
@@ -240,7 +242,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
         </div>
 
         <Textarea
-          label={`Description (${getLanguageMeta(authoringLanguage).nativeName})`}
+          label={t('admin.examModal.descLabel', { lang: getLanguageMeta(authoringLanguage).nativeName })}
           rows={2}
           value={
             authoringLanguage === 'en'
@@ -257,12 +259,12 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
           placeholder={
             authoringLanguage !== 'en' && description.trim()
               ? description
-              : 'Short overview of what the exam assesses...'
+              : t('admin.examModal.descPlaceholder')
           }
         />
 
         <Textarea
-          label={`Candidate Instructions & Rules (${getLanguageMeta(authoringLanguage).nativeName})`}
+          label={t('admin.examModal.instructionsLabel', { lang: getLanguageMeta(authoringLanguage).nativeName })}
           rows={3}
           value={
             authoringLanguage === 'en'
@@ -279,13 +281,13 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
           placeholder={
             authoringLanguage !== 'en' && instructions.trim()
               ? instructions
-              : 'Enter rules displayed to students before starting...'
+              : t('admin.examModal.instructionsPlaceholder')
           }
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Input
-            label="Duration (Min 5) *"
+            label={t('admin.examModal.durationLabel')}
             type="number"
             min="5"
             value={duration}
@@ -293,7 +295,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
             required
           />
           <Input
-            label="Passing Percentage % *"
+            label={t('admin.examModal.passPctLabel')}
             type="number"
             min="1"
             max="100"
@@ -302,7 +304,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
             required
           />
           <Input
-            label="Max Attempts *"
+            label={t('admin.examModal.maxAttemptsLabel')}
             type="number"
             min="1"
             value={maxAttempts}
@@ -313,17 +315,17 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
           <DateTimePicker
-            label="Start Date & Time (Optional)"
+            label={t('admin.examModal.startDateLabel')}
             value={startWindow}
             onChange={(next) => {
               setStartWindow(next);
               setStartWindowError(undefined);
             }}
             error={startWindowError}
-            placeholder="Pick start date & time..."
+            placeholder={t('admin.examModal.startDatePlaceholder')}
           />
           <DateTimePicker
-            label="End Date & Time (Optional)"
+            label={t('admin.examModal.endDateLabel')}
             value={endWindow}
             minDate={startWindow.date || undefined}
             onChange={(next) => {
@@ -331,13 +333,13 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
               setEndWindowError(undefined);
             }}
             error={endWindowError}
-            placeholder="Pick deadline date & time..."
+            placeholder={t('admin.examModal.endDatePlaceholder')}
           />
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
           <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-            Exam Rules & Review Settings
+            {t('admin.examModal.rulesHeading')}
           </span>
 
           <label className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 font-semibold cursor-pointer">
@@ -347,7 +349,7 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
               onChange={(e) => setShuffleQuestions(e.target.checked)}
               className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 w-4 h-4"
             />
-            <span>Shuffle questions order per student attempt (Default: ON)</span>
+            <span>{t('admin.examModal.shuffleLabel')}</span>
           </label>
 
           <label className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 font-semibold cursor-pointer">
@@ -357,17 +359,17 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
               onChange={(e) => setShowAnswerReview(e.target.checked)}
               className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 w-4 h-4"
             />
-            <span>Show question-by-question answer review after submission (Default: OFF)</span>
+            <span>{t('admin.examModal.showReviewLabel')}</span>
           </label>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
           <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-            Publish Status
+            {t('admin.examModal.publishHeading')}
           </span>
 
           <span
-            title={questionsCount === 0 ? "Add questions first" : undefined}
+            title={questionsCount === 0 ? t('staff.exams.addQuestionsFirst') : undefined}
             className="inline-block"
           >
             <label
@@ -384,22 +386,22 @@ export const ExamFormModal: React.FC<ExamFormModalProps> = ({
                 onChange={(e) => setIsPublished(e.target.checked)}
                 className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 w-4 h-4 disabled:opacity-50"
               />
-              <span>Publish Examination (make visible to enrolled students)</span>
+              <span>{t('admin.examModal.publishLabel')}</span>
             </label>
           </span>
           {questionsCount === 0 && (
             <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
-              * Add questions first before publishing this exam.
+              {t('admin.examModal.addQFirstNote')}
             </p>
           )}
         </div>
 
         <div className={`${FORM_BUTTON_GROUP_CLASS} justify-end pt-4 border-t border-slate-100 dark:border-slate-800`}>
           <Button type="button" variant="outline" size="md" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button type="submit" variant="primary" size="md" isLoading={isSubmitting}>
-            {exam ? 'Save Changes' : 'Create Draft Exam'}
+            {exam ? t('admin.examModal.saveChangesBtn') : t('admin.examModal.createDraftBtn')}
           </Button>
         </div>
       </form>

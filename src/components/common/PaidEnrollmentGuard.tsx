@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Lock, Clock, CreditCard, AlertTriangle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, Payment } from '../../types/database';
 import { Card } from '../ui/Card';
@@ -17,6 +18,7 @@ const APPROVED_ENROLLMENT_STATUSES = new Set(['active', 'approved', 'completed',
 export const PaidEnrollmentGuard: React.FC<PaidEnrollmentGuardProps> = ({ children }) => {
   const { id: routeId } = useParams<{ id: string }>();
   const { user, role } = useAuth();
+  const { t } = useLanguage();
 
   const [isChecking, setIsChecking] = useState(true);
   const [isAllowed, setIsAllowed] = useState(false);
@@ -106,7 +108,7 @@ export const PaidEnrollmentGuard: React.FC<PaidEnrollmentGuardProps> = ({ childr
         <div className="flex flex-col items-center gap-3">
           <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#1b6b3a] border-t-transparent" />
           <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
-            Verifying Course Access...
+            {t('shared.paidGuard.verifyingAccess')}
           </p>
         </div>
       </div>
@@ -149,24 +151,24 @@ export const PaidEnrollmentGuard: React.FC<PaidEnrollmentGuardProps> = ({ childr
         <div className="space-y-2">
           <Badge variant={isPending || isAwaitingPayment ? 'warning' : isRejected ? 'destructive' : 'brand'}>
             {isPending
-              ? 'Under review'
+              ? t('status.under_review')
               : isRejected
-              ? 'Rejected'
+              ? t('status.rejected')
               : isAwaitingPayment
-              ? 'Awaiting payment'
-              : `Paid Course • ₹${course?.price || 0}`}
+              ? t('status.awaiting_proof')
+              : t('shared.paidGuard.paidCourseTag', { price: course?.price || 0 })}
           </Badge>
           <h1 className="text-xl font-black text-slate-900 dark:text-white">
-            {course?.title || 'Paid Course Locked'}
+            {course?.title || t('shared.paidGuard.paidCourseLocked')}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             {isPending
-              ? 'Your payment proof has been submitted and is currently awaiting administrative verification. Course content will unlock immediately once approved.'
+              ? t('shared.paidGuard.pendingBody')
               : isRejected
-              ? `Your previous payment proof was rejected${
-                  latestPayment?.rejection_reason ? `: "${latestPayment.rejection_reason}"` : '.'
-                } Please submit a valid payment proof to unlock access.`
-              : 'This is a paid course. Complete UPI payment and wait for approval to unlock lectures, materials, quizzes, and exams.'}
+              ? t('shared.paidGuard.rejectedBody', {
+                  reason: latestPayment?.rejection_reason ? ` ("${latestPayment.rejection_reason}")` : '',
+                })
+              : t('shared.paidGuard.unpaidBody')}
           </p>
         </div>
 
@@ -179,7 +181,9 @@ export const PaidEnrollmentGuard: React.FC<PaidEnrollmentGuardProps> = ({ childr
                 className="w-full bg-[#1b6b3a] hover:bg-[#14532d] text-white font-bold"
                 leftIcon={<CreditCard className="w-4 h-4" />}
               >
-                {isRejected ? `Resubmit Payment — ₹${course.price || 0}` : `Enroll & Pay ₹${course.price || 0}`}
+                {isRejected
+                  ? t('shared.paidGuard.resubmitBtn', { price: course.price || 0 })
+                  : t('shared.paidGuard.enrollPayBtn', { price: course.price || 0 })}
               </Button>
             </Link>
           )}
@@ -187,7 +191,7 @@ export const PaidEnrollmentGuard: React.FC<PaidEnrollmentGuardProps> = ({ childr
           {course && isPending && (
             <Link to={`/student/courses/${course.id}/enroll`}>
               <Button variant="outline" size="md" className="w-full font-bold">
-                View Course & Payment Status
+                {t('shared.paidGuard.viewStatusBtn')}
               </Button>
             </Link>
           )}
@@ -199,7 +203,7 @@ export const PaidEnrollmentGuard: React.FC<PaidEnrollmentGuardProps> = ({ childr
               className="w-full"
               leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
             >
-              Back to Available Courses
+              {t('shared.paidGuard.backCoursesBtn')}
             </Button>
           </Link>
         </div>

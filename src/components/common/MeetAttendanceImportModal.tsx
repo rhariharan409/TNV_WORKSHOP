@@ -17,6 +17,7 @@ import {
   downloadMeetAttendanceExcelTemplate,
 } from '../../lib/meetAttendanceParser';
 import { dataProvider } from '../../lib/dataProvider';
+import { useLanguage } from '../../context/LanguageContext';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -36,6 +37,7 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
   enrolledStudents,
   onImported,
 }) => {
+  const { t } = useLanguage();
   const [fileName, setFileName] = useState<string>('');
   const [parseResult, setParseResult] = useState<MeetAttendanceParseResult | null>(null);
   const [statusOverrides, setStatusOverrides] = useState<Record<string, AttendanceStatus>>({});
@@ -108,11 +110,11 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Import Google Meet Attendance"
+      title={t('shared.meetImport.modalTitle')}
       description={
         session
-          ? `Match Google Meet CSV or Excel report against students enrolled in "${session.title}".`
-          : 'Select a live session first.'
+          ? t('shared.meetImport.modalDesc', { session: session.title })
+          : t('shared.meetImport.selectSessionFirst')
       }
       maxWidth="xl"
     >
@@ -120,8 +122,8 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
         {/* Template Download & Formatting Instructions */}
         <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
           <div className="text-[11px] text-slate-600 dark:text-slate-300">
-            <span className="font-bold">Template Format:</span> Required:{' '}
-            <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700">Email</code>. Optional:{' '}
+            <span className="font-bold">{t('shared.meetImport.templateFormat')}</span> {t('shared.meetImport.requiredLabel')}{' '}
+            <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700">Email</code>. {t('shared.meetImport.optionalLabel')}{' '}
             <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700">Participant Name</code>,{' '}
             <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700">Duration</code>,{' '}
             <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700">Time Joined</code>.
@@ -134,7 +136,7 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
               onClick={() => downloadMeetAttendanceCSVTemplate()}
               leftIcon={<Download className="w-3.5 h-3.5" />}
             >
-              Download CSV Template
+              {t('shared.meetImport.downloadCsvTemplate')}
             </Button>
             <Button
               type="button"
@@ -143,7 +145,7 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
               onClick={() => downloadMeetAttendanceExcelTemplate()}
               leftIcon={<Download className="w-3.5 h-3.5" />}
             >
-              Download Excel Template
+              {t('shared.meetImport.downloadExcelTemplate')}
             </Button>
           </div>
         </div>
@@ -153,13 +155,13 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
           <FileSpreadsheet className="w-8 h-8 text-[#1b6b3a] mb-2" />
           <span className="font-bold text-slate-800 dark:text-white">
             {isParsing
-              ? 'Parsing Meet attendance report...'
+              ? t('shared.meetImport.parsing')
               : fileName
-              ? `Loaded: ${fileName} (click to replace)`
-              : 'Upload Google Meet CSV or Excel (.xlsx)'}
+              ? t('shared.meetImport.loadedFile', { file: fileName })
+              : t('shared.meetImport.uploadPrompt')}
           </span>
           <span className="text-[11px] text-slate-500 mt-1">
-            Matches participants by Email against enrolled students (max 5 MB). Legacy .xls files should be saved as .xlsx.
+            {t('shared.meetImport.uploadHint')}
           </span>
           <input
             type="file"
@@ -182,7 +184,7 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                 <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                  Total Participants
+                  {t('shared.meetImport.totalParticipants')}
                 </span>
                 <span className="text-lg font-black text-slate-900 dark:text-white">
                   {parseResult.totalRows}
@@ -190,7 +192,7 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
               </div>
               <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
                 <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400 block">
-                  Matched Students
+                  {t('shared.meetImport.matchedStudents')}
                 </span>
                 <span className="text-lg font-black text-emerald-800 dark:text-emerald-300">
                   {parseResult.matched.length}
@@ -198,7 +200,7 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
               </div>
               <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800">
                 <span className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-400 block">
-                  Row Errors &amp; Unmatched
+                  {t('shared.meetImport.unmatchedRows')}
                 </span>
                 <span className="text-lg font-black text-amber-800 dark:text-amber-300">
                   {parseResult.unmatched.length}
@@ -211,26 +213,26 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
               <div className="flex items-center justify-between">
                 <h4 className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Matched Enrolled Students ({parseResult.matched.length})</span>
+                  <span>{t('shared.meetImport.matchedHeading', { count: parseResult.matched.length })}</span>
                 </h4>
                 <span className="text-[11px] text-slate-400">
-                  Review or adjust status before saving
+                  {t('shared.meetImport.reviewAdjustHint')}
                 </span>
               </div>
 
               {parseResult.matched.length === 0 ? (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-500 text-center">
-                  No uploaded participant emails matched enrolled students in this course.
+                  {t('shared.meetImport.noneMatched')}
                 </div>
               ) : (
                 <div className="max-h-56 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 dark:bg-slate-800 text-[10px] uppercase font-bold text-slate-500 sticky top-0">
                       <tr>
-                        <th className="py-2 px-3">Student</th>
-                        <th className="py-2 px-3">Meet Email</th>
-                        <th className="py-2 px-3">Duration / Joined</th>
-                        <th className="py-2 px-3 text-right">Status to Save</th>
+                        <th className="py-2 px-3">{t('common.student')}</th>
+                        <th className="py-2 px-3">{t('shared.meetImport.colMeetEmail')}</th>
+                        <th className="py-2 px-3">{t('shared.meetImport.colDurationJoined')}</th>
+                        <th className="py-2 px-3 text-right">{t('shared.meetImport.colStatusToSave')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -257,10 +259,10 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
                                 }
                                 className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-bold text-slate-800 dark:text-slate-200"
                               >
-                                <option value="present">Present</option>
-                                <option value="late">Late</option>
-                                <option value="absent">Absent</option>
-                                <option value="excused">Excused</option>
+                                <option value="present">{t('instructor.attendance.present')}</option>
+                                <option value="late">{t('instructor.attendance.late')}</option>
+                                <option value="absent">{t('instructor.attendance.absent')}</option>
+                                <option value="excused">{t('instructor.attendance.excused')}</option>
                               </select>
                             </td>
                           </tr>
@@ -277,16 +279,16 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
               <div className="space-y-1.5">
                 <h4 className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 text-amber-600" />
-                  <span>Row-Wise Errors &amp; Unmatched Rows ({parseResult.unmatched.length} — skipped on save)</span>
+                  <span>{t('shared.meetImport.unmatchedHeading', { count: parseResult.unmatched.length })}</span>
                 </h4>
                 <div className="max-h-40 overflow-auto rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-amber-100/60 dark:bg-amber-950/50 text-[10px] uppercase font-bold text-amber-800 dark:text-amber-300 sticky top-0">
                       <tr>
-                        <th className="py-2 px-3">Row</th>
-                        <th className="py-2 px-3">Name</th>
-                        <th className="py-2 px-3">Email</th>
-                        <th className="py-2 px-3">Reason</th>
+                        <th className="py-2 px-3">{t('shared.meetImport.colRow')}</th>
+                        <th className="py-2 px-3">{t('shared.meetImport.colName')}</th>
+                        <th className="py-2 px-3">{t('shared.meetImport.colEmail')}</th>
+                        <th className="py-2 px-3">{t('shared.meetImport.colReason')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-amber-200/50 dark:divide-amber-900/40">
@@ -313,14 +315,14 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
         <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2 text-[11px] text-slate-500">
             <Users className="w-3.5 h-3.5" />
-            <span>{enrolledStudents.length} enrolled students eligible for matching</span>
+            <span>{t('shared.meetImport.eligibleCount', { count: enrolledStudents.length })}</span>
             {parseResult && parseResult.matched.length > 0 && (
               <StatusBadge status="present" />
             )}
           </div>
           <div className="flex items-center gap-2">
             <Button type="button" variant="outline" size="sm" onClick={handleClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -331,7 +333,9 @@ export const MeetAttendanceImportModal: React.FC<MeetAttendanceImportModalProps>
               onClick={handleSave}
               leftIcon={<Upload className="w-3.5 h-3.5" />}
             >
-              Save {parseResult ? `${parseResult.matched.length} Matched` : 'Attendance'}
+              {parseResult
+                ? t('shared.meetImport.saveMatched', { count: parseResult.matched.length })
+                : t('shared.meetImport.saveAttendance')}
             </Button>
           </div>
         </div>

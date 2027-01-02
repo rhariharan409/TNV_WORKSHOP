@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedCategoryLabel } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course } from '../../types/database';
 import { Card } from '../../components/ui/Card';
@@ -33,30 +35,25 @@ import { CourseGradesPanel } from '../../components/common/CourseGradesPanel';
 
 type TabKey = 'assignments' | 'submissions' | 'exams' | 'sessions' | 'materials' | 'students' | 'grades';
 
-interface TabItem {
-  key: TabKey;
-  label: string;
-  icon: React.ElementType;
-}
-
-const TABS: TabItem[] = [
-  { key: 'assignments', label: 'Assignments', icon: FileText },
-  { key: 'submissions', label: 'Submissions & Grading', icon: FileCheck2 },
-  { key: 'exams', label: 'Exams', icon: GraduationCap },
-  { key: 'grades', label: 'Grades', icon: Award },
-  { key: 'sessions', label: 'Sessions', icon: Video },
-  { key: 'materials', label: 'Materials', icon: FolderGit2 },
-  { key: 'students', label: 'Students', icon: Users },
+const TAB_CONFIG: Array<{ key: TabKey; labelKey: any; icon: React.ElementType }> = [
+  { key: 'assignments', labelKey: 'instructor.courseDetail.tabAssignments', icon: FileText },
+  { key: 'submissions', labelKey: 'instructor.courseDetail.tabSubmissions', icon: FileCheck2 },
+  { key: 'exams', labelKey: 'instructor.courseDetail.tabExams', icon: GraduationCap },
+  { key: 'grades', labelKey: 'instructor.courseDetail.tabGrades', icon: Award },
+  { key: 'sessions', labelKey: 'instructor.courseDetail.tabSessions', icon: Video },
+  { key: 'materials', labelKey: 'instructor.courseDetail.tabMaterials', icon: FolderGit2 },
+  { key: 'students', labelKey: 'instructor.courseDetail.tabStudents', icon: Users },
 ];
 
 export const InstructorCourseDetail: React.FC = () => {
   const { courseId } = useParams<{ courseId: string }>();
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const initialTab = (searchParams.get('tab') as TabKey) || 'assignments';
   const [activeTab, setActiveTab] = useState<TabKey>(
-    TABS.some((t) => t.key === initialTab) ? initialTab : 'assignments'
+    TAB_CONFIG.some((item) => item.key === initialTab) ? initialTab : 'assignments'
   );
 
   const [course, setCourse] = useState<Course | null>(null);
@@ -87,10 +84,10 @@ export const InstructorCourseDetail: React.FC = () => {
   if (!courseId) {
     return (
       <div className="p-8 text-center text-slate-500">
-        <p>No course ID provided.</p>
+        <p>{t('instructor.courseDetail.noCourseId')}</p>
         <Link to="/instructor/dashboard">
           <Button variant="outline" size="sm" className="mt-4">
-            Back to Dashboard
+            {t('instructor.courseDetail.backDashboard')}
           </Button>
         </Link>
       </div>
@@ -107,7 +104,7 @@ export const InstructorCourseDetail: React.FC = () => {
             className="inline-flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-[#1b6b3a] transition-colors w-fit"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Dashboard</span>
+            <span>{t('instructor.courseDetail.backDashboard')}</span>
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -118,7 +115,7 @@ export const InstructorCourseDetail: React.FC = () => {
               onClick={() => setIsLeaderboardOpen(true)}
               leftIcon={<Trophy className="w-3.5 h-3.5 text-amber-500" />}
             >
-              Leaderboard
+              {t('instructor.courseDetail.leaderboardBtn')}
             </Button>
             <span
               className={`text-xs font-bold px-3 py-1 rounded-full ${
@@ -127,17 +124,18 @@ export const InstructorCourseDetail: React.FC = () => {
                   : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
               }`}
             >
-              {course?.is_published ? 'Published Course' : 'Draft'}
+              {course?.is_published ? t('instructor.courseDetail.publishedCourse') : t('status.draft')}
             </span>
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-              {course?.category || 'Technical Workshop'}
+              {getLocalizedCategoryLabel(course?.category, t)}
             </span>
           </div>
         </div>
 
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-            {course?.title || (isLoading ? 'Loading Course...' : 'Course Management')}
+            {course?.title ||
+              (isLoading ? t('instructor.courseDetail.loadingCourse') : t('instructor.courseDetail.courseMgmt'))}
           </h1>
           {course?.description && (
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-3xl line-clamp-2">
@@ -151,9 +149,9 @@ export const InstructorCourseDetail: React.FC = () => {
           <CourseTabNav
             activeKey={activeTab}
             onSelect={(key) => handleTabChange(key as TabKey)}
-            items={TABS.map((tab) => ({
+            items={TAB_CONFIG.map((tab) => ({
               key: tab.key,
-              label: tab.label,
+              label: t(tab.labelKey),
               icon: tab.icon,
             }))}
           />

@@ -1,11 +1,26 @@
 import React, { useEffect, useRef } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { LANGUAGE_STORAGE_KEY, normalizeLanguageCode } from '../../lib/localization';
+import { TRANSLATIONS, TranslationKey } from '../../i18n/translations';
 import {
   APP_ERROR_EVENT,
   formatUserFriendlyError,
   GlobalErrorEventDetail,
 } from '../../lib/authSession';
+
+function getErrorBoundaryText(key: TranslationKey): string {
+  try {
+    const lang =
+      typeof window !== 'undefined'
+        ? normalizeLanguageCode(window.localStorage.getItem(LANGUAGE_STORAGE_KEY))
+        : 'en';
+    return TRANSLATIONS[lang][key] || TRANSLATIONS.en[key];
+  } catch {
+    return TRANSLATIONS.en[key];
+  }
+}
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -32,7 +47,7 @@ export class GlobalErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: formatUserFriendlyError(error, 'An unexpected UI error occurred.'),
+      errorMessage: formatUserFriendlyError(error, getErrorBoundaryText('errorBoundary.fallback')),
     };
   }
 
@@ -53,7 +68,7 @@ export class GlobalErrorBoundary extends React.Component<
               <AlertTriangle className="w-6 h-6" />
             </div>
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-              Something went wrong
+              {getErrorBoundaryText('errorBoundary.title')}
             </h2>
             <p className="text-sm text-gray-600 dark:text-gray-300 break-words">
               {this.state.errorMessage}
@@ -64,7 +79,7 @@ export class GlobalErrorBoundary extends React.Component<
                 onClick={this.handleReset}
                 className="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
               >
-                Try Again
+                {getErrorBoundaryText('errorBoundary.tryAgain')}
               </button>
               <button
                 type="button"
@@ -72,7 +87,7 @@ export class GlobalErrorBoundary extends React.Component<
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white"
               >
                 <RefreshCw className="w-4 h-4" />
-                Reload Page
+                {getErrorBoundaryText('errorBoundary.reload')}
               </button>
             </div>
           </div>
@@ -100,6 +115,7 @@ function isIgnorableGlobalError(reasonOrMessage: unknown): boolean {
  */
 export const GlobalErrorToastListener: React.FC = () => {
   const { showToast } = useToast();
+  const { t } = useLanguage();
   const lastErrorRef = useRef<{ msg: string; time: number }>({ msg: '', time: 0 });
 
   useEffect(() => {
@@ -116,7 +132,7 @@ export const GlobalErrorToastListener: React.FC = () => {
       if (isIgnorableGlobalError(event.reason)) return;
       console.error('[UnhandledRejection]', event.reason);
       emitToast(
-        formatUserFriendlyError(event.reason, 'An unexpected network or application error occurred.'),
+        formatUserFriendlyError(event.reason, t('errorBoundary.networkUnexpected')),
         'error'
       );
     };
@@ -126,7 +142,7 @@ export const GlobalErrorToastListener: React.FC = () => {
       if (isIgnorableGlobalError(candidate)) return;
       console.error('[GlobalError]', candidate);
       emitToast(
-        formatUserFriendlyError(candidate, 'An unexpected application error occurred.'),
+        formatUserFriendlyError(candidate, t('errorBoundary.appUnexpected')),
         'error'
       );
     };
@@ -147,7 +163,7 @@ export const GlobalErrorToastListener: React.FC = () => {
       window.removeEventListener('error', handleWindowError);
       window.removeEventListener(APP_ERROR_EVENT, handleAppError);
     };
-  }, [showToast]);
+  }, [showToast, t]);
 
   return null;
 };

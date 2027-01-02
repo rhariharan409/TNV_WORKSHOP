@@ -134,11 +134,409 @@ export interface WorkshopEnrollment {
   student?: Profile;
 }
 
+export type DeliveryMode = 'self_paced' | 'batch';
+export type BatchStatus = 'draft' | 'open' | 'running' | 'completed' | 'cancelled' | 'archived';
+export type BatchMode = 'online' | 'in_person' | 'hybrid';
+export type BatchEnrollmentStatus =
+  | 'reserved'
+  | 'confirmed'
+  | 'waitlisted'
+  | 'cancelled'
+  | 'expired'
+  | 'completed'
+  | 'removed';
+export type BatchItemKind = 'lesson' | 'live_class' | 'assignment' | 'exam';
+export type BatchCreditReason =
+  | 'present'
+  | 'late'
+  | 'absent'
+  | 'excused'
+  | 'submitted'
+  | 'submitted_late'
+  | 'missed'
+  | 'graded'
+  | 'override';
+
+export interface Batch {
+  id: string;
+  course_id: string;
+  name: string;
+  status: BatchStatus;
+  seats_total: number;
+  enrollment_opens_at: string;
+  enrollment_closes_at: string;
+  starts_on: string;
+  ends_on: string;
+  timezone: string;
+  mode: BatchMode;
+  venue?: string | null;
+  meeting_link?: string | null;
+  is_paid: boolean;
+  price: number;
+  waitlist_enabled: boolean;
+  seat_hold_hours: number;
+  requires_approval: boolean;
+  late_after_minutes: number;
+  late_penalty_percent_per_day: number;
+  late_cutoff_days: number;
+  pass_credits: number;
+  min_attendance_percent?: number | null;
+  results_published_at?: string | null;
+  finalized_at?: string | null;
+  class_days?: string[];
+  class_start_time?: string;
+  class_end_time?: string;
+  default_live_credits?: number;
+  default_assignment_credits?: number;
+  default_exam_credits?: number;
+  release_certificates_after_finalize?: boolean;
+  calendar_feed_version?: number;
+  recording_partial_credit_enabled?: boolean;
+  recording_partial_credit_percent?: number;
+  recording_watch_window_days?: number;
+  leaderboard_hide_names?: boolean;
+  reopen_reason?: string | null;
+  reopened_at?: string | null;
+  reopened_by?: string | null;
+  archived_at?: string | null;
+  cancel_reason?: string | null;
+  created_by?: string | null;
+  created_at: string;
+  updated_at?: string;
+  course?: Course | null;
+}
+
+export interface BatchEnrollment {
+  id: string;
+  batch_id: string;
+  student_id: string;
+  status: BatchEnrollmentStatus;
+  reserved_until?: string | null;
+  payment_id?: string | null;
+  joined_at: string;
+  cancelled_at?: string | null;
+  cancel_reason?: string | null;
+  refund_followup_needed?: boolean;
+  created_at: string;
+  updated_at?: string;
+  batch?: Batch | null;
+  student?: Profile | null;
+  payment?: Payment | null;
+}
+
+export interface BatchSeatSummary {
+  batch_id: string;
+  seats_total: number;
+  seats_used: number;
+  seats_available: number;
+  waitlisted_count: number;
+}
+
+export interface BatchItem {
+  id: string;
+  batch_id: string;
+  kind: BatchItemKind;
+  ref_id: string;
+  title: string;
+  opens_at: string;
+  closes_at?: string | null;
+  credits_max: number;
+  is_mandatory: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface BatchCreditLedgerEntry {
+  id: string;
+  batch_id: string;
+  student_id: string;
+  batch_item_id: string;
+  credits_awarded: number;
+  credits_max: number;
+  reason: BatchCreditReason;
+  source: 'system' | 'instructor' | 'admin';
+  updated_at: string;
+}
+
+export interface BatchCreditAuditEntry {
+  id: string;
+  ledger_id: string;
+  old_value?: number | null;
+  new_value: number;
+  changed_by?: string | null;
+  reason: string;
+  changed_at: string;
+}
+
+export interface BatchExcuseRequest {
+  id: string;
+  batch_id: string;
+  student_id: string;
+  batch_item_id: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  decided_by?: string | null;
+  decided_at?: string | null;
+  created_at: string;
+}
+
+export interface SchedulerRun {
+  id: string;
+  job_name: string;
+  started_at: string;
+  finished_at?: string | null;
+  status: 'running' | 'success' | 'failed' | 'skipped' | 'ok' | 'error';
+  rows_affected: number;
+  error?: string | null;
+}
+
+export interface SchedulerJobLatestSummary {
+  job_name: string;
+  last_run_at: string;
+  finished_at?: string | null;
+  status: string;
+  rows_affected: number;
+  error?: string | null;
+}
+
+export interface BatchOutboxSummary {
+  queued: number;
+  sending: number;
+  sent: number;
+  failed: number;
+  sent_last_24h: number;
+}
+
+export interface SchedulerHealth {
+  server_time: string;
+  stale_alert?: boolean;
+  last_minute_tick_at?: string | null;
+  latest_by_job?: SchedulerJobLatestSummary[];
+  runs: SchedulerRun[];
+  outbox: BatchOutboxSummary;
+}
+
+export interface BatchCatalogItem extends Omit<Batch, 'course'> {
+  seats_used: number;
+  waitlist_count: number;
+  class_days_summary?: string | null;
+  typical_time_range?: string | null;
+  module_count: number;
+  course?: Pick<
+    Course,
+    | 'id'
+    | 'title'
+    | 'slug'
+    | 'description'
+    | 'category'
+    | 'level'
+    | 'duration'
+    | 'duration_hours'
+    | 'instructor_name'
+    | 'thumbnail_url'
+    | 'delivery_mode'
+    | 'translations'
+  >;
+  caller_enrollment?: {
+    id: string;
+    status: BatchEnrollmentStatus;
+    reserved_until?: string | null;
+    payment_id?: string | null;
+    joined_at?: string | null;
+    created_at: string;
+    waitlist_position?: number | null;
+  } | null;
+}
+
+export interface BatchCreditRulesSummary {
+  live_class_count: number;
+  live_class_credits_each: number;
+  assignment_count: number;
+  assignment_credits_each: number;
+  exam_count: number;
+  exam_credits_total: number;
+  total_possible_credits: number;
+  pass_credits: number;
+  min_attendance_percent?: number | null;
+  late_after_minutes: number;
+  late_penalty_percent_per_day: number;
+  late_cutoff_days: number;
+}
+
+export interface BatchDetailResponse {
+  server_time: string;
+  batch: Batch;
+  course: Course;
+  seat_summary: BatchSeatSummary;
+  modules: Array<{
+    id: string;
+    title: string;
+    description?: string | null;
+    order_index: number;
+    translations?: Record<string, Record<string, any>> | null;
+    session_count: number;
+  }>;
+  schedule_summary: Array<{
+    id: string;
+    kind: BatchItemKind;
+    title: string;
+    opens_at: string;
+    closes_at?: string | null;
+    credits_max: number;
+    is_mandatory: boolean;
+    sort_order: number;
+  }>;
+  credit_rules: BatchCreditRulesSummary;
+  enrollment?: (BatchEnrollment & { waitlist_position?: number | null }) | null;
+  latest_payment?: Payment | null;
+}
+
+export interface BatchHomeItem extends BatchItem {
+  effective_opens_at: string;
+  is_open: boolean;
+  is_closed: boolean;
+  is_before_open: boolean;
+  credits_awarded?: number | null;
+  credit_reason?: string | null;
+  live_session?: {
+    id: string;
+    title: string;
+    scheduled_date?: string;
+    start_time?: string;
+    end_time?: string;
+    require_check_in_code?: boolean;
+    meeting_link?: string | null;
+    attendance_status?: string | null;
+  } | null;
+  assignment?: {
+    id: string;
+    title: string;
+    description?: string | null;
+    max_marks?: number;
+    submission_status?: string | null;
+    marks_obtained?: number | null;
+  } | null;
+  exam?: {
+    id: string;
+    title: string;
+    description?: string | null;
+    duration_minutes: number;
+    total_marks: number;
+    passing_marks: number;
+    attempt_status?: string | null;
+    attempt_score?: number | null;
+    attempt_passed?: boolean | null;
+  } | null;
+}
+
+export interface BatchHomeLesson {
+  batch_item_id: string;
+  session_id: string;
+  module_id: string;
+  module_title: string;
+  title: string;
+  opens_at: string;
+  is_open: boolean;
+  videos: Array<{
+    id: string;
+    title: string;
+    drive_url: string;
+    duration_minutes?: number;
+  }>;
+  materials: Array<{
+    id: string;
+    title: string;
+    file_url?: string | null;
+    external_link?: string | null;
+    file_type?: string | null;
+  }>;
+}
+
+export interface BatchHomeResponse {
+  server_time: string;
+  batch: Batch;
+  course: Course;
+  enrollment: BatchEnrollment;
+  items: BatchHomeItem[];
+  lessons: BatchHomeLesson[];
+  attendance: Attendance[];
+  credit_ledger: BatchCreditLedgerEntry[];
+  excuse_requests: BatchExcuseRequest[];
+  credit_summary: {
+    earned: number;
+    effective_max: number;
+    pass_credits: number;
+    attendance_percent: number;
+    live_attended: number;
+    live_total: number;
+    results_published: boolean;
+  };
+  certificate?: Certificate | null;
+  eligibility?: {
+    eligible: boolean;
+    earned_credits?: number;
+    pass_credits?: number;
+    attendance_percent?: number;
+    reason?: string;
+  } | null;
+}
+
+export interface AdminBatchWithStats extends Omit<Batch, 'course'> {
+  seats_used: number;
+  confirmed_count: number;
+  reserved_count: number;
+  waitlisted_count: number;
+  total_enrollments: number;
+  item_count: number;
+  course?: {
+    id: string;
+    title: string;
+    slug?: string;
+    instructor_name?: string | null;
+    delivery_mode?: DeliveryMode;
+    is_published?: boolean;
+  };
+}
+
+export interface AdminBatchApplicantRow {
+  id: string;
+  batch_id: string;
+  student_id: string;
+  status: BatchEnrollmentStatus;
+  reserved_until?: string | null;
+  payment_id?: string | null;
+  joined_at?: string | null;
+  cancelled_at?: string | null;
+  cancel_reason?: string | null;
+  refund_followup_needed?: boolean;
+  created_at: string;
+  waitlist_position?: number | null;
+  student?: Pick<Profile, 'id' | 'full_name' | 'email' | 'phone' | 'college_name' | 'department'>;
+  payment?: {
+    id: string;
+    status: string;
+    amount: number;
+    reference_code?: string | null;
+    utr?: string | null;
+    proof_path?: string | null;
+    refund_followup_needed?: boolean;
+    created_at: string;
+  } | null;
+}
+
+export interface AdminBatchApplicantsResponse {
+  batch: Batch;
+  seat_summary: BatchSeatSummary;
+  applicants: AdminBatchApplicantRow[];
+}
+
 export interface Payment {
   id: string;
   enrollment_id?: string | null;
   course_id?: string | null;
   course_enrollment_id?: string | null;
+  batch_id?: string | null;
   student_id: string;
   amount: number;
   expected_amount?: number | null;
@@ -159,10 +557,17 @@ export interface Payment {
   approved_at?: string | null;
   rejection_reason?: string | null;
   admin_notes?: string | null;
+  refund_followup_needed?: boolean;
+  refund_status?: 'refund_due' | 'refunded' | null;
+  refunded_at?: string | null;
+  refunded_by?: string | null;
+  refund_reference?: string | null;
+  refund_notes?: string | null;
   created_at: string;
   updated_at?: string;
   student?: Profile;
   course?: Course | null;
+  batch?: Batch | null;
   approver?: Profile | null;
 }
 
@@ -203,6 +608,7 @@ export interface Course {
   level?: string | null;
   thumbnail_url?: string | null;
   status?: 'draft' | 'published' | 'archived';
+  delivery_mode?: DeliveryMode;
   order_index: number;
   is_published: boolean;
   is_paid?: boolean;
@@ -337,6 +743,7 @@ export interface SessionProgress {
 export interface Assignment {
   id: string;
   course_id: string;
+  batch_id?: string | null;
   module_id?: string | null;
   session_id?: string | null;
   title: string;
@@ -462,6 +869,7 @@ export interface ProjectSubmission {
 export interface Examination {
   id: string;
   course_id: string;
+  batch_id?: string | null;
   title: string;
   description?: string | null;
   instructions?: string | null;
@@ -543,6 +951,7 @@ export interface StudentExamCardData {
 export interface LiveSession {
   id: string;
   course_id: string;
+  batch_id?: string | null;
   module_id?: string | null;
   title: string;
   description?: string | null;
@@ -583,6 +992,7 @@ export interface Certificate {
   student_id: string;
   workshop_id?: string | null;
   course_id?: string | null;
+  batch_id?: string | null;
   issue_date: string;
   completion_date: string;
   pdf_url?: string | null;
@@ -596,6 +1006,8 @@ export interface Certificate {
   student?: Profile;
   workshop?: Workshop;
   course?: Course;
+  batch?: Batch | null;
+  credits_earned?: number | null;
   issuer?: Profile;
 }
 
@@ -851,4 +1263,299 @@ export interface OverallLeaderboardEntry {
   is_current_user: boolean;
   rank_change: number | null;
   is_new_rank: boolean;
+}
+
+export interface AdminBatchTimelineItem extends BatchItem {
+  feed_sequence?: number;
+  meeting_link?: string | null;
+}
+
+export interface AdminBatchScheduleChangeRow {
+  id: string;
+  batch_item_id: string;
+  item_title: string;
+  old_opens_at?: string | null;
+  old_closes_at?: string | null;
+  new_opens_at?: string | null;
+  new_closes_at?: string | null;
+  reason?: string | null;
+  changed_at: string;
+}
+
+export interface AdminBatchTimelineResponse {
+  batch: Batch;
+  modules: Array<{
+    id: string;
+    title: string;
+    order_index: number;
+    sessions: Array<{ id: string; title: string; order_index: number }>;
+  }>;
+  items: AdminBatchTimelineItem[];
+  schedule_changes: AdminBatchScheduleChangeRow[];
+}
+
+export interface StudentBatchCreditItemDetail {
+  batch_item_id: string;
+  kind: BatchItemKind;
+  ref_id: string;
+  title: string;
+  opens_at: string;
+  closes_at?: string | null;
+  credits_max: number;
+  is_mandatory: boolean;
+  credits_awarded: number;
+  reason: string;
+  calculation_detail: string;
+  source: string;
+  excuse_status?: 'pending' | 'approved' | 'rejected' | null;
+}
+
+export interface StudentBatchCreditsDetail {
+  batch: Batch;
+  summary: {
+    batch_id: string;
+    student_id: string;
+    earned_credits: number;
+    effective_max: number;
+    pass_credits: number;
+    attendance_percent: number;
+    eligible: boolean;
+  };
+  remaining_earnable: number;
+  items: StudentBatchCreditItemDetail[];
+}
+
+export interface AdminBatchStudentCreditRow {
+  student_id: string;
+  full_name: string;
+  email: string;
+  enrollment_status: BatchEnrollmentStatus;
+  earned_credits: number;
+  effective_max: number;
+  remaining_earnable: number;
+  eligible: boolean;
+  ledger_rows: Array<{
+    ledger_id?: string | null;
+    batch_item_id: string;
+    title: string;
+    kind: BatchItemKind;
+    credits_max: number;
+    credits_awarded: number;
+    reason: string;
+    calculation_detail: string;
+    source: string;
+  }>;
+}
+
+export interface AdminBatchCreditsOverview {
+  server_time: string;
+  batch: Batch;
+  items: BatchItem[];
+  students: AdminBatchStudentCreditRow[];
+  excuses: Array<{
+    id: string;
+    batch_item_id: string;
+    item_title: string;
+    student_id: string;
+    student_name: string;
+    student_email: string;
+    reason: string;
+    status: 'pending' | 'approved' | 'rejected';
+    created_at: string;
+  }>;
+  audits: Array<{
+    id: string;
+    ledger_id: string;
+    student_id: string;
+    student_name: string;
+    item_title: string;
+    old_value?: number | null;
+    new_value: number;
+    changed_by_name?: string | null;
+    reason: string;
+    changed_at: string;
+  }>;
+}
+
+export interface FinalizeBatchPreview {
+  batch: Batch;
+  server_time: string;
+  has_ended: boolean;
+  is_finalized: boolean;
+  can_finalize: boolean;
+  pass_count: number;
+  fail_count: number;
+  total_students: number;
+  borderline_students: Array<{
+    student_id: string;
+    full_name: string;
+    email: string;
+    earned_credits: number;
+    effective_max: number;
+    pass_credits: number;
+    shortfall_credits: number;
+    attendance_percent: number;
+    mandatory_unmet_titles: string[];
+  }>;
+  mandatory_failures: Array<{
+    student_id: string;
+    full_name: string;
+    email: string;
+    earned_credits: number;
+    unmet_items: string[];
+  }>;
+  students: Array<{
+    student_id: string;
+    full_name: string;
+    email: string;
+    earned_credits: number;
+    effective_max: number;
+    attendance_percent: number;
+    mandatory_unmet_count: number;
+    mandatory_unmet_titles: string[];
+    passed: boolean;
+  }>;
+}
+
+export interface BatchLeaderboardEntry {
+  rank: number;
+  display_name: string;
+  initials: string;
+  earned_credits: number;
+  effective_max: number;
+  pass_credits: number;
+  attendance_percent: number;
+  is_current_user: boolean;
+  caller_is_enrolled: boolean;
+  hide_names: boolean;
+  rank_change: number | null;
+  is_new_rank: boolean;
+}
+
+export interface AdminBatchCertificatesOverview {
+  batch: Batch;
+  course: Partial<Course>;
+  candidates: Array<{
+    student_id: string;
+    enrollment_status: BatchEnrollmentStatus;
+    full_name: string;
+    email: string;
+    college_name?: string | null;
+    department?: string | null;
+    earned_credits: number;
+    effective_max: number;
+    attendance_percent: number;
+    mandatory_unmet_count: number;
+    mandatory_unmet_titles: string[];
+    passed_rule: boolean;
+    eligible: boolean;
+    score_percent?: number | null;
+    existing_certificate?: Certificate | null;
+  }>;
+  certificates: Certificate[];
+}
+
+export interface AdminBatchReportData {
+  batch: Batch;
+  course: Partial<Course>;
+  seat_summary: BatchSeatSummary;
+  live_classes: Array<{
+    batch_item_id: string;
+    live_session_id: string;
+    title: string;
+    opens_at: string;
+    closes_at?: string | null;
+    session_date?: string | null;
+    start_time?: string | null;
+    end_time?: string | null;
+  }>;
+  attendance_rows: Array<{
+    live_session_id: string;
+    class_title: string;
+    opens_at: string;
+    student_id: string;
+    student_name: string;
+    email?: string | null;
+    phone?: string | null;
+    college_name?: string | null;
+    status: string;
+    joined_at?: string | null;
+    late_minutes?: number | null;
+    remarks?: string | null;
+  }>;
+  credit_rows: Array<{
+    student_id: string;
+    student_name: string;
+    email?: string | null;
+    college_name?: string | null;
+    enrollment_status: string;
+    earned_credits: number;
+    effective_max: number;
+    pass_credits: number;
+    attendance_percent: number;
+    mandatory_unmet_count: number;
+    passed: boolean;
+  }>;
+  payment_rows: Array<{
+    payment_id: string;
+    student_id: string;
+    student_name: string;
+    email?: string | null;
+    phone?: string | null;
+    enrollment_status: string;
+    payment_status: string;
+    refund_status?: 'refund_due' | 'refunded' | null;
+    reference_code?: string | null;
+    utr?: string | null;
+    expected_amount_inr?: number | null;
+    received_amount_inr?: number | null;
+    refund_reference?: string | null;
+    refunded_at?: string | null;
+    created_at: string;
+  }>;
+  waitlist_rows: Array<{
+    position: number;
+    student_id: string;
+    student_name: string;
+    email?: string | null;
+    phone?: string | null;
+    college_name?: string | null;
+    department?: string | null;
+    joined_waitlist_at: string;
+    status: string;
+  }>;
+  schedule_rows: Array<{
+    sort_order: number;
+    kind: BatchItemKind;
+    title: string;
+    opens_at: string;
+    closes_at?: string | null;
+    credits_max: number;
+    is_mandatory: boolean;
+    meeting_link?: string | null;
+  }>;
+}
+
+export interface BatchRefundQueueItem {
+  payment_id: string;
+  batch_id: string;
+  batch_name: string;
+  batch_status: string;
+  course_id: string;
+  course_title: string;
+  student_id: string;
+  student_name: string;
+  student_email?: string | null;
+  student_phone?: string | null;
+  reference_code?: string | null;
+  utr?: string | null;
+  amount_inr: number;
+  payment_status: string;
+  refund_status: 'refund_due' | 'refunded';
+  refund_reference?: string | null;
+  refund_notes?: string | null;
+  refunded_at?: string | null;
+  refunded_by_name?: string | null;
+  trigger_reason?: string | null;
+  created_at: string;
 }

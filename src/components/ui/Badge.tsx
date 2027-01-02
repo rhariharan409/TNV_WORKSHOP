@@ -23,7 +23,7 @@ export const Badge: React.FC<BadgeProps> = ({
   return (
     <div
       className={cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-wide transition-colors',
+        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold leading-snug text-center tracking-wide transition-colors',
         variants[variant],
         className
       )}

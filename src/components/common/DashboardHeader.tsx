@@ -3,6 +3,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { Logo } from './Logo';
+import { SITE_NAME } from '../../config/brand';
 import { getLocalizedRoleLabel } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
@@ -249,8 +251,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
         <button
           onClick={onToggleSidebar}
           className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2 -ml-1 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors active:scale-95 shrink-0"
-          aria-label="Toggle navigation drawer"
-          title="Open Menu"
+          aria-label={t('header.toggleNavDrawer')}
+          title={t('header.openMenu')}
         >
           <Menu className="w-5 h-5" />
         </button>
@@ -265,13 +267,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
           }
           className="flex items-center gap-2 min-w-0"
         >
-          <img
-            src="/tnv-logo.png"
-            alt="TNV Logo"
-            className="w-8 h-8 rounded-full object-contain shrink-0 ring-1 ring-emerald-600/30 bg-white shadow-xs"
-          />
-          <span className="text-sm font-black tracking-tight text-[#0d4825] dark:text-white truncate">
-            TNV Workshop
+          <Logo variant="mark" size="sm" />
+          <span className="text-sm font-black tracking-tight text-[#0d4825] dark:text-white leading-snug">
+            {SITE_NAME}
           </span>
         </Link>
       </div>
@@ -356,8 +354,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
               setProfileDropdownOpen(false);
             }}
             className="relative p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors focus:outline-none"
-            title="Notifications"
-            aria-label="Open notifications"
+            title={t('header.notifications')}
+            aria-label={t('header.openNotifications')}
           >
             <Bell className="w-4 h-4" />
             {unreadCount > 0 && (
@@ -461,8 +459,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
         <div className="relative" ref={profileContainerRef}>
           <button
             onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-            className="relative flex items-center gap-2 min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 justify-center p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors min-w-0"
-            aria-label="Open account menu"
+            className="relative flex items-center gap-2 min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 justify-center p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            aria-label={t('header.openAccountMenu')}
           >
             <div className="flex h-9 w-9 lg:h-8 lg:w-8 shrink-0 items-center justify-center rounded-full bg-[#1b6b3a] text-white font-bold text-xs shadow-sm">
               {displayName.charAt(0).toUpperCase() || (isUserAdmin ? 'M' : 'S')}
@@ -470,18 +468,21 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
             {unreadCount > 0 && (
               <span className="lg:hidden absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" />
             )}
-            <div className="hidden lg:block text-left min-w-0 max-w-[130px] xl:max-w-[180px]">
-              <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight truncate">
+            <div className="hidden lg:block text-left min-w-0 max-w-[200px] xl:max-w-[260px]">
+              <p
+                className="text-xs font-bold text-slate-900 dark:text-white leading-tight truncate"
+                title={displayName}
+              >
                 {displayName}
               </p>
-              <p className="text-[10px] uppercase tracking-wider font-extrabold flex items-center gap-1 mt-0.5 truncate">
+              <p className="text-[10px] uppercase tracking-wider font-extrabold flex items-center gap-1 mt-0.5 leading-tight">
                 <span
                   className={
                     isUserAdmin
-                      ? 'text-amber-600 dark:text-amber-400 truncate'
+                      ? 'text-amber-600 dark:text-amber-400 whitespace-normal'
                       : isUserInstructor
-                      ? 'text-[#1b6b3a] dark:text-emerald-400 truncate'
-                      : 'text-blue-600 dark:text-blue-400 truncate'
+                      ? 'text-[#1b6b3a] dark:text-emerald-400 whitespace-normal'
+                      : 'text-blue-600 dark:text-blue-400 whitespace-normal'
                   }
                 >
                   {roleDisplayLabel}
@@ -494,7 +495,12 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ onToggleSideba
             <div className="fixed inset-x-3 top-[4.25rem] sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 w-auto sm:w-64 rounded-2xl border border-slate-100 bg-white p-2 shadow-2xl dark:border-slate-800 dark:bg-slate-900 z-50">
               <div className="p-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 rounded-xl mb-1">
                 <p className="text-xs font-black text-slate-900 dark:text-white">{displayName}</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{displayEmail}</p>
+                <p
+                  className="text-[11px] text-slate-500 dark:text-slate-400 truncate"
+                  title={displayEmail}
+                >
+                  {displayEmail}
+                </p>
                 <div className="mt-1 flex items-center gap-1 text-[10px] font-bold uppercase">
                   {isUserAdmin ? (
                     <>

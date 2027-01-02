@@ -33,6 +33,222 @@
     background-color: #E8F3EC;
     color: #124D29;
   }
+
+  /* Indic script typography rules: dedicated Noto Sans font stacks, zero letter-spacing
+     (prevents broken ligatures), relaxed line-height for matras/vowel marks, no faux bold */
+  :lang(ta) {
+    font-family: 'Noto Sans Tamil', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  :lang(hi) {
+    font-family: 'Noto Sans Devanagari', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  :lang(te) {
+    font-family: 'Noto Sans Telugu', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  :lang(ml) {
+    font-family: 'Noto Sans Malayalam', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  :is(:lang(ta), :lang(hi), :lang(te), :lang(ml)) {
+    line-height: 1.7;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+    word-break: normal;
+    overflow-wrap: break-word;
+    font-synthesis-weight: none;
+  }
+
+  :is(:lang(ta), :lang(hi), :lang(te), :lang(ml)) :is(p, li, dd, blockquote, td, th, label, button, a, span, input, select, textarea) {
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+    word-break: normal;
+    overflow-wrap: break-word;
+    font-synthesis-weight: none;
+  }
+
+  :is(:lang(ta), :lang(hi), :lang(te), :lang(ml)) :is(p, li, dd, blockquote, td) {
+    line-height: 1.7;
+  }
+
+  :is(:lang(ta), :lang(hi), :lang(te), :lang(ml)) :is(button, a, label, th) {
+    line-height: 1.65;
+  }
+
+  :is(:lang(ta), :lang(hi), :lang(te), :lang(ml)) :is(h1, h2, h3, h4, h5, h6) {
+    line-height: 1.4 !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+    text-wrap: balance;
+    word-break: normal;
+    overflow-wrap: break-word;
+    font-synthesis-weight: none;
+  }
+
+  :is(:lang(ta), :lang(hi), :lang(te), :lang(ml)) :is(h1, h2, h3, h4, h5, h6) * {
+    line-height: inherit;
+  }
+}
+
+@layer components {
+  /* Shared interaction system: consistent 175ms ease transitions, keyboard focus-visible parity,
+     mouse-only hover transforms (zero stuck hover on touch), and reduced-motion safety */
+  .hover-row {
+    border-left: 3px solid transparent;
+    transition: background-color 175ms ease, border-color 175ms ease, color 175ms ease;
+  }
+
+  .hover-row .hover-row-cta {
+    opacity: 0.72;
+    transition: opacity 175ms ease, color 175ms ease, transform 175ms ease;
+  }
+
+  .hover-row:focus-visible {
+    outline: none;
+    background-color: rgba(27, 107, 58, 0.06);
+    border-left-color: #1B6B3A;
+  }
+
+  .hover-row:focus-visible .hover-row-title {
+    color: #0F3D22;
+  }
+
+  .hover-row:focus-visible .hover-row-cta {
+    opacity: 1;
+    color: #1B6B3A;
+  }
+
+  .dark .hover-row:focus-visible {
+    background-color: rgba(95, 211, 150, 0.09);
+    border-left-color: #5FD396;
+  }
+
+  .dark .hover-row:focus-visible .hover-row-title {
+    color: #FFFFFF;
+  }
+
+  .hover-card {
+    transition: transform 175ms ease, box-shadow 175ms ease, border-color 175ms ease, background-color 175ms ease;
+  }
+
+  .hover-card:focus-visible {
+    outline: none;
+    transform: translateY(-2px);
+    border-color: #1B6B3A;
+    box-shadow: 0 10px 24px -8px rgba(15, 61, 34, 0.16), 0 4px 10px -4px rgba(27, 107, 58, 0.1);
+  }
+
+  .dark .hover-card:focus-visible {
+    border-color: #5FD396;
+  }
+
+  .hover-link {
+    transition: color 175ms ease, background-color 175ms ease, text-decoration-color 175ms ease;
+  }
+
+  .hover-link:focus-visible {
+    outline: none;
+    color: #1B6B3A;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 2px;
+  }
+
+  .dark .hover-link:focus-visible {
+    color: #5FD396;
+  }
+
+  .hover-action {
+    transition: background-color 175ms ease, border-color 175ms ease, color 175ms ease, box-shadow 175ms ease, transform 175ms ease;
+  }
+
+  .hover-action:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #1B6B3A;
+  }
+
+  @media (hover: hover) {
+    .hover-row:hover {
+      background-color: rgba(27, 107, 58, 0.06);
+      border-left-color: #1B6B3A;
+    }
+
+    tr.hover-row:hover > td:first-child,
+    tr.hover-row:focus-visible > td:first-child {
+      box-shadow: inset 3px 0 0 #1B6B3A;
+    }
+
+    .hover-row:hover .hover-row-title {
+      color: #0F3D22;
+    }
+
+    .hover-row:hover .hover-row-cta {
+      opacity: 1;
+      color: #1B6B3A;
+    }
+
+    .dark .hover-row:hover {
+      background-color: rgba(95, 211, 150, 0.09);
+      border-left-color: #5FD396;
+    }
+
+    .dark tr.hover-row:hover > td:first-child,
+    .dark tr.hover-row:focus-visible > td:first-child {
+      box-shadow: inset 3px 0 0 #5FD396;
+    }
+
+    .dark .hover-row:hover .hover-row-title {
+      color: #FFFFFF;
+    }
+
+    .dark .hover-row:hover .hover-row-cta {
+      color: #5FD396;
+    }
+
+    .hover-card:hover {
+      transform: translateY(-2px);
+      border-color: #1B6B3A;
+      box-shadow: 0 10px 24px -8px rgba(15, 61, 34, 0.16), 0 4px 10px -4px rgba(27, 107, 58, 0.1);
+    }
+
+    .dark .hover-card:hover {
+      border-color: #5FD396;
+    }
+
+    .hover-link:hover {
+      color: #1B6B3A;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      text-decoration-thickness: 2px;
+    }
+
+    .dark .hover-link:hover {
+      color: #5FD396;
+    }
+
+    .hover-action:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hover-row,
+    .hover-row .hover-row-cta,
+    .hover-card,
+    .hover-link,
+    .hover-action {
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease !important;
+      transform: none !important;
+    }
+
+    .hover-card:hover,
+    .hover-card:focus-visible,
+    .hover-action:hover:not(:disabled) {
+      transform: none !important;
+    }
+  }
 }
 
 /* Hide scrollbar for Chrome, Safari, Opera, Edge, Firefox */
@@ -75,18 +291,37 @@ input[type="password"]::-ms-clear {
   @apply bg-slate-400 dark:bg-slate-600;
 }
 
-/* Landing hero + stats strip fills viewport cleanly above the fold on normal screens */
+/* Landing hero + stats strip fills viewport minus ~40px so rounded next-section strip peeks on normal screens */
 @media (min-height: 640px) {
   .landing-hero-stage {
-    min-height: calc(100dvh - 65px);
-    min-height: calc(100svh - 65px);
+    min-height: calc(100svh - 77px);
+    min-height: calc(100dvh - 77px);
   }
 }
 
 @media (min-width: 640px) and (min-height: 640px) {
   .landing-hero-stage {
-    min-height: calc(100dvh - 73px);
-    min-height: calc(100svh - 73px);
+    min-height: calc(100svh - 85px);
+    min-height: calc(100dvh - 85px);
+  }
+}
+
+@keyframes bounce-gentle {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+.animate-bounce-gentle {
+  animation: bounce-gentle 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-bounce-gentle {
+    animation: none !important;
   }
 }
 

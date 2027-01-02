@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { cn } from '../../lib/utils';
 
 export interface CourseNavTabItem {
@@ -29,6 +30,7 @@ export const CourseTabNav: React.FC<CourseTabNavProps> = ({
   trailingNode,
   className,
 }) => {
+  const { t } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const measureItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const moreMeasureRef = useRef<HTMLButtonElement>(null);
@@ -132,7 +134,7 @@ export const CourseTabNav: React.FC<CourseTabNavProps> = ({
           )}
         >
           <Icon className={cn('w-3.5 h-3.5 shrink-0', isActive ? 'text-white' : isAccent ? 'text-amber-500' : 'text-slate-500')} />
-          <span className="truncate">{item.label}</span>
+          <span className="whitespace-normal leading-snug text-left">{item.label}</span>
         </button>
       );
     }
@@ -188,13 +190,13 @@ export const CourseTabNav: React.FC<CourseTabNavProps> = ({
           className="px-3 py-1.5 text-xs font-bold rounded-xl flex items-center gap-1 shrink-0 whitespace-nowrap"
         >
           <MoreHorizontal className="w-3.5 h-3.5" />
-          <span>More</span>
+          <span>{t('shared.tabNav.more')}</span>
           <ChevronDown className="w-3 h-3" />
         </button>
       </div>
 
       {/* Visible Scrollbar-Free Tab Row */}
-      <nav className="flex items-center gap-1.5 w-full" aria-label="Course navigation">
+      <nav className="flex items-center gap-1.5 w-full" aria-label={t('shared.tabNav.ariaLabel')}>
         {visibleItems.map((item) => renderTabButton(item, false))}
 
         {overflowItems.length > 0 && (
@@ -211,7 +213,7 @@ export const CourseTabNav: React.FC<CourseTabNavProps> = ({
               )}
             >
               <MoreHorizontal className="w-3.5 h-3.5" />
-              <span>More</span>
+              <span>{t('shared.tabNav.more')}</span>
               <span className="text-[10px] opacity-80">({overflowItems.length})</span>
               <ChevronDown className={cn('w-3 h-3 transition-transform', moreOpen ? 'rotate-180' : '')} />
             </button>

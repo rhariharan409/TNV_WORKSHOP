@@ -2,7 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { localizeCourse, localizeModule, localizeSession } from '../../lib/localization';
+import {
+  formatLocalizedCourseDuration,
+  localizeCourse,
+  localizeModule,
+  localizeSession,
+} from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseStudentGrade, Module, Session, SessionProgress, Quiz } from '../../types/database';
 import { StudentMyGradeCard } from '../../components/student/StudentMyGradeCard';
@@ -10,7 +15,9 @@ import { CourseLeaderboardModal } from '../../components/common/CourseLeaderboar
 import { CourseTabNav } from '../../components/common/CourseTabNav';
 import { RecordedSessionVideoPlayer } from '../../components/student/RecordedSessionVideoPlayer';
 import { parseGoogleDriveLink } from '../../lib/utils';
-import { formatCourseDurationDisplay, isCourseDraft } from '../../lib/courseUtils';
+import { Logo } from '../../components/common/Logo';
+import { usePageTitle } from '../../hooks/usePageTitle';
+import { isCourseDraft } from '../../lib/courseUtils';
 import {
   isCourseGradeAwaitingFinalExam,
   isCourseGradeNotStarted,
@@ -177,6 +184,8 @@ export const CourseView: React.FC = () => {
   // Q&A forum state
   const [newQuestion, setNewQuestion] = useState('');
   const [qaThreads, setQaThreads] = useState<Array<{ id: string; user: string; text: string; time: string; replies: number }>>([]);
+
+  usePageTitle(course?.title);
 
   // Load course and curriculum
   useEffect(() => {
@@ -771,7 +780,7 @@ export const CourseView: React.FC = () => {
         <div className="max-w-5xl mx-auto py-24 text-center space-y-4">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-600 border-t-transparent mx-auto"></div>
           <p className="text-xs text-slate-500 font-extrabold uppercase tracking-wider">
-            Initializing TNV Learning Environment...
+            {t('student.courseView.initEnv')}
           </p>
         </div>
       </div>
@@ -785,12 +794,12 @@ export const CourseView: React.FC = () => {
           <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
             <BookOpen className="w-6 h-6" />
           </div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Course Not Found</h2>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('student.courseView.notFoundTitle')}</h2>
           <p className="text-xs text-slate-500">
-            The requested course could not be loaded. Please return to your enrolled courses directory.
+            {t('student.courseView.notFoundDesc')}
           </p>
           <Button variant="primary" size="sm" onClick={() => navigate('/student/my-courses')}>
-            Return to My Courses
+            {t('student.courseView.returnMyCourses')}
           </Button>
         </div>
       </div>
@@ -808,17 +817,13 @@ export const CourseView: React.FC = () => {
           <div className="flex items-center gap-4 min-w-0">
             {/* TNV Academy Logo Badge */}
             <div className="flex items-center gap-2.5 border-r border-slate-200 dark:border-slate-800 pr-4 shrink-0">
-              <img
-                src="/tnv-logo.png"
-                alt="TNV Crest"
-                className="h-9 w-9 rounded-xl object-contain shadow-sm bg-white p-0.5 border border-slate-100 dark:border-slate-800 shrink-0"
-              />
+              <Logo variant="mark" size="sm" />
               <div className="flex flex-col items-start leading-tight">
                 <span className="text-xs font-black tracking-tight text-brand-600 dark:text-brand-400">
-                  TNV ACADEMY
+                  {t('student.courseView.academyBadge')}
                 </span>
                 <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                  Learning Portal
+                  {t('student.courseView.learningPortal')}
                 </span>
               </div>
             </div>
@@ -828,7 +833,7 @@ export const CourseView: React.FC = () => {
                 <Link
                   to="/student/my-courses"
                   className="min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 gap-1 font-bold text-xs shrink-0"
-                  title="Return to My Courses"
+                  title={t('student.courseView.returnMyCourses')}
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </Link>
@@ -837,18 +842,24 @@ export const CourseView: React.FC = () => {
                 </h1>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-400 mt-0.5">
-                <span>Instructor: {course.instructor_name || 'Course Instructor'}</span>
+                <span>{t('student.courseView.instructorLine', { name: course.instructor_name || t('role.instructor') })}</span>
                 {modules.length > 0 && (
                   <>
                     <span>•</span>
                     <span className="font-semibold text-brand-600 dark:text-brand-400">
-                      {courseCompletion.completedModulesCount}/{courseCompletion.requiredModulesCount || modules.length} Modules • {progressPercent}% ({completedSessionsCount}/{totalSessionsCount} completed)
+                      {t('student.courseView.modulesProgressLine', {
+                        done: courseCompletion.completedModulesCount,
+                        total: courseCompletion.requiredModulesCount || modules.length,
+                        pct: progressPercent,
+                        sessDone: completedSessionsCount,
+                        sessTotal: totalSessionsCount,
+                      })}
                     </span>
                   </>
                 )}
                 {isCourseCompleted && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    <CheckCircle2 className="w-3 h-3" /> Course Completed
+                    <CheckCircle2 className="w-3 h-3" /> {t('student.courseView.courseCompletedBadge')}
                   </span>
                 )}
               </div>
@@ -887,7 +898,7 @@ export const CourseView: React.FC = () => {
                   icon: Bookmark,
                 },
                 { key: 'qa', label: t('student.courseView.qa'), icon: MessageSquare },
-                { key: 'leaderboard', label: 'Leaderboard', icon: Trophy, variant: 'accent' },
+                { key: 'leaderboard', label: t('student.courseView.leaderboardTab'), icon: Trophy, variant: 'accent' },
               ]}
             />
           </div>
@@ -908,7 +919,7 @@ export const CourseView: React.FC = () => {
           <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-bold">
               <GraduationCap className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>All curriculum sessions completed ({completedSessionsCount}/{totalSessionsCount})! Complete and pass the Final Exam to reach 100% and earn your verified certificate.</span>
+              <span>{t('student.courseView.unlockFinalExamBanner', { done: completedSessionsCount, total: totalSessionsCount })}</span>
             </div>
             <Link to="/student/examinations">
               <Button size="sm" variant="primary" leftIcon={<GraduationCap className="w-3.5 h-3.5" />} className="bg-amber-600 hover:bg-amber-700 text-white font-extrabold shadow-xs">
@@ -921,11 +932,11 @@ export const CourseView: React.FC = () => {
           <div className="bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-200 font-bold">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>100% Course Completed! You passed the Final Exam {examAttempt ? `(${examAttempt.score}/${examAttempt.total_marks} — ${examAttempt.percentage}%)` : ''}.</span>
+              <span>{t('student.courseView.completedFinalExamBanner', { scoreText: examAttempt ? ` (${examAttempt.score}/${examAttempt.total_marks} — ${examAttempt.percentage}%)` : '' })}</span>
             </div>
             <Link to="/student/certificates">
               <Button size="sm" variant="primary" leftIcon={<Award className="w-3.5 h-3.5" />} className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold shadow-xs">
-                View Certificate
+                {t('student.dashboard.viewCertificate')}
               </Button>
             </Link>
           </div>
@@ -941,23 +952,23 @@ export const CourseView: React.FC = () => {
           <div className="max-w-4xl mx-auto space-y-6">
             <Card className="p-8 space-y-6">
               <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                About {course.title}
+                {t('student.courseView.aboutHeading', { title: course.title })}
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-                {course.description || 'Structured video lessons, assignments, and assessments.'}
+                {course.description || t('student.courseView.aboutDefaultDesc')}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
                 <div>
-                  <span className="text-slate-400 block font-semibold">Duration</span>
-                  <span className="font-extrabold text-slate-900 dark:text-white">{formatCourseDurationDisplay(course, '—')}</span>
+                  <span className="text-slate-400 block font-semibold">{t('student.courses.durationLabel')}</span>
+                  <span className="font-extrabold text-slate-900 dark:text-white">{formatLocalizedCourseDuration(course, '—', t)}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block font-semibold">Instructor</span>
-                  <span className="font-extrabold text-slate-900 dark:text-white">{course.instructor_name || 'Course Instructor'}</span>
+                  <span className="text-slate-400 block font-semibold">{t('role.instructor')}</span>
+                  <span className="font-extrabold text-slate-900 dark:text-white">{course.instructor_name || t('role.instructor')}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block font-semibold">Completion Requirement</span>
-                  <span className="font-extrabold text-brand-600">All Modules &amp; Assessments</span>
+                  <span className="text-slate-400 block font-semibold">{t('student.courseView.completionReq')}</span>
+                  <span className="font-extrabold text-brand-600">{t('student.courseView.allModulesAssessments')}</span>
                 </div>
               </div>
             </Card>
@@ -974,16 +985,16 @@ export const CourseView: React.FC = () => {
         {activeTab === 'announcements' && (
           <Card className="p-8 max-w-4xl mx-auto space-y-4">
             <h2 className="text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <Bell className="w-5 h-5 text-brand-600" /> Course Announcements
+              <Bell className="w-5 h-5 text-brand-600" /> {t('student.courseView.announcementsHeading')}
             </h2>
             <div className="space-y-4 pt-2">
               <div className="p-4 rounded-2xl bg-brand-50/50 dark:bg-brand-950/20 border border-brand-200 dark:border-brand-900 space-y-1">
                 <div className="flex items-center justify-between text-xs font-bold text-brand-900 dark:text-brand-300">
-                  <span>Welcome to {course.title}!</span>
-                  <span className="text-[11px] text-slate-400 font-normal">Active Term</span>
+                  <span>{t('student.courseView.welcomeTitle', { title: course.title })}</span>
+                  <span className="text-[11px] text-slate-400 font-normal">{t('student.courseView.activeTerm')}</span>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Please review the module lecture videos, notes, and handouts. To unlock the subsequent module, complete all sessions and pass the module assessment according to the criteria.
+                  {t('student.courseView.welcomeBody')}
                 </p>
               </div>
             </div>
@@ -993,11 +1004,11 @@ export const CourseView: React.FC = () => {
         {activeTab === 'bookmarks' && (
           <Card className="p-8 max-w-4xl mx-auto space-y-4">
             <h2 className="text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <Bookmark className="w-5 h-5 text-brand-600" /> Bookmarked Lectures & Notes
+              <Bookmark className="w-5 h-5 text-brand-600" /> {t('student.courseView.bookmarksHeading')}
             </h2>
             {bookmarkedSessionIds.size === 0 ? (
               <p className="text-xs text-slate-400 italic py-6 text-center">
-                You have not bookmarked any lectures yet. Click the bookmark icon on any lecture to save it here.
+                {t('student.courseView.noBookmarks')}
               </p>
             ) : (
               <div className="space-y-2">
@@ -1013,7 +1024,7 @@ export const CourseView: React.FC = () => {
                       className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between hover:bg-slate-50 cursor-pointer"
                     >
                       <span className="font-bold text-xs text-slate-900 dark:text-white">{s.title}</span>
-                      <Button variant="outline" size="sm">Open Lecture →</Button>
+                      <Button variant="outline" size="sm">{t('student.courseView.openLecture')}</Button>
                     </div>
                   ))}
               </div>
@@ -1024,7 +1035,7 @@ export const CourseView: React.FC = () => {
         {activeTab === 'qa' && (
           <Card className="p-8 max-w-4xl mx-auto space-y-6">
             <h2 className="text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-brand-600" /> Student Discussion & Q&A
+              <MessageSquare className="w-5 h-5 text-brand-600" /> {t('student.courseView.qaHeading')}
             </h2>
 
             <div className="space-y-2">
@@ -1032,7 +1043,7 @@ export const CourseView: React.FC = () => {
                 rows={3}
                 value={newQuestion}
                 onChange={(e) => setNewQuestion(e.target.value)}
-                placeholder="Ask an academic question about any session..."
+                placeholder={t('student.courseView.qaPlaceholder')}
                 className="w-full text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-slate-900 dark:text-white"
               />
               <div className="flex justify-end">
@@ -1044,9 +1055,9 @@ export const CourseView: React.FC = () => {
                     setQaThreads((prev) => [
                       {
                         id: String(Date.now()),
-                        user: `${user?.full_name || 'Student'} (You)`,
+                        user: `${user?.full_name || t('role.student')} (${t('shared.leaderboard.youBadge')})`,
                         text: newQuestion,
-                        time: 'Just now',
+                        time: t('student.courseView.justNow'),
                         replies: 0,
                       },
                       ...prev,
@@ -1055,7 +1066,7 @@ export const CourseView: React.FC = () => {
                   }}
                   leftIcon={<Send className="w-3.5 h-3.5" />}
                 >
-                  Post Question
+                  {t('student.courseView.postQuestion')}
                 </Button>
               </div>
             </div>
@@ -1063,7 +1074,7 @@ export const CourseView: React.FC = () => {
             <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
               {qaThreads.length === 0 ? (
                 <p className="text-xs text-slate-400 text-center py-4">
-                  No questions posted yet. Ask a question above to start the discussion.
+                  {t('student.courseView.noQuestions')}
                 </p>
               ) : (
                 qaThreads.map((thread) => (
@@ -1092,11 +1103,11 @@ export const CourseView: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <Layers className="w-4 h-4 text-brand-600" />
                     <h2 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                      Course Curriculum
+                      {t('student.courseView.curriculumHeading')}
                     </h2>
                   </div>
                   <Badge variant="outline" className="text-[10px]">
-                    {courseCompletion.completedModulesCount}/{modules.length} Modules Done
+                    {t('student.courseView.modulesDoneBadge', { done: courseCompletion.completedModulesCount, total: modules.length })}
                   </Badge>
                 </div>
 
@@ -1108,57 +1119,85 @@ export const CourseView: React.FC = () => {
                     const isExpanded = !!expandedModules[mod.id];
                     const modSummary = computeModuleCompletionSummary(mod, sessions, progressList, passedQuizzes);
                     const isModCompleted = modSummary.isCompleted;
+                    const modDurationMins = sessions.reduce(
+                      (sum, s) => sum + (Number(s.duration_minutes) || 0),
+                      0
+                    );
+                    const modStatusText = isModCompleted
+                      ? t('status.completed')
+                      : modSummary.completedSessions > 0
+                      ? t('status.in_progress')
+                      : t('status.not_started');
+                    const modStatusClasses = isModCompleted
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      : modSummary.completedSessions > 0
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+                    const modCtaLabel = isModCompleted
+                      ? t('common.review')
+                      : modSummary.completedSessions > 0
+                      ? t('common.resume')
+                      : t('common.start');
 
                     return (
-                      <div key={mod.id} className="transition-colors">
+                      <div key={mod.id}>
                         {/* Module Header Bar */}
                         <div
+                          role="button"
+                          tabIndex={0}
                           onClick={() => toggleModuleAccordion(mod.id)}
-                          className={`p-3.5 flex items-center justify-between cursor-pointer select-none transition-colors ${
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              toggleModuleAccordion(mod.id);
+                            }
+                          }}
+                          className={`hover-row group p-3.5 grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2.5 cursor-pointer select-none ${
                             !isUnlocked
                               ? 'bg-slate-100/50 dark:bg-slate-900/40 text-slate-400'
                               : activeModuleId === mod.id
-                              ? 'bg-brand-50/60 dark:bg-brand-950/30'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                              ? 'bg-brand-50/60 dark:bg-brand-950/30 border-l-[3px] border-l-[#1B6B3A]'
+                              : ''
                           }`}
                         >
-                          <div className="flex items-center gap-2.5 flex-1 pr-2">
-                            {/* Lock / Completed / Number Icon */}
-                            {!isUnlocked ? (
-                              <div className="p-1 rounded bg-slate-200 dark:bg-slate-800 text-slate-500 shrink-0">
-                                <Lock className="w-3.5 h-3.5" />
-                              </div>
-                            ) : isModCompleted ? (
-                              <div className="p-1 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-600 shrink-0">
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                              </div>
-                            ) : (
-                              <span className="flex h-5 w-5 items-center justify-center rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-extrabold text-[10px] shrink-0">
-                                {modIdx + 1}
-                              </span>
-                            )}
+                          {/* Column 1: Module Number / Lock / Complete */}
+                          {!isUnlocked ? (
+                            <div className="p-1 rounded bg-slate-200 dark:bg-slate-800 text-slate-500 shrink-0 justify-self-center">
+                              <Lock className="w-3.5 h-3.5" />
+                            </div>
+                          ) : isModCompleted ? (
+                            <div className="p-1 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-600 shrink-0 justify-self-center">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            </div>
+                          ) : (
+                            <span className="flex h-6 w-6 items-center justify-center rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono font-extrabold text-[11px] shrink-0 justify-self-center">
+                              {String(modIdx + 1).padStart(2, '0')}
+                            </span>
+                          )}
 
-                            <div>
-                              <h3
-                                className={`text-xs font-bold leading-snug ${
-                                  !isUnlocked
-                                    ? 'text-slate-400 dark:text-slate-500'
-                                    : 'text-slate-900 dark:text-white'
-                                }`}
-                              >
-                                {mod.title}
-                              </h3>
-                              <span className="text-[10px] text-slate-400 flex items-center gap-1.5">
-                                {!isUnlocked ? (
-                                  'Locked (Complete previous module assessment)'
-                                ) : isModCompleted ? (
-                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                    ✓ Completed ({modSummary.completedSessions}/{modSummary.totalSessions})
-                                  </span>
-                                ) : (
-                                  `${modSummary.completedSessions}/${sessions.length} completed`
-                                )}
+                          {/* Column 2: Semibold Module Title + Metadata */}
+                          <div className="min-w-0">
+                            <h3
+                              className={`hover-row-title text-xs font-semibold leading-snug ${
+                                !isUnlocked
+                                  ? 'text-slate-400 dark:text-slate-500'
+                                  : 'text-slate-900 dark:text-white'
+                              }`}
+                            >
+                              {mod.title}
+                            </h3>
+                            <div className="flex flex-wrap items-center gap-2 mt-1 text-[10px]">
+                              <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                                {modDurationMins > 0 ? `${modDurationMins}m` : `${sessions.length}`}
                               </span>
+                              <span className={`px-1.5 py-0.5 rounded-full font-semibold ${modStatusClasses}`}>
+                                {!isUnlocked ? t('student.courseView.lockedPrevModule') : modStatusText}
+                              </span>
+                              {isUnlocked && (
+                                <span className="hover-row-cta text-[10px] font-bold text-[#1B6B3A] dark:text-[#5FD396]">
+                                  {modCtaLabel} →
+                                </span>
+                              )}
                             </div>
                           </div>
 
@@ -1169,10 +1208,10 @@ export const CourseView: React.FC = () => {
 
                         {/* Module Sessions Accordion Content */}
                         {isExpanded && (
-                          <div className="bg-slate-50/40 dark:bg-slate-900/60 divide-y divide-slate-100 dark:divide-slate-800/40 pl-3 sm:pl-4">
+                          <div className="bg-slate-50/40 dark:bg-slate-900/60 divide-y divide-slate-100 dark:divide-slate-800/40 pl-2 sm:pl-3">
                             {sessions.length === 0 ? (
                               <div className="p-3 text-[11px] text-slate-400 italic">
-                                No sessions in this module.
+                                {t('student.courseView.noModuleSessions')}
                               </div>
                             ) : (
                               sessions.map((sess, sIdx) => {
@@ -1189,40 +1228,74 @@ export const CourseView: React.FC = () => {
                                   sess.session_type === 'video' ||
                                   sess.session_type === 'lecture' ||
                                   (!isQuiz && !isAsn && !isDoc);
+                                const sessStatusText = isDone
+                                  ? t('status.completed')
+                                  : isSelected
+                                  ? t('status.in_progress')
+                                  : t('status.not_started');
+                                const sessCta = isDone
+                                  ? t('common.review')
+                                  : isSelected
+                                  ? t('common.resume')
+                                  : t('common.start');
 
                                 return (
                                   <div
                                     key={sess.id}
+                                    role="button"
+                                    tabIndex={isUnlocked ? 0 : -1}
                                     onClick={() => handleSelectSession(mod.id, sess.id, !isUnlocked)}
-                                    className={`p-3 pr-4 flex items-center justify-between gap-2.5 cursor-pointer text-xs transition-colors group ${
+                                    onKeyDown={(e) => {
+                                      if (isUnlocked && (e.key === 'Enter' || e.key === ' ')) {
+                                        e.preventDefault();
+                                        handleSelectSession(mod.id, sess.id, !isUnlocked);
+                                      }
+                                    }}
+                                    className={`hover-row group py-2.5 px-3 grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-2 cursor-pointer text-xs ${
                                       isSelected
-                                        ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-extrabold border-r-4 border-r-blue-600'
-                                        : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                        ? 'bg-emerald-50/70 dark:bg-emerald-950/35 text-[#0F3D22] dark:text-white font-bold border-l-[3px] border-l-[#1B6B3A]'
+                                        : 'text-slate-700 dark:text-slate-300'
                                     }`}
                                   >
-                                    <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                                      {/* Completion / Status Checkmark Icon (Image 3 Style) */}
+                                    {/* Status Icon */}
+                                    <span className="shrink-0 justify-self-center">
                                       {!isUnlocked ? (
-                                        <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                        <Lock className="w-3.5 h-3.5 text-slate-400" />
                                       ) : isDone ? (
-                                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                                       ) : isSelected ? (
-                                        <PlayCircle className="w-4 h-4 text-blue-600 shrink-0" />
+                                        <PlayCircle className="w-4 h-4 text-[#1B6B3A]" />
                                       ) : (
-                                        <Circle className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+                                        <Circle className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600" />
                                       )}
+                                    </span>
 
-                                      {/* Type Icon */}
-                                      <span className="shrink-0 text-slate-400 group-hover:text-slate-600">
-                                        {isQuiz && <HelpCircle className="w-3.5 h-3.5 text-purple-600" />}
-                                        {isAsn && <FileCheck2 className="w-3.5 h-3.5 text-emerald-600" />}
-                                        {isDoc && <FileDown className="w-3.5 h-3.5 text-sky-600" />}
-                                        {isVid && <Video className="w-3.5 h-3.5 text-brand-600" />}
-                                      </span>
-
-                                      <span className="truncate text-xs font-semibold">
-                                        {sess.title}
-                                      </span>
+                                    {/* Title + Type + Status */}
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        <span className="shrink-0 text-slate-400">
+                                          {isQuiz && <HelpCircle className="w-3.5 h-3.5 text-purple-600" />}
+                                          {isAsn && <FileCheck2 className="w-3.5 h-3.5 text-emerald-600" />}
+                                          {isDoc && <FileDown className="w-3.5 h-3.5 text-sky-600" />}
+                                          {isVid && <Video className="w-3.5 h-3.5 text-brand-600" />}
+                                        </span>
+                                        <span className="hover-row-title text-xs font-semibold leading-snug">
+                                          {sIdx + 1}. {sess.title}
+                                        </span>
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px]">
+                                        <span className="font-mono text-slate-400 tabular-nums">
+                                          {sess.duration_minutes ? `${sess.duration_minutes}m` : '45m'}
+                                        </span>
+                                        <span className="text-slate-500 dark:text-slate-400 font-medium">
+                                          • {sessStatusText}
+                                        </span>
+                                        {isUnlocked && (
+                                          <span className="hover-row-cta font-bold text-[#1B6B3A] dark:text-[#5FD396]">
+                                            • {sessCta}
+                                          </span>
+                                        )}
+                                      </div>
                                     </div>
 
                                     {/* Bookmark indicator */}
@@ -1247,12 +1320,12 @@ export const CourseView: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <GraduationCap className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                         <span className="font-extrabold text-xs text-slate-900 dark:text-white">
-                          Course Final Exam
+                          {t('student.courseView.courseFinalExam')}
                         </span>
                       </div>
                       {isExamPassed && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                          Passed
+                          {t('status.approved')}
                         </span>
                       )}
                     </div>
@@ -1261,18 +1334,18 @@ export const CourseView: React.FC = () => {
                       isExamPassed ? (
                         <div className="space-y-1.5 pt-1">
                           <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                            Completed: {examAttempt?.score}/{examAttempt?.total_marks} ({examAttempt?.percentage}%)
+                            {t('student.courseView.finalExamCompletedLine', { score: examAttempt?.score ?? 0, total: examAttempt?.total_marks ?? 0, pct: examAttempt?.percentage ?? 0 })}
                           </p>
                           <Link to="/student/certificates" className="block">
                             <Button variant="primary" size="sm" className="w-full text-xs font-bold bg-emerald-600 hover:bg-emerald-700" leftIcon={<Award className="w-3.5 h-3.5" />}>
-                              View Certificate
+                              {t('student.dashboard.viewCertificate')}
                             </Button>
                           </Link>
                         </div>
                       ) : (
                         <div className="space-y-1.5 pt-1">
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            Curriculum complete! Complete and pass the Final Exam to reach 100% completion.
+                            {t('student.courseView.unlockFinalExamSide')}
                           </p>
                           <Link to="/student/examinations" className="block">
                             <Button variant="primary" size="sm" className="w-full text-xs font-bold" leftIcon={<GraduationCap className="w-3.5 h-3.5" />}>
@@ -1284,7 +1357,7 @@ export const CourseView: React.FC = () => {
                     ) : (
                       <p className="text-[11px] text-slate-400 flex items-center gap-1.5 pt-1">
                         <Lock className="w-3.5 h-3.5 shrink-0" />
-                        <span>Complete all {totalSessionsCount} sessions to unlock Final Exam</span>
+                        <span>{t('student.courseView.completeAllToUnlockExam', { total: totalSessionsCount })}</span>
                       </p>
                     )}
                   </div>
@@ -1303,10 +1376,10 @@ export const CourseView: React.FC = () => {
                     <Lock className="w-7 h-7" />
                   </div>
                   <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                    Module Content Locked
+                    {t('student.courseView.moduleLockedTitle')}
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
-                    This module and its learning materials are locked under academic progression rules. To unlock this module, complete the previous module's curriculum and pass its Milestone Assessment Quiz.
+                    {t('student.courseView.moduleLockedBody')}
                   </p>
                   <div className="pt-2">
                     <Button
@@ -1326,7 +1399,7 @@ export const CourseView: React.FC = () => {
                         }
                       }}
                     >
-                      Take Previous Module Assessment →
+                      {t('student.courseView.takePrevQuizBtn')}
                     </Button>
                   </div>
                 </Card>
@@ -1471,9 +1544,9 @@ export const CourseView: React.FC = () => {
                     if (fUrl.includes('/folders/') || fUrl.includes('drive.google.com')) {
                       resourceLinks.push({
                         id: 'folder-resource',
-                        title: 'Google Drive Course Resource Folder',
+                        title: t('student.courseView.driveFolderTitle'),
                         url: fUrl,
-                        description: 'Shared Google Drive folder with source files, handouts, and assets',
+                        description: t('student.courseView.driveFolderDesc'),
                       });
                     }
                   }
@@ -1485,9 +1558,9 @@ export const CourseView: React.FC = () => {
                     if (!isUsedAsVideo && u.length > 10) {
                       resourceLinks.push({
                         id: 'doc-drive-resource',
-                        title: `${activeSession.title} (Document / Handout)`,
+                        title: `${activeSession.title} ${t('student.courseView.docHandoutSuffix')}`,
                         url: u,
-                        description: 'Official study document and handout attached to this session',
+                        description: t('student.courseView.docHandoutDesc'),
                       });
                     }
                   }
@@ -1538,7 +1611,7 @@ export const CourseView: React.FC = () => {
                           <div>
                             <div className="flex items-center gap-2">
                               <span className="text-[10px] font-extrabold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-                                Module {activeModuleIndex + 1} • Session {activeSessions.findIndex((s) => s.id === activeSession.id) + 1}
+                                {t('student.courseView.moduleSessionLine', { mod: activeModuleIndex + 1, sess: activeSessions.findIndex((s) => s.id === activeSession.id) + 1 })}
                               </span>
                               <span className="text-slate-300 dark:text-slate-700">•</span>
                               <span className="text-[11px] text-slate-400 font-semibold">
@@ -1559,7 +1632,7 @@ export const CourseView: React.FC = () => {
                                 ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/40'
                                 : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100'
                             }`}
-                            title={bookmarkedSessionIds.has(activeSession.id) ? 'Remove Bookmark' : 'Bookmark Session'}
+                            title={bookmarkedSessionIds.has(activeSession.id) ? t('student.courseView.removeBookmark') : t('student.courseView.bookmarkSession')}
                           >
                             <Bookmark
                               className={`w-4 h-4 ${bookmarkedSessionIds.has(activeSession.id) ? 'fill-amber-500' : ''}`}
@@ -1570,12 +1643,12 @@ export const CourseView: React.FC = () => {
                           {isSessionDone(activeSession.id) ? (
                             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-extrabold text-xs">
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              Completed
+                              {t('student.courseView.completed')}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-xs">
                               <Circle className="w-3.5 h-3.5 text-slate-400" />
-                              In Progress
+                              {t('status.in_progress')}
                             </span>
                           )}
                         </div>
@@ -1590,10 +1663,10 @@ export const CourseView: React.FC = () => {
                             <div className="flex items-center gap-2">
                               <Video className="w-4 h-4 text-brand-600" />
                               <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                                Lecture Video {allSessionVideos.length > 1 ? `(${allSessionVideos.length} Videos)` : ''}
+                                {t('student.courseView.lectureVideoHeading')} {allSessionVideos.length > 1 ? `(${allSessionVideos.length})` : ''}
                               </h3>
                             </div>
-                            <span className="text-[11px] text-slate-400">Stream in TNV Learning Environment</span>
+                            <span className="text-[11px] text-slate-400">{t('student.courseView.streamInTnv')}</span>
                           </div>
 
                           {allSessionVideos.length > 1 && (
@@ -1601,10 +1674,10 @@ export const CourseView: React.FC = () => {
                               <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
                                 <span className="flex items-center gap-1.5">
                                   <PlayCircle className="w-4 h-4 text-brand-600" />
-                                  <span>Lecture Video Playlist ({allSessionVideos.length} Videos)</span>
+                                  <span>{t('student.courseView.playlistTitle', { count: allSessionVideos.length })}</span>
                                 </span>
                                 <span className="text-[11px] text-slate-400 font-normal">
-                                  Select part to stream
+                                  {t('student.courseView.selectPartHint')}
                                 </span>
                               </div>
                               <div className="flex flex-wrap gap-2">
@@ -1662,11 +1735,11 @@ export const CourseView: React.FC = () => {
                             <div className="flex items-center gap-2">
                               <FileText className="w-4 h-4 text-brand-600" />
                               <h3 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                                Lesson Notes & Syllabus Content
+                                {t('student.courseView.lessonNotesHeading')}
                               </h3>
                             </div>
                             <span className="text-[11px] text-slate-400">
-                              Academic Reading Material
+                              {t('student.courseView.readingMaterial')}
                             </span>
                           </div>
 
@@ -1685,7 +1758,7 @@ export const CourseView: React.FC = () => {
                             <div className="flex items-center gap-2">
                               <FileDown className="w-4 h-4 text-brand-600" />
                               <h3 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                                Drive Resources & Handouts ({resourceLinks.length})
+                                {t('student.courseView.resourcesHeading', { count: resourceLinks.length })}
                               </h3>
                             </div>
                           </div>
@@ -1715,7 +1788,7 @@ export const CourseView: React.FC = () => {
                                   rel="noreferrer"
                                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-sm transition-all shrink-0"
                                 >
-                                  <span>Open Resource</span>
+                                  <span>{t('student.courseView.openResourceBtn')}</span>
                                   <ExternalLink className="w-3.5 h-3.5" />
                                 </a>
                               </div>
@@ -1744,7 +1817,7 @@ export const CourseView: React.FC = () => {
                                       variant="brand"
                                       className="bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 mb-2"
                                     >
-                                      Module Milestone Assessment
+                                      {t('student.courseView.milestoneBadge')}
                                     </Badge>
                                     <h2 className="text-xl font-black text-slate-900 dark:text-white">
                                       {quizData.quiz_title}
@@ -1757,12 +1830,12 @@ export const CourseView: React.FC = () => {
                                   <div className="text-right shrink-0">
                                     <div className="px-3.5 py-2 rounded-xl bg-purple-600 text-white font-extrabold text-xs shadow-sm flex items-center gap-1.5">
                                       <Award className="w-4 h-4" />
-                                      <span>{passBenchmark}% Required to Pass</span>
+                                      <span>{t('student.courseView.requiredToPass', { pct: passBenchmark })}</span>
                                     </div>
                                     {isAlreadyPassed && (
                                       <div className="text-[11px] font-bold text-emerald-600 mt-1 flex items-center justify-end gap-1">
                                         <CheckCircle2 className="w-3.5 h-3.5" />
-                                        <span>Assessment Passed & Module Unlocked</span>
+                                        <span>{t('student.courseView.passedAndUnlocked')}</span>
                                       </div>
                                     )}
                                   </div>
@@ -1785,7 +1858,7 @@ export const CourseView: React.FC = () => {
                                           {q.question_text}
                                         </h3>
                                         <span className="text-[11px] text-slate-400 font-semibold">
-                                          ({q.marks || 1} Point)
+                                          {t('student.courseView.pointSingular', { marks: q.marks || 1 })}
                                         </span>
                                       </div>
                                     </div>
@@ -1799,17 +1872,17 @@ export const CourseView: React.FC = () => {
                                             onChange={(e) =>
                                               setQuizAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
                                             }
-                                            placeholder="Type your answer here..."
+                                            placeholder={t('student.courseView.shortAnswerPlaceholder')}
                                             className="w-full text-xs sm:text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-purple-600 focus:ring-2 focus:ring-purple-500/20 rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white"
                                           />
                                           <p className="text-[11px] text-slate-400">
-                                            Short answer — capital letters and extra spaces are ignored.
+                                            {t('student.courseView.shortAnswerHint')}
                                           </p>
                                         </div>
                                       ) : q.question_type === 'checkboxes' ? (
                                         <div className="space-y-2.5 pl-9">
                                           <p className="text-[11px] font-semibold text-purple-600 dark:text-purple-400">
-                                            Select all options that apply
+                                            {t('student.courseView.checkboxHint')}
                                           </p>
                                           {(q.options || []).map((opt: string, optIdx: number) => {
                                             const selectedList = Array.isArray(quizAnswers[q.id])
@@ -1888,7 +1961,7 @@ export const CourseView: React.FC = () => {
                                   isLoading={isSubmittingQuiz}
                                   className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold px-8 shadow-md"
                                 >
-                                  Submit Assessment & Validate Score
+                                  {t('student.courseView.submitAssessmentBtn')}
                                 </Button>
                               </div>
                             </div>
@@ -1902,19 +1975,19 @@ export const CourseView: React.FC = () => {
                       {hasAssignment && (
                         <Card className="p-6 sm:p-8 border-slate-200 dark:border-slate-800 space-y-6 shadow-sm bg-white dark:bg-slate-900 rounded-2xl">
                           <div className="border-b border-slate-100 dark:border-slate-800 pb-4 space-y-2">
-                            <Badge variant="success">Graded Assignment</Badge>
+                            <Badge variant="success">{t('student.courseView.gradedAssignmentBadge')}</Badge>
                             <h2 className="text-xl font-bold text-slate-900 dark:text-white">
                               {activeSession.title}
                             </h2>
                             <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line leading-relaxed">
-                              {activeSession.description || 'Complete the assignment according to the instructions below.'}
+                              {activeSession.description || t('student.courseView.defaultAssignmentDesc')}
                             </p>
                           </div>
 
                           {(activeSession.drive_url || activeSession.video_lecture?.drive_url) && (
                             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
                               <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                                Assignment Template & Starter Code
+                                {t('student.courseView.starterTemplateLabel')}
                               </span>
                               <a
                                 href={(activeSession.drive_url || activeSession.video_lecture?.drive_url)?.replace('/preview', '/view')}
@@ -1922,7 +1995,7 @@ export const CourseView: React.FC = () => {
                                 rel="noreferrer"
                                 className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:underline"
                               >
-                                <span>Open Drive Template</span>
+                                <span>{t('student.courseView.openDriveTemplate')}</span>
                                 <ExternalLink className="w-3.5 h-3.5" />
                               </a>
                             </div>
@@ -1930,19 +2003,19 @@ export const CourseView: React.FC = () => {
 
                           <div className="space-y-3">
                             <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                              Submit Your Solution (GitHub Repository Link / Google Drive Link / Solution Notes)
+                              {t('student.courseView.submitSolutionLabel')}
                             </label>
                             <textarea
                               rows={4}
                               value={assignmentText}
                               onChange={(e) => setAssignmentText(e.target.value)}
-                              placeholder="Paste your GitHub repository link or write your practical analysis here..."
+                              placeholder={t('student.courseView.solutionPlaceholder')}
                               className="w-full text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-slate-900 dark:text-white"
                             />
                             <div className="flex justify-between items-center">
                               {assignmentSubmitted && (
                                 <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
-                                  <CheckCircle2 className="w-4 h-4" /> Assignment submitted for evaluation!
+                                  <CheckCircle2 className="w-4 h-4" /> {t('student.courseView.assignmentSubmittedMsg')}
                                 </span>
                               )}
                               <Button
@@ -1979,7 +2052,7 @@ export const CourseView: React.FC = () => {
                                 }}
                                 className="ml-auto"
                               >
-                                {assignmentSubmitted ? 'Submitted' : 'Submit Assignment'}
+                                {assignmentSubmitted ? t('status.submitted') : t('student.courseView.submitAssignmentBtn')}
                               </Button>
                             </div>
                           </div>
@@ -1989,7 +2062,7 @@ export const CourseView: React.FC = () => {
                       {/* Fallback if session has completely no published materials */}
                       {!hasAnyContent && (
                         <Card className="p-8 text-center text-xs text-slate-400 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-2xl">
-                          This session has no published learning materials yet. Please proceed to the next session.
+                          {t('student.courseView.noSessionMaterials')}
                         </Card>
                       )}
 
@@ -2002,12 +2075,12 @@ export const CourseView: React.FC = () => {
                             </div>
                             <div>
                               <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                                {isSessionDone(activeSession.id) ? 'Session Completed' : 'Finished this session?'}
+                                {isSessionDone(activeSession.id) ? t('student.courseView.sessionCompletedTitle') : t('student.courseView.finishedSessionTitle')}
                               </h4>
                               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                 {isSessionDone(activeSession.id)
-                                  ? 'Your learning progress has been recorded and saved.'
-                                  : 'Mark as completed to track your progress and unlock future modules.'}
+                                  ? t('student.courseView.sessionCompletedDesc')
+                                  : t('student.courseView.markCompletedDesc')}
                               </p>
                             </div>
                           </div>
@@ -2020,7 +2093,7 @@ export const CourseView: React.FC = () => {
                               className="bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-extrabold cursor-default opacity-100 shrink-0"
                               leftIcon={<CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
                             >
-                              Completed
+                              {t('student.courseView.completed')}
                             </Button>
                           ) : (
                             <Button
@@ -2030,7 +2103,7 @@ export const CourseView: React.FC = () => {
                               className="font-extrabold shadow-sm shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
                               leftIcon={<CheckCircle2 className="w-4 h-4" />}
                             >
-                              Mark as Completed
+                              {t('student.courseView.markComplete')}
                             </Button>
                           )}
                         </div>
@@ -2053,7 +2126,7 @@ export const CourseView: React.FC = () => {
                                 onClick={handleNavigatePrev}
                                 leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
                               >
-                                Previous Session
+                                {t('student.courseView.prevSessionBtn')}
                               </Button>
                             ) : (
                               <div />
@@ -2066,17 +2139,17 @@ export const CourseView: React.FC = () => {
                                 onClick={handleNavigateNext}
                                 rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
                               >
-                                Next Session →
+                                {t('student.courseView.nextSessionBtn')}
                               </Button>
                             ) : hasCourseExam && allSessionsDone ? (
                               isExamPassed ? (
                                 <div className="flex items-center gap-2">
                                   <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
-                                    <CheckCircle2 className="w-4 h-4" /> Final Exam Passed ({examAttempt?.percentage}%)
+                                    <CheckCircle2 className="w-4 h-4" /> {t('student.courseView.finalExamPassedInline', { pct: examAttempt?.percentage ?? 0 })}
                                   </span>
                                   <Link to="/student/certificates">
                                     <Button variant="primary" size="sm" className="bg-emerald-600 hover:bg-emerald-700 font-bold" leftIcon={<Award className="w-4 h-4" />}>
-                                      View Certificate
+                                      {t('student.dashboard.viewCertificate')}
                                     </Button>
                                   </Link>
                                 </div>
@@ -2088,7 +2161,7 @@ export const CourseView: React.FC = () => {
                                     className="font-extrabold bg-brand-600 hover:bg-brand-700 shadow-md flex items-center gap-1.5"
                                     leftIcon={<GraduationCap className="w-4 h-4" />}
                                   >
-                                    Final Exam →
+                                    {t('student.courseView.finalExam')} →
                                   </Button>
                                 </Link>
                               )
@@ -2101,7 +2174,7 @@ export const CourseView: React.FC = () => {
                 })()
               ) : (
                 <Card className="p-12 text-center text-xs text-slate-400">
-                  Select a session from the curriculum outline on the left to begin learning.
+                  {t('student.courseView.selectSessionPrompt')}
                 </Card>
               )}
             </div>
@@ -2125,13 +2198,13 @@ export const CourseView: React.FC = () => {
 
                 <div className="space-y-1">
                   <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-extrabold text-xs uppercase tracking-wider">
-                    Assessment Passed
+                    {t('student.courseView.assessmentPassedTag')}
                   </span>
                   <h3 className="text-2xl font-black text-slate-900 dark:text-white">
-                    Congratulations!
+                    {t('student.courseView.congratsTitle')}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    You have successfully passed the module assessment benchmark!
+                    {t('student.courseView.quizPassedDesc')}
                   </p>
                 </div>
 
@@ -2141,17 +2214,15 @@ export const CourseView: React.FC = () => {
                     {quizModalResult.percentage}%
                   </div>
                   <div className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                    Earned {quizModalResult.score} of {quizModalResult.totalMarks} Marks (Pass Requirement: {quizModalResult.passBenchmark ?? 50}%)
+                    {t('student.courseView.quizScoreSummary', { score: quizModalResult.score, total: quizModalResult.totalMarks, pass: quizModalResult.passBenchmark ?? 50 })}
                   </div>
                 </div>
 
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {quizModalResult.nextModuleTitle ? (
-                    <>
-                      <strong>{quizModalResult.nextModuleTitle}</strong> and all of its sessions have been <strong>UNLOCKED</strong>!
-                    </>
+                    t('student.courseView.nextModuleUnlocked', { title: quizModalResult.nextModuleTitle })
                   ) : (
-                    'All modules in this course are now completed!'
+                    t('student.courseView.allModulesDoneMsg')
                   )}
                 </p>
 
@@ -2171,7 +2242,7 @@ export const CourseView: React.FC = () => {
                       }
                     }}
                   >
-                    Proceed to Next Module →
+                    {t('student.courseView.proceedNextModule')}
                   </Button>
                 </div>
               </div>
@@ -2184,13 +2255,13 @@ export const CourseView: React.FC = () => {
 
                 <div className="space-y-1">
                   <span className="px-3 py-1 rounded-full bg-rose-50 text-rose-700 font-extrabold text-xs uppercase tracking-wider">
-                    Retry Required
+                    {t('student.courseView.retryRequiredTag')}
                   </span>
                   <h3 className="text-2xl font-black text-slate-900 dark:text-white">
-                    Retry Failed
+                    {t('student.courseView.retryFailedTitle')}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    You did not meet the {quizModalResult.passBenchmark ?? 50}% passing threshold for this module.
+                    {t('student.courseView.quizFailedDesc', { pass: quizModalResult.passBenchmark ?? 50 })}
                   </p>
                 </div>
 
@@ -2200,12 +2271,12 @@ export const CourseView: React.FC = () => {
                     {quizModalResult.percentage}%
                   </div>
                   <div className="text-xs font-semibold text-rose-800 dark:text-rose-300">
-                    Earned {quizModalResult.score} of {quizModalResult.totalMarks} Marks (Minimum {quizModalResult.passBenchmark ?? 50}% Required)
+                    {t('student.courseView.quizMinRequiredSummary', { score: quizModalResult.score, total: quizModalResult.totalMarks, pass: quizModalResult.passBenchmark ?? 50 })}
                   </div>
                 </div>
 
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Subsequent modules remain locked. Please review the module video lectures and handouts, then retry the assessment to unlock the next module.
+                  {t('student.courseView.quizLockedFollowup')}
                 </p>
 
                 <div className="pt-2">
@@ -2219,7 +2290,7 @@ export const CourseView: React.FC = () => {
                       setQuizModalResult(null);
                     }}
                   >
-                    Retry Quiz Now
+                    {t('student.courseView.retryQuizBtn')}
                   </Button>
                 </div>
               </div>

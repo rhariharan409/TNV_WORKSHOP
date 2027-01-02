@@ -38,7 +38,16 @@ type IssueCategoryType = (typeof ISSUE_CATEGORIES)[number];
 
 export const FeedbackPage: React.FC = () => {
   const { user } = useAuth();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
+  const categoryLabels: Record<IssueCategoryType, string> = {
+    'Technical Issue': t('student.feedback.catTechnical'),
+    'Course Content': t('student.feedback.catCourseContent'),
+    'Exam/Quiz': t('student.feedback.catExamQuiz'),
+    'Certificate': t('student.feedback.catCertificate'),
+    'Payment': t('student.feedback.catPayment'),
+    'Account/Login': t('student.feedback.catAccount'),
+    'Other': t('student.feedback.catOther'),
+  };
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [category, setCategory] = useState<IssueCategoryType>('Technical Issue');
   const [subject, setSubject] = useState<string>('');
@@ -99,20 +108,20 @@ export const FeedbackPage: React.FC = () => {
     if (!files.length) return;
 
     if (selectedFiles.length + files.length > MAX_FILES) {
-      setFileError(`You can attach up to ${MAX_FILES} files in total.`);
+      setFileError(t('student.feedback.maxFilesError', { max: MAX_FILES }));
       return;
     }
 
     const validNewFiles: File[] = [];
     for (const f of files) {
       if (f.size > MAX_SIZE_BYTES) {
-        setFileError(`"${f.name}" exceeds the 5 MB file size limit.`);
+        setFileError(t('student.feedback.maxSizeError', { name: f.name }));
         return;
       }
       const isAllowedType =
         f.type.startsWith('image/') || f.type === 'application/pdf';
       if (!isAllowedType) {
-        setFileError(`"${f.name}" is not supported. Please upload Images (PNG, JPG) or PDF files.`);
+        setFileError(t('student.feedback.unsupportedTypeError', { name: f.name }));
         return;
       }
       validNewFiles.push(f);
@@ -177,12 +186,12 @@ export const FeedbackPage: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-8">
       <div>
-        <Badge variant="brand">Student Support & Feedback</Badge>
+        <Badge variant="brand">{t('student.feedback.badge')}</Badge>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1">
-          Issue & Feedback Management
+          {t('student.feedback.title')}
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Submit technical issues, report portal bugs, or suggest curriculum enhancements. Track administrator replies in real-time.
+          {t('student.feedback.subtitle')}
         </p>
       </div>
 
@@ -190,20 +199,20 @@ export const FeedbackPage: React.FC = () => {
       <Card wavy className="p-6 sm:p-8 space-y-5">
         <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <MessageSquareWarning className="w-4 h-4 text-brand-600" />
-          <span>Open a New Ticket / Suggestion</span>
+          <span>{t('student.feedback.newTicketTitle')}</span>
         </h2>
 
         {success && (
           <div className="p-3.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" />
-            <span>Ticket successfully submitted with attachments. Administration will review and respond.</span>
+            <span>{t('student.feedback.successMsg')}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className={`grid grid-cols-1 ${isCourseRelatedCategory ? 'sm:grid-cols-2' : ''} gap-4`}>
             <Select
-              label="Issue Category *"
+              label={t('student.feedback.categoryLabel')}
               value={category}
               onChange={(e) => {
                 const newCat = e.target.value as IssueCategoryType;
@@ -214,17 +223,17 @@ export const FeedbackPage: React.FC = () => {
               }}
               options={ISSUE_CATEGORIES.map((cat) => ({
                 value: cat,
-                label: cat,
+                label: categoryLabels[cat] || cat,
               }))}
             />
 
             {isCourseRelatedCategory && (
               <Select
-                label="Related Course (Optional)"
+                label={t('student.feedback.relatedCourseLabel')}
                 value={selectedCourseId}
                 onChange={(e) => setSelectedCourseId(e.target.value)}
                 options={[
-                  { value: '', label: '-- General / Not Course-Specific --' },
+                  { value: '', label: t('student.feedback.generalNotCourseOpt') },
                   ...localizedCourses.map((c) => ({
                     value: c.id,
                     label: c.title,
@@ -236,7 +245,7 @@ export const FeedbackPage: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-              Subject *
+              {t('student.feedback.subjectLabel')}
             </label>
             <select
               required
@@ -245,26 +254,26 @@ export const FeedbackPage: React.FC = () => {
               className="w-full px-3.5 py-2.5 rounded-2xl bg-[#eef3f8] dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a] transition-all"
             >
               <option value="" disabled>
-                Select a subject...
+                {t('student.feedback.selectSubjectOpt')}
               </option>
               {localizedCourses.map((c) => (
                 <option key={c.id} value={c.title}>
                   {c.title}
                 </option>
               ))}
-              <option value="General / Platform">General / Platform</option>
+              <option value="General / Platform">{t('student.feedback.generalPlatformOpt')}</option>
             </select>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Description & Details *
+              {t('student.feedback.detailsLabel')}
             </label>
             <textarea
               rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe the issue or suggested enhancement clearly..."
+              placeholder={t('student.feedback.detailsPlaceholder')}
               className="w-full rounded-2xl border-none bg-[#eef3f8] dark:bg-slate-800 p-3.5 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
               required
             ></textarea>
@@ -275,17 +284,17 @@ export const FeedbackPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                 <Paperclip className="w-3.5 h-3.5 text-brand-600" />
-                Supporting Files / Screenshots (Optional)
+                {t('student.feedback.attachmentsLabel')}
               </label>
               <span className="text-[11px] text-slate-400">
-                {selectedFiles.length}/{MAX_FILES} files (Max 5 MB each • Images/PDF)
+                {t('student.feedback.attachmentsLimit', { count: selectedFiles.length, max: MAX_FILES })}
               </span>
             </div>
 
             {selectedFiles.length < MAX_FILES && (
               <label className="flex items-center justify-center gap-2 p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 hover:bg-brand-50/20 dark:hover:bg-brand-950/20 cursor-pointer text-xs font-semibold text-slate-600 dark:text-slate-300 transition-colors">
                 <Paperclip className="w-4 h-4 text-brand-600" />
-                <span>Click to attach screenshot or PDF document</span>
+                <span>{t('student.feedback.attachPrompt')}</span>
                 <input
                   type="file"
                   multiple
@@ -349,7 +358,7 @@ export const FeedbackPage: React.FC = () => {
             isLoading={isSubmitting}
             rightIcon={<Send className="w-4 h-4" />}
           >
-            Submit Complaint
+            {t('student.feedback.submitBtn')}
           </Button>
         </form>
       </Card>
@@ -357,12 +366,12 @@ export const FeedbackPage: React.FC = () => {
       {/* Ticket History */}
       <div className="space-y-4">
         <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-          My Previous Tickets ({feedbacks.length})
+          {t('student.feedback.historyTitle', { count: feedbacks.length })}
         </h3>
 
         {feedbacks.length === 0 ? (
           <Card className="p-8 text-center text-xs text-slate-500">
-            You have not submitted any feedback tickets yet.
+            {t('student.feedback.historyEmpty')}
           </Card>
         ) : (
           <div className="space-y-4">
@@ -370,7 +379,9 @@ export const FeedbackPage: React.FC = () => {
               <Card key={fb.id} className="p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="capitalize">{fb.category.replace('_', ' ')}</Badge>
+                    <Badge variant="outline" className="capitalize">
+                      {categoryLabels[fb.category as IssueCategoryType] || fb.category.replace('_', ' ')}
+                    </Badge>
                     <span className="text-xs font-bold text-slate-900 dark:text-white">{fb.subject}</span>
                   </div>
                   <StatusBadge status={fb.status} />
@@ -384,7 +395,7 @@ export const FeedbackPage: React.FC = () => {
                 {fb.attachments && fb.attachments.length > 0 && (
                   <div className="pt-1">
                     <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1.5">
-                      Attached Files:
+                      {t('student.feedback.attachedFiles')}
                     </span>
                     <div className="flex flex-wrap gap-2">
                       {fb.attachments.map((url, i) => (
@@ -396,7 +407,7 @@ export const FeedbackPage: React.FC = () => {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-xs font-semibold text-brand-600 dark:text-brand-400 border border-slate-200 dark:border-slate-700 hover:border-brand-500 transition-colors shadow-xs"
                         >
                           <Paperclip className="w-3.5 h-3.5" />
-                          <span>Attachment {i + 1}</span>
+                          <span>{t('student.feedback.attachmentItem', { num: i + 1 })}</span>
                           <ExternalLink className="w-3 h-3 text-slate-400" />
                         </a>
                       ))}
@@ -407,14 +418,14 @@ export const FeedbackPage: React.FC = () => {
                 {fb.admin_response && (
                   <div className="p-3.5 rounded-xl bg-brand-50 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-900/60 text-xs space-y-1">
                     <span className="font-bold text-brand-900 dark:text-brand-300 flex items-center gap-1.5">
-                      <MessageSquare className="w-3.5 h-3.5" /> Administrator Response:
+                      <MessageSquare className="w-3.5 h-3.5" /> {t('student.feedback.adminResponseLabel')}
                     </span>
                     <p className="text-slate-700 dark:text-slate-300">{fb.admin_response}</p>
                   </div>
                 )}
 
                 <div className="text-[10px] text-slate-400">
-                  Submitted on {formatDate(fb.created_at)}
+                  {t('student.feedback.submittedOn', { date: formatDate(fb.created_at) })}
                 </div>
               </Card>
             ))}

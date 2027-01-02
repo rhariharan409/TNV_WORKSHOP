@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Award, BookOpen, ShieldAlert } from 'lucide-react';
 import { dataProvider } from '../../lib/dataProvider';
 import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedCategoryLabel, localizeCourse } from '../../lib/localization';
 import { usePermissions } from '../../context/PermissionsContext';
 import { Course } from '../../types/database';
 import { Button } from '../../components/ui/Button';
@@ -12,7 +13,7 @@ import { CourseGradesPanel } from '../../components/common/CourseGradesPanel';
 
 export const AdminCourseGrades: React.FC = () => {
   const { courseId } = useParams<{ courseId: string }>();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const { canAccessCourse, isLoading: permLoading } = usePermissions();
   const [course, setCourse] = useState<Course | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -30,7 +31,7 @@ export const AdminCourseGrades: React.FC = () => {
   if (!courseId) {
     return (
       <div className="p-8 text-center text-slate-500">
-        <p>No course selected.</p>
+        <p>{t('admin.grades.noCourseSelected')}</p>
         <Link to="/admin/courses">
           <Button variant="outline" size="sm" className="mt-4">
             {t('admin.grades.backToCourses')}
@@ -72,7 +73,11 @@ export const AdminCourseGrades: React.FC = () => {
           </Link>
 
           <div className="flex items-center gap-2">
-            {course?.category && <Badge variant="brand">{course.category}</Badge>}
+            {course?.category && (
+              <Badge variant="brand">
+                {getLocalizedCategoryLabel(localizeCourse(course, language).category, t)}
+              </Badge>
+            )}
             <Badge variant={course?.is_published ? 'success' : 'warning'}>
               {course?.is_published ? t('status.published') : t('status.draft')}
             </Badge>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Examination, ExamAttempt, Profile } from '../../../types/database';
 import { dataProvider } from '../../../lib/dataProvider';
+import { useLanguage } from '../../../context/LanguageContext';
 import { exportToCSV } from '../../../lib/csvExport';
 import { formatDate } from '../../../lib/utils';
 import { Modal } from '../../ui/Modal';
@@ -28,6 +29,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
   onClose,
   exam,
 }) => {
+  const { t } = useLanguage();
   const [attempts, setAttempts] = useState<ExamAttempt[]>([]);
   const [enrolledStudents, setEnrolledStudents] = useState<Profile[]>([]);
   const [filterStatus, setFilterStatus] = useState<'all' | 'passed' | 'failed' | 'not_attempted'>('all');
@@ -94,7 +96,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
 
   const handleExportCSV = () => {
     if (attempts.length === 0 && notAttemptedStudents.length === 0) {
-      alert('No student attempts to export.');
+      alert(t('admin.examResults.alertNoAttempts'));
       return;
     }
 
@@ -147,8 +149,8 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Examination Results: ${exam.title}`}
-      description={`Student scores, tab-switch counts, and pass/fail status for ${exam.course?.title || 'Course'}`}
+      title={t('admin.resultsModal.title', { title: exam.title })}
+      description={t('admin.resultsModal.modalDesc', { course: exam.course?.title || t('common.course') })}
       maxWidth="3xl"
     >
       <div className="space-y-5">
@@ -156,42 +158,42 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="p-4 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
             <span className="text-[10px] uppercase font-bold text-blue-700 dark:text-blue-300 block">
-              Attempted Students
+              {t('admin.resultsModal.attempted')}
             </span>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="text-2xl font-black text-blue-900 dark:text-blue-100">
                 {attemptedCount}
               </span>
               <span className="text-xs text-blue-600 dark:text-blue-400 font-semibold">
-                / {enrolledStudents.length} Enrolled
+                {t('admin.resultsModal.enrolledSuffix', { count: enrolledStudents.length })}
               </span>
             </div>
           </div>
 
           <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
             <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-300 block">
-              Passed Students
+              {t('admin.resultsModal.passed')}
             </span>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="text-2xl font-black text-emerald-900 dark:text-emerald-100">
                 {passedStudentsCount}
               </span>
               <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                ({passRate}% Pass Rate)
+                {t('admin.resultsModal.passRateSuffix', { rate: passRate })}
               </span>
             </div>
           </div>
 
           <div className="p-4 rounded-2xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800">
             <span className="text-[10px] uppercase font-bold text-purple-700 dark:text-purple-300 block">
-              Average Score %
+              {t('admin.resultsModal.avgScore')}
             </span>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="text-2xl font-black text-purple-900 dark:text-purple-100">
                 {avgPct}%
               </span>
               <span className="text-xs text-purple-600 dark:text-purple-400 font-semibold">
-                Across {attempts.length} Attempt(s)
+                {t('admin.resultsModal.attemptsSuffix', { count: attempts.length })}
               </span>
             </div>
           </div>
@@ -207,7 +209,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
                 : 'text-slate-600 dark:text-slate-400'
                 }`}
             >
-              All Attempts ({attempts.length})
+              {t('admin.resultsModal.allAttempts', { count: attempts.length })}
             </button>
             <button
               onClick={() => setFilterStatus('passed')}
@@ -216,7 +218,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
                 : 'text-slate-600 dark:text-slate-400'
                 }`}
             >
-              Passed ({passedAttempts.length})
+              {t('admin.resultsModal.passedTab', { count: passedAttempts.length })}
             </button>
             <button
               onClick={() => setFilterStatus('failed')}
@@ -225,7 +227,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
                 : 'text-slate-600 dark:text-slate-400'
                 }`}
             >
-              Failed ({attempts.filter((a) => !a.is_passed).length})
+              {t('admin.resultsModal.failedTab', { count: attempts.filter((a) => !a.is_passed).length })}
             </button>
             <button
               onClick={() => setFilterStatus('not_attempted')}
@@ -234,7 +236,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
                 : 'text-slate-600 dark:text-slate-400'
                 }`}
             >
-              Not Attempted ({notAttemptedStudents.length})
+              {t('admin.resultsModal.notAttemptedTab', { count: notAttemptedStudents.length })}
             </button>
           </div>
 
@@ -245,7 +247,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
             leftIcon={<Download className="w-3.5 h-3.5" />}
             className="font-bold shrink-0"
           >
-            Download CSV
+            {t('admin.resultsModal.downloadCsvBtn')}
           </Button>
         </div>
 
@@ -254,26 +256,26 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
           <table className="w-full text-left text-slate-600 dark:text-slate-300">
             <thead className="bg-slate-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-slate-500 border-b border-slate-200 dark:border-slate-700">
               <tr>
-                <th className="p-3">Student Name</th>
-                <th className="p-3">Score & %</th>
-                <th className="p-3">Status</th>
-                <th className="p-3">Time Taken</th>
-                <th className="p-3">Tab Switches</th>
-                <th className="p-3">Submitted At</th>
+                <th className="p-3">{t('admin.resultsModal.colStudentName')}</th>
+                <th className="p-3">{t('admin.resultsModal.colScorePct')}</th>
+                <th className="p-3">{t('admin.resultsModal.colStatus')}</th>
+                <th className="p-3">{t('admin.resultsModal.colTimeTaken')}</th>
+                <th className="p-3">{t('admin.resultsModal.colTabSwitches')}</th>
+                <th className="p-3">{t('admin.resultsModal.colSubmittedAt')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
               {isLoading ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-xs text-slate-400">
-                    Loading results...
+                    {t('admin.resultsModal.loading')}
                   </td>
                 </tr>
               ) : filterStatus === 'not_attempted' ? (
                 notAttemptedStudents.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="p-8 text-center text-xs text-slate-400">
-                      All enrolled students have attempted this examination.
+                      {t('admin.resultsModal.allAttempted')}
                     </td>
                   </tr>
                 ) : (
@@ -285,7 +287,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
                       </td>
                       <td className="p-3 text-slate-400">—</td>
                       <td className="p-3">
-                        <Badge variant="outline">Not Attempted</Badge>
+                        <Badge variant="outline">{t('admin.resultsModal.notAttemptedBadge')}</Badge>
                       </td>
                       <td className="p-3 text-slate-400">—</td>
                       <td className="p-3 text-slate-400">—</td>
@@ -296,7 +298,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
               ) : filteredAttempts.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-xs text-slate-400">
-                    No examination attempt records matching this filter.
+                    {t('admin.resultsModal.noMatching')}
                   </td>
                 </tr>
               ) : (
@@ -304,7 +306,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
                   <tr key={att.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
                     <td className="p-3">
                       <span className="font-bold text-slate-900 dark:text-white block">
-                        {att.student?.full_name || 'Student'}
+                        {att.student?.full_name || t('common.student')}
                       </span>
                       <span className="text-[11px] text-slate-400">{att.student?.email}</span>
                     </td>
@@ -320,7 +322,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
 
                     <td className="p-3">
                       <Badge variant={att.is_passed ? 'brand' : 'default'}>
-                        {att.is_passed ? 'PASSED' : 'FAILED'}
+                        {att.is_passed ? t('admin.submissions.passedUpper') : t('status.failed')}
                       </Badge>
                     </td>
 
@@ -331,7 +333,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
                     <td className="p-3">
                       {(att.tab_switches ?? 0) > 0 ? (
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                          {att.tab_switches} switch{(att.tab_switches ?? 0) > 1 ? 'es' : ''}
+                          {att.tab_switches}
                         </span>
                       ) : (
                         <span className="text-slate-400">0</span>
@@ -339,7 +341,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
                     </td>
 
                     <td className="p-3 text-slate-400 whitespace-nowrap">
-                      {att.submitted_at ? formatDate(att.submitted_at) : 'In progress'}
+                      {att.submitted_at ? formatDate(att.submitted_at) : t('admin.resultsModal.inProgress')}
                     </td>
                   </tr>
                 ))
@@ -350,7 +352,7 @@ export const ExamResultsModal: React.FC<ExamResultsModalProps> = ({
 
         <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
           <Button variant="outline" size="sm" onClick={onClose}>
-            Close
+            {t('common.close')}
           </Button>
         </div>
       </div>

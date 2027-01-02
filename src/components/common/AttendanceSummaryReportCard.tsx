@@ -3,6 +3,7 @@ import { BarChart3, Download, ChevronDown, ChevronUp } from 'lucide-react';
 import { Attendance, Course, LiveSession, Profile } from '../../types/database';
 import { exportToCSV } from '../../lib/csvExport';
 import { formatDate } from '../../lib/utils';
+import { useLanguage } from '../../context/LanguageContext';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 
@@ -23,6 +24,7 @@ export const AttendanceSummaryReportCard: React.FC<AttendanceSummaryReportCardPr
   courseFilter,
   sessionFilter,
 }) => {
+  const { t } = useLanguage();
   const [expanded, setExpanded] = useState(false);
 
   const visibleSessions = useMemo(() => {
@@ -132,10 +134,10 @@ export const AttendanceSummaryReportCard: React.FC<AttendanceSummaryReportCardPr
         <div className="flex items-center gap-2">
           <BarChart3 className="w-4 h-4 text-[#1b6b3a]" />
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-white">
-            Attendance Summary Report ({sessionStats.length} Session{sessionStats.length === 1 ? '' : 's'})
+            {t('shared.attSummary.title', { count: sessionStats.length })}
           </h3>
           <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-            {overallRate}% Weighted Rate
+            {t('shared.attSummary.weightedRate', { rate: overallRate })}
           </span>
         </div>
 
@@ -147,14 +149,14 @@ export const AttendanceSummaryReportCard: React.FC<AttendanceSummaryReportCardPr
             onClick={handleExportSummaryCsv}
             leftIcon={<Download className="w-3.5 h-3.5" />}
           >
-            Export Summary CSV
+            {t('shared.attSummary.exportCsvBtn')}
           </Button>
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
           >
-            <span>{expanded ? 'Hide Breakdown' : 'View Breakdown'}</span>
+            <span>{expanded ? t('shared.attSummary.hideBreakdown') : t('shared.attSummary.viewBreakdown')}</span>
             {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
@@ -164,7 +166,7 @@ export const AttendanceSummaryReportCard: React.FC<AttendanceSummaryReportCardPr
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
         <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900">
           <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400 block">
-            Present
+            {t('instructor.attendance.present')}
           </span>
           <span className="text-base font-black text-emerald-900 dark:text-emerald-200">
             {totals.present}
@@ -172,7 +174,7 @@ export const AttendanceSummaryReportCard: React.FC<AttendanceSummaryReportCardPr
         </div>
         <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900">
           <span className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-400 block">
-            Late (0.5x)
+            {t('shared.attSummary.lateWeighted')}
           </span>
           <span className="text-base font-black text-amber-900 dark:text-amber-200">
             {totals.late}
@@ -180,7 +182,7 @@ export const AttendanceSummaryReportCard: React.FC<AttendanceSummaryReportCardPr
         </div>
         <div className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900">
           <span className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-400 block">
-            Excused
+            {t('instructor.attendance.excused')}
           </span>
           <span className="text-base font-black text-blue-900 dark:text-blue-200">
             {totals.excused}
@@ -188,7 +190,7 @@ export const AttendanceSummaryReportCard: React.FC<AttendanceSummaryReportCardPr
         </div>
         <div className="p-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900">
           <span className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-400 block">
-            Absent
+            {t('instructor.attendance.absent')}
           </span>
           <span className="text-base font-black text-rose-900 dark:text-rose-200">
             {totals.absent}
@@ -201,14 +203,14 @@ export const AttendanceSummaryReportCard: React.FC<AttendanceSummaryReportCardPr
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/70 text-[10px] uppercase font-bold text-slate-500">
               <tr>
-                <th className="py-2.5 px-3">Session</th>
-                <th className="py-2.5 px-3">Course</th>
-                <th className="py-2.5 px-3">Date</th>
-                <th className="py-2.5 px-3 text-center">Present</th>
-                <th className="py-2.5 px-3 text-center">Late</th>
-                <th className="py-2.5 px-3 text-center">Excused</th>
-                <th className="py-2.5 px-3 text-center">Absent</th>
-                <th className="py-2.5 px-3 text-right">Rate %</th>
+                <th className="py-2.5 px-3">{t('shared.attSummary.colSession')}</th>
+                <th className="py-2.5 px-3">{t('common.course')}</th>
+                <th className="py-2.5 px-3">{t('shared.attSummary.colDate')}</th>
+                <th className="py-2.5 px-3 text-center">{t('instructor.attendance.present')}</th>
+                <th className="py-2.5 px-3 text-center">{t('instructor.attendance.late')}</th>
+                <th className="py-2.5 px-3 text-center">{t('instructor.attendance.excused')}</th>
+                <th className="py-2.5 px-3 text-center">{t('instructor.attendance.absent')}</th>
+                <th className="py-2.5 px-3 text-right">{t('shared.attSummary.colRatePct')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

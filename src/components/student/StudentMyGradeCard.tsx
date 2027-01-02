@@ -5,6 +5,7 @@ import {
   isCourseGradeAwaitingFinalExam,
   isCourseGradeNotStarted,
 } from '../../lib/gradingUtils.js';
+import { useLanguage } from '../../context/LanguageContext';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import { Award, CheckCircle2, Clock, GraduationCap, Info, XCircle } from 'lucide-react';
@@ -18,6 +19,7 @@ export const StudentMyGradeCard: React.FC<StudentMyGradeCardProps> = ({
   grade,
   isLoading = false,
 }) => {
+  const { t } = useLanguage();
   if (isLoading) {
     return (
       <Card className="p-6 rounded-2xl border-slate-200 dark:border-slate-800 animate-pulse space-y-4">
@@ -34,7 +36,7 @@ export const StudentMyGradeCard: React.FC<StudentMyGradeCardProps> = ({
   if (!grade) {
     return (
       <Card className="p-6 rounded-2xl border-slate-200 dark:border-slate-800 text-xs text-slate-500">
-        Enroll in this course to view your grade breakdown and progress.
+        {t('student.gradeCard.enrollPrompt')}
       </Card>
     );
   }
@@ -44,31 +46,31 @@ export const StudentMyGradeCard: React.FC<StudentMyGradeCardProps> = ({
 
   const components = [
     {
-      label: 'Exams (Best Attempt)',
+      label: t('student.gradeCard.examsLabel'),
       value: grade.exam_pct,
       weight: grade.effective_weights?.exams ?? 0,
-      emptyLabel: awaitingExam ? 'Attend Final Exam' : 'No exam configured',
+      emptyLabel: awaitingExam ? t('student.gradeCard.attendFinalExam') : t('student.gradeCard.noExamConfigured'),
       isExamPending: awaitingExam,
     },
     {
-      label: 'Assignments',
+      label: t('student.gradeCard.assignmentsLabel'),
       value: grade.assignment_pct,
       weight: grade.effective_weights?.assignments ?? 0,
-      emptyLabel: 'No assignments yet',
+      emptyLabel: t('student.gradeCard.noAssignmentsYet'),
       isExamPending: false,
     },
     {
-      label: 'Quizzes',
+      label: t('student.gradeCard.quizzesLabel'),
       value: grade.quiz_pct,
       weight: grade.effective_weights?.quizzes ?? 0,
-      emptyLabel: 'No quizzes yet',
+      emptyLabel: t('student.gradeCard.noQuizzesYet'),
       isExamPending: false,
     },
     {
-      label: 'Attendance',
+      label: t('student.gradeCard.attendanceLabel'),
       value: grade.attendance_pct,
       weight: grade.effective_weights?.attendance ?? 0,
-      emptyLabel: 'Not yet counted',
+      emptyLabel: t('student.gradeCard.notYetCounted'),
       isExamPending: false,
     },
   ];
@@ -90,33 +92,33 @@ export const StudentMyGradeCard: React.FC<StudentMyGradeCardProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
               <Award className="w-5 h-5 text-[#1b6b3a] dark:text-emerald-400" />
-              <span>My Grade</span>
+              <span>{t('student.gradeCard.title')}</span>
             </h3>
             {awaitingExam ? (
               <Badge variant="warning" className="gap-1">
-                <GraduationCap className="w-3 h-3" /> Final Exam Pending
+                <GraduationCap className="w-3 h-3" /> {t('student.courses.attendFinalExamBadge')}
               </Badge>
             ) : notStarted ? (
               <Badge variant="outline" className="gap-1">
-                <Clock className="w-3 h-3" /> Not Started
+                <Clock className="w-3 h-3" /> {t('status.not_started')}
               </Badge>
             ) : (
               <>
                 {grade.is_provisional ? (
                   <Badge variant="warning" className="gap-1">
-                    <Clock className="w-3 h-3" /> Provisional
+                    <Clock className="w-3 h-3" /> {t('student.gradeCard.provisionalBadge')}
                   </Badge>
                 ) : (
-                  <Badge variant="success">Final Grade</Badge>
+                  <Badge variant="success">{t('student.gradeCard.finalGradeBadge')}</Badge>
                 )}
                 <Badge variant={grade.passed ? 'success' : 'destructive'} className="gap-1">
                   {grade.passed ? (
                     <>
-                      <CheckCircle2 className="w-3 h-3" /> Passed
+                      <CheckCircle2 className="w-3 h-3" /> {t('status.passed') !== 'status.passed' ? t('status.passed') : t('status.approved')}
                     </>
                   ) : (
                     <>
-                      <XCircle className="w-3 h-3" /> Below Pass Mark ({grade.pass_mark}%)
+                      <XCircle className="w-3 h-3" /> {t('student.gradeCard.belowPassBadge', { pass: grade.pass_mark })}
                     </>
                   )}
                 </Badge>
@@ -125,12 +127,12 @@ export const StudentMyGradeCard: React.FC<StudentMyGradeCardProps> = ({
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {awaitingExam ? (
-              'Attend the final exam for grade. Your score and grade will appear after you finish the Final Exam.'
+              t('student.gradeCard.awaitingExamMsg')
             ) : notStarted ? (
-              'Course not started yet. Complete sessions, assignments, or exams to view your grade.'
+              t('student.gradeCard.notStartedMsg')
             ) : (
               <>
-                Weighted score: <strong className="text-slate-900 dark:text-white">{grade.final_score}%</strong> (Pass mark: {grade.pass_mark}%)
+                {t('student.gradeCard.weightedScoreLine', { score: grade.final_score, pass: grade.pass_mark })}
               </>
             )}
           </p>
@@ -143,11 +145,11 @@ export const StudentMyGradeCard: React.FC<StudentMyGradeCardProps> = ({
               className={`px-3.5 py-2.5 rounded-2xl border-2 flex flex-col items-center justify-center shadow-sm hover:opacity-90 transition-opacity ${letterBg}`}
             >
               <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
-                Grade Status
+                {t('student.gradeCard.gradeStatusLabel')}
               </span>
               <span className="text-xs font-black leading-tight text-center flex items-center gap-1 mt-0.5">
                 <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-                <span>Attend Final Exam</span>
+                <span>{t('student.gradeCard.attendExamLabel')}</span>
               </span>
             </Link>
           ) : (
@@ -155,10 +157,10 @@ export const StudentMyGradeCard: React.FC<StudentMyGradeCardProps> = ({
               className={`px-3 min-w-16 h-16 rounded-2xl border-2 flex flex-col items-center justify-center shadow-sm ${letterBg}`}
             >
               <span className="text-[10px] font-bold uppercase tracking-wider opacity-75">
-                {notStarted ? 'Status' : 'Grade'}
+                {notStarted ? t('student.gradeCard.gradeStatusLabel') : t('student.gradeCard.gradeLabel')}
               </span>
               <span className={notStarted ? 'text-xs font-black leading-tight text-center' : 'text-2xl font-black leading-none'}>
-                {notStarted ? 'Not Started' : grade.grade_letter}
+                {notStarted ? t('status.not_started') : grade.grade_letter}
               </span>
             </div>
           )}
@@ -176,13 +178,13 @@ export const StudentMyGradeCard: React.FC<StudentMyGradeCardProps> = ({
               <span className="font-semibold">{comp.label}</span>
               {(comp.value !== null || comp.isExamPending) && (
                 <span className="font-bold text-[#1b6b3a] dark:text-emerald-400">
-                  {comp.weight}% wt
+                  {t('student.gradeCard.wtSuffix', { wt: comp.weight })}
                 </span>
               )}
             </div>
             {comp.isExamPending ? (
               <p className="text-xs font-bold text-amber-700 dark:text-amber-300 pt-0.5">
-                Attend Final Exam for grade
+                {t('student.gradeCard.attendExamForGrade')}
               </p>
             ) : comp.value === null ? (
               <p className="text-xs font-semibold text-slate-400 italic pt-0.5">
@@ -199,10 +201,10 @@ export const StudentMyGradeCard: React.FC<StudentMyGradeCardProps> = ({
         <Info className="w-4 h-4 shrink-0 text-[#1b6b3a] dark:text-emerald-400 mt-0.5" />
         <span>
           {awaitingExam
-            ? 'Your course grade depends on the Final Exam. Attend and finish the Final Exam to generate your official grade.'
+            ? t('student.gradeCard.footerAwaitingExam')
             : grade.is_provisional
-            ? 'Your grade is marked provisional until you complete 100% of this course. Components that do not exist for this course (such as unrecorded attendance or courses without quizzes) have their weights redistributed automatically.'
-            : 'Course completed. Your final grade and pass status determine certificate eligibility.'}
+            ? t('student.gradeCard.footerProvisional')
+            : t('student.gradeCard.footerCompleted')}
         </span>
       </div>
     </Card>

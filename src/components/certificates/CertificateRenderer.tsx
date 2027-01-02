@@ -2,7 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Award, RefreshCw, ShieldCheck } from 'lucide-react';
 import { TopLeftWavyAccent, BottomRightWavyAccent } from '../ui/WavyDecorations';
 import {
-  CERTIFICATE_DEFAULT_ACADEMY_NAME,
+  CERT_ISSUER_NAME,
+  CERT_ORGANIZATION_NAME,
+  LOGO_MARK,
+} from '../../config/brand';
+import {
   CERTIFICATE_DEFAULT_BADGE_TITLE,
   CERTIFICATE_DEFAULT_SIGNATORY_NAME,
   CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
@@ -12,9 +16,9 @@ import {
   computeCertificateScoreAndGrade,
   normalizeCertificateLayout,
 } from '../../lib/certificateGenerator';
-import {
-  renderCertificateOverlayToCanvas,
-} from '../../lib/certificateOverlay';
+import { Logo } from '../common/Logo';
+import { renderCertificateOverlayToCanvas } from '../../lib/certificateOverlay';
+import { useLanguage } from '../../context/LanguageContext';
 import { cn } from '../../lib/utils';
 
 export interface CertificateRendererProps {
@@ -28,15 +32,16 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
   compact = false,
   className,
 }) => {
+  const { t } = useLanguage();
   const layoutStyle = normalizeCertificateLayout(data.layout);
   const theme = CERTIFICATE_THEMES[layoutStyle];
   const { score, grade } = computeCertificateScoreAndGrade(data.overallScore, data.grade);
 
-  const academyName = (data.organizationName || CERTIFICATE_DEFAULT_ACADEMY_NAME).trim();
+  const academyName = (data.organizationName || CERT_ISSUER_NAME).trim();
   const academySubtitle = (data.organizationSubtitle || CERTIFICATE_DEFAULT_SUBTITLE).trim();
   const badgeTitle = (data.badgeTitle || CERTIFICATE_DEFAULT_BADGE_TITLE).trim();
   const studentName = (data.studentName || 'Enrolled Student').trim();
-  const collegeInfo = (data.collegeName || 'TNV Workshop Academy').trim();
+  const collegeInfo = (data.collegeName || CERT_ORGANIZATION_NAME).trim();
   const deptInfo = data.department && data.department.trim() ? `${data.department.trim()}, ` : '';
   const courseTitle = (data.workshopTitle || 'Technical Workshop Program').trim();
   const signatoryName = (data.signatoryName || CERTIFICATE_DEFAULT_SIGNATORY_NAME).trim();
@@ -85,6 +90,9 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
         overallScore: score,
         grade,
         place: data.place ?? null,
+        batchName: data.batchName ?? null,
+        batchDateRange: data.batchDateRange ?? null,
+        creditsScore: data.creditsScore ?? null,
         templateFilePath: data.templateFilePath,
       },
       canvasEl
@@ -113,6 +121,9 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
     data.completionDate,
     data.templateFilePath,
     data.place,
+    data.batchName,
+    data.batchDateRange,
+    data.creditsScore,
     score,
     grade,
   ]);
@@ -130,7 +141,7 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
           <div className="p-6 text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/30 flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold">Unable to load uploaded certificate template</p>
+              <p className="font-bold">{t('shared.certRenderer.unableToLoad')}</p>
               <p className="mt-1">{overlayError}</p>
             </div>
           </div>
@@ -139,7 +150,7 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
             {overlayLoading && (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-50/90 dark:bg-slate-950/80 text-xs font-semibold text-slate-500 gap-2">
                 <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
-                <span>Rendering certificate template...</span>
+                <span>{t('shared.certRenderer.rendering')}</span>
               </div>
             )}
             <canvas ref={overlayCanvasRef} className="w-full h-auto block" />
@@ -250,8 +261,9 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
       {/* Faint Center Watermark */}
       <div className="absolute inset-0 flex items-center justify-center opacity-[0.04] pointer-events-none">
         <img
-          src="/tnv-logo.png"
-          alt="TNV Watermark"
+          src={LOGO_MARK}
+          alt=""
+          aria-hidden="true"
           className={compact ? 'w-60 h-60 object-contain' : 'w-72 h-72 sm:w-80 sm:h-80 object-contain'}
         />
       </div>
@@ -259,18 +271,10 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
       <div className={cn('relative z-10', compact ? 'space-y-3.5' : 'space-y-4 sm:space-y-5')}>
         {/* Top Header: TNV Seal & Academy Title */}
         <div className="flex flex-col items-center justify-center space-y-1.5">
-          <div
-            className={cn(
-              'rounded-full p-1 bg-white shadow-md border-2 border-amber-400 flex items-center justify-center',
-              compact ? 'w-14 h-14' : 'w-16 h-16'
-            )}
-          >
-            <img
-              src="/tnv-logo.png"
-              alt="Tamil Nadu Volunteers Seal"
-              className="w-full h-full object-contain rounded-full"
-            />
-          </div>
+          <Logo
+            variant="mark"
+            size={compact ? 'md' : 'lg'}
+          />
           <div>
             <h2 className={cn('text-lg sm:text-xl font-black tracking-tight', academyTitleColorClass)}>
               {academyName}
@@ -321,7 +325,7 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
         </p>
 
         {/* Real Course Name */}
-        <div className="px-2 sm:px-6">
+        <div className="px-2 sm:px-6 space-y-1">
           <h4
             className={cn(
               'font-black tracking-tight max-w-2xl mx-auto break-words leading-snug',
@@ -331,6 +335,14 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
           >
             {courseTitle}
           </h4>
+          {data.batchName && data.batchName.trim() && (
+            <p className="text-xs font-bold text-slate-700">
+              Batch: {data.batchName.trim()}
+              {data.batchDateRange && data.batchDateRange.trim()
+                ? ` • ${data.batchDateRange.trim()}`
+                : ''}
+            </p>
+          )}
         </div>
 
         {/* Score / Performance Pill */}
@@ -344,6 +356,12 @@ export const CertificateRenderer: React.FC<CertificateRendererProps> = ({
             <span>
               Course Progress: {data.isForceIssued && score !== null ? `${score}%` : '100%'}
             </span>
+            {data.creditsScore && data.creditsScore.trim() && (
+              <>
+                <span className="opacity-40">•</span>
+                <span>Credits: {data.creditsScore.trim()}</span>
+              </>
+            )}
             {score !== null && (
               <>
                 <span className="opacity-40">•</span>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { AttendanceToolsSection } from '../../components/common/AttendanceToolsSection';
 import { exportToCSV } from '../../lib/csvExport';
@@ -24,6 +25,7 @@ import {
 
 export const InstructorAttendance: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const [courses, setCourses] = useState<Course[]>([]);
   const [sessions, setSessions] = useState<LiveSession[]>([]);
@@ -148,7 +150,7 @@ export const InstructorAttendance: React.FC = () => {
 
   const handleSaveAttendance = async () => {
     if (!selectedSessionId) {
-      alert('Please select an active session to save attendance.');
+      alert(t('staff.attendance.alertSelectSession'));
       return;
     }
     setIsSaving(true);
@@ -220,7 +222,7 @@ export const InstructorAttendance: React.FC = () => {
         const courseSessions = sessions.filter((s) => s.course_id === courseFilter);
 
         if (courseSessions.length === 0) {
-          alert('No live sessions found for this course.');
+          alert(t('staff.attendance.alertNoLiveSessions'));
           return;
         }
 
@@ -258,7 +260,7 @@ export const InstructorAttendance: React.FC = () => {
         exportToCSV(`TNV_Attendance_${safeCourse}`, rows);
       }
     } catch (err: any) {
-      alert(err.message || 'Failed to download attendance CSV');
+      alert(t('staff.attendance.alertDownloadFailed', { error: err?.message || t('common.error') }));
     } finally {
       setIsDownloading(false);
     }
@@ -274,10 +276,10 @@ export const InstructorAttendance: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
             <UserCheck className="w-7 h-7 text-[#1b6b3a]" />
-            <span>Attendance Records</span>
+            <span>{t('instructor.attendance.title')}</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Mark student roll call, verify session engagement, and export attendance records for your assigned courses.
+            {t('instructor.attendance.subtitle')}
           </p>
         </div>
 
@@ -288,7 +290,7 @@ export const InstructorAttendance: React.FC = () => {
             isLoading={isDownloading}
             leftIcon={<Download className="w-4 h-4 text-[#1b6b3a]" />}
           >
-            Download CSV
+            {t('instructor.attendance.downloadCsv')}
           </Button>
 
           <Button
@@ -297,7 +299,7 @@ export const InstructorAttendance: React.FC = () => {
             isLoading={isSaving}
             leftIcon={<Save className="w-4 h-4" />}
           >
-            Save Attendance
+            {t('instructor.attendance.saveBtn')}
           </Button>
         </div>
       </div>
@@ -306,7 +308,7 @@ export const InstructorAttendance: React.FC = () => {
       {savedSuccess && (
         <div className="p-4 rounded-2xl bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/80 dark:text-emerald-200 dark:border-emerald-800 text-xs font-bold flex items-center gap-2 shadow-md">
           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          <span>Attendance records updated and synchronized successfully!</span>
+          <span>{t('instructor.attendance.savedMsg')}</span>
         </div>
       )}
 
@@ -315,13 +317,13 @@ export const InstructorAttendance: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-              Assigned Course
+              {t('instructor.attendance.assignedCourseLabel')}
             </label>
             <Select
               value={courseFilter}
               onChange={(e) => handleCourseFilterChange(e.target.value)}
               options={[
-                { value: 'all', label: 'All My Assigned Courses' },
+                { value: 'all', label: t('instructor.students.allMyCourses') },
                 ...courses.map((c) => ({ value: c.id, label: c.title })),
               ]}
             />
@@ -329,13 +331,13 @@ export const InstructorAttendance: React.FC = () => {
 
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-              Live Session
+              {t('instructor.attendance.liveSessionLabel')}
             </label>
             <Select
               value={sessionFilter}
               onChange={(e) => handleSessionFilterChange(e.target.value)}
               options={[
-                { value: 'all', label: 'Select a Session...' },
+                { value: 'all', label: t('instructor.attendance.selectSessionOpt') },
                 ...availableSessions.map((s) => ({
                   value: s.id,
                   label: `${s.title} (${formatDate(s.scheduled_date)})`,
@@ -351,20 +353,24 @@ export const InstructorAttendance: React.FC = () => {
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-              Active Session Roll Call
+              {t('instructor.attendance.activeRollCall')}
             </span>
             <h3 className="font-bold text-sm text-slate-900 dark:text-white">
               {selectedSession.title}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Course: <span className="font-semibold">{selectedParentCourse?.title || 'Assigned Course'}</span> •{' '}
-              Date: {formatDate(selectedSession.scheduled_date)} • Time: {selectedSession.start_time} - {selectedSession.end_time}
+              {t('instructor.attendance.courseTimeLine', {
+                course: selectedParentCourse?.title || t('common.course'),
+                date: formatDate(selectedSession.scheduled_date),
+                start: selectedSession.start_time,
+                end: selectedSession.end_time,
+              })}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-slate-500">
-              Enrolled Students: <span className="text-slate-900 dark:text-white font-black">{students.length}</span>
+              {t('instructor.attendance.enrolledCountLabel')} <span className="text-slate-900 dark:text-white font-black">{students.length}</span>
             </span>
           </div>
         </div>
@@ -401,23 +407,23 @@ export const InstructorAttendance: React.FC = () => {
           <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
               <tr>
-                <th className="py-3.5 px-4">Student</th>
-                <th className="py-3.5 px-4">College / Dept</th>
-                <th className="py-3.5 px-4 text-center">Status</th>
-                <th className="py-3.5 px-4 text-right">Attendance Action</th>
+                <th className="py-3.5 px-4">{t('common.student')}</th>
+                <th className="py-3.5 px-4">{t('instructor.attendance.colCollegeDept')}</th>
+                <th className="py-3.5 px-4 text-center">{t('instructor.attendance.colStatus')}</th>
+                <th className="py-3.5 px-4 text-right">{t('instructor.attendance.colAction')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
               {isLoading ? (
                 <tr>
                   <td colSpan={4} className="py-8 text-center text-slate-400">
-                    Loading student attendance roster...
+                    {t('instructor.attendance.loadingRoster')}
                   </td>
                 </tr>
               ) : students.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-12 text-center text-slate-400">
-                    No students enrolled in your assigned courses yet.
+                    {t('instructor.attendance.noStudents')}
                   </td>
                 </tr>
               ) : (
@@ -459,7 +465,7 @@ export const InstructorAttendance: React.FC = () => {
                                 : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600'
                             }`}
                           >
-                            Present
+                            {t('instructor.attendance.present')}
                           </button>
                           <button
                             type="button"
@@ -470,7 +476,7 @@ export const InstructorAttendance: React.FC = () => {
                                 : 'text-slate-600 dark:text-slate-300 hover:text-amber-600'
                             }`}
                           >
-                            Late
+                            {t('instructor.attendance.late')}
                           </button>
                           <button
                             type="button"
@@ -481,7 +487,7 @@ export const InstructorAttendance: React.FC = () => {
                                 : 'text-slate-600 dark:text-slate-300 hover:text-amber-600'
                             }`}
                           >
-                            Excused
+                            {t('instructor.attendance.excused')}
                           </button>
                           <button
                             type="button"
@@ -492,7 +498,7 @@ export const InstructorAttendance: React.FC = () => {
                                 : 'text-slate-600 dark:text-slate-300 hover:text-rose-600'
                             }`}
                           >
-                            Absent
+                            {t('instructor.attendance.absent')}
                           </button>
                         </div>
                       </td>

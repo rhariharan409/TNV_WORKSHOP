@@ -13,11 +13,48 @@ export function formatCurrency(amount: number, currency: string = "INR"): string
   }).format(amount);
 }
 
-export function formatDate(dateString?: string | null): string {
-  if (!dateString) return "N/A";
+const LANGUAGE_TO_INTL_LOCALE: Record<string, string> = {
+  en: "en-IN",
+  ta: "ta-IN",
+  te: "te-IN",
+  ml: "ml-IN",
+  hi: "hi-IN",
+};
+
+const NA_FALLBACK_BY_LANG: Record<string, string> = {
+  en: "N/A",
+  ta: "கிடையாது",
+  te: "లభ్యం కాదు",
+  ml: "ലഭ്യമല്ല",
+  hi: "लागू नहीं",
+};
+
+export function getActiveLocaleCode(langOverride?: string | null): string {
+  const raw =
+    langOverride ??
+    (typeof window !== "undefined"
+      ? (() => {
+          try {
+            return window.localStorage.getItem("tnv-language");
+          } catch {
+            return null;
+          }
+        })()
+      : null);
+  const code = String(raw || "en").trim().toLowerCase();
+  return code in LANGUAGE_TO_INTL_LOCALE ? code : "en";
+}
+
+export function getActiveIntlLocale(langOverride?: string | null): string {
+  return LANGUAGE_TO_INTL_LOCALE[getActiveLocaleCode(langOverride)] || "en-IN";
+}
+
+export function formatDate(dateString?: string | null, lang?: string | null): string {
+  const code = getActiveLocaleCode(lang);
+  if (!dateString) return NA_FALLBACK_BY_LANG[code] || "N/A";
   try {
     const d = new Date(dateString);
-    return new Intl.DateTimeFormat("en-IN", {
+    return new Intl.DateTimeFormat(LANGUAGE_TO_INTL_LOCALE[code] || "en-IN", {
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -27,11 +64,12 @@ export function formatDate(dateString?: string | null): string {
   }
 }
 
-export function formatDateTime(dateString?: string | null): string {
-  if (!dateString) return "N/A";
+export function formatDateTime(dateString?: string | null, lang?: string | null): string {
+  const code = getActiveLocaleCode(lang);
+  if (!dateString) return NA_FALLBACK_BY_LANG[code] || "N/A";
   try {
     const d = new Date(dateString);
-    return new Intl.DateTimeFormat("en-IN", {
+    return new Intl.DateTimeFormat(LANGUAGE_TO_INTL_LOCALE[code] || "en-IN", {
       day: "numeric",
       month: "short",
       year: "numeric",

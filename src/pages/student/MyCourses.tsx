@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { localizeCourse } from '../../lib/localization';
+import { getLocalizedCategoryLabel, localizeCourse } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
+import { matchesDeliveryMode } from '../../lib/batchUtils';
 import { CourseStudentGrade } from '../../types/database';
+import { LOGO_MARK } from '../../config/brand';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -53,7 +55,7 @@ export const MyCourses: React.FC = () => {
       gMap[g.course_id] = g;
     });
     setGradesMap(gMap);
-    setCourseEnrollments(cEnrs);
+    setCourseEnrollments(cEnrs.filter((e) => matchesDeliveryMode(e, 'self_paced')));
     setIsLoading(false);
   };
 
@@ -69,7 +71,7 @@ export const MyCourses: React.FC = () => {
       setUnenrollTarget(null);
       await loadData();
     } catch (err: any) {
-      alert(`Failed to unenroll: ${err.message}`);
+      alert(t('student.courses.unenrollFailed', { message: err.message }));
     } finally {
       setIsUnenrolling(false);
     }
@@ -137,7 +139,7 @@ export const MyCourses: React.FC = () => {
               <Card
                 key={enr.id}
                 className={cn(
-                  "overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between",
+                  "hover-card overflow-hidden shadow-sm flex flex-col justify-between",
                   accent.topBorder
                 )}
               >
@@ -146,17 +148,19 @@ export const MyCourses: React.FC = () => {
                   <div className="space-y-3">
                     <div className="flex items-start gap-3">
                       <img
-                        src={course?.thumbnail_url || '/tnv-logo.png'}
+                        src={course?.thumbnail_url || LOGO_MARK}
                         alt={courseTitle}
                         className="w-12 h-12 rounded-xl object-contain shrink-0 p-1 bg-white dark:bg-slate-900 border border-emerald-200/70 dark:border-emerald-800/50"
                       />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant="brand" className="text-[10px] px-2 py-0.5">
-                            {course?.category || 'Technical Track'}
+                            {getLocalizedCategoryLabel(course?.category, t)}
                           </Badge>
                           <Badge variant={course?.is_paid ? 'warning' : 'outline'} className="text-[10px] px-2 py-0.5">
-                            {course?.is_paid ? `Paid • ₹${course.price || 0}` : 'Free'}
+                            {course?.is_paid
+                              ? `${t('common.paid')} • ₹${course.price || 0}`
+                              : t('common.free')}
                           </Badge>
                           <Badge
                             variant={
@@ -170,28 +174,28 @@ export const MyCourses: React.FC = () => {
                                 ? 'brand'
                                 : 'outline'
                             }
-                            className="text-[10px] px-2 py-0.5"
+                            className="text-[10px] px-2 py-0.5 uppercase"
                           >
                             {isPaidPending
-                              ? 'PENDING'
+                              ? t('status.pending')
                               : isPaidRejected
-                              ? 'REJECTED'
+                              ? t('status.rejected')
                               : isCompleted
-                              ? 'COMPLETED'
+                              ? t('status.completed')
                               : progress > 0
-                              ? 'IN PROGRESS'
-                              : 'NOT STARTED'}
+                              ? t('status.in_progress')
+                              : t('status.not_started')}
                           </Badge>
                           {courseGrade && (
                             isCourseGradeAwaitingFinalExam(courseGrade) ? (
                               <Badge variant="warning" className="gap-1 text-[10px] px-2 py-0.5">
                                 <GraduationCap className="w-3 h-3" />
-                                Attend Final Exam for Grade
+                                {t('student.courses.attendFinalExamBadge')}
                               </Badge>
                             ) : isCourseGradeNotStarted(courseGrade) ? (
                               <Badge variant="outline" className="gap-1 text-[10px] px-2 py-0.5">
                                 <Clock className="w-3 h-3" />
-                                Not Started
+                                {t('status.not_started')}
                               </Badge>
                             ) : (
                               <Badge
@@ -205,8 +209,11 @@ export const MyCourses: React.FC = () => {
                                 className="gap-1 text-[10px] px-2 py-0.5"
                               >
                                 <Award className="w-3 h-3" />
-                                Grade: {courseGrade.grade_letter} ({courseGrade.final_score}%)
-                                {courseGrade.is_provisional ? ' • Prov.' : ''}
+                                {t('student.courses.gradeBadgePrefix', {
+                                  letter: courseGrade.grade_letter,
+                                  score: courseGrade.final_score,
+                                })}
+                                {courseGrade.is_provisional ? ` ${t('student.courses.provSuffix')}` : ''}
                               </Badge>
                             )
                           )}
@@ -227,7 +234,10 @@ export const MyCourses: React.FC = () => {
                       <div className="space-y-2.5 pt-2 border-t border-emerald-200/50 dark:border-emerald-800/40">
                         <div className="flex justify-between items-center text-xs">
                           <span className="font-semibold text-slate-700 dark:text-slate-300">
-                            Progress ({enr.completed_sessions || 0}/{enr.total_sessions || 0} sessions)
+                            {t('student.courses.progressSessions', {
+                              done: enr.completed_sessions || 0,
+                              total: enr.total_sessions || 0,
+                            })}
                           </span>
                           <span className="font-extrabold text-brand-600 dark:text-brand-400">
                             {progress}%
@@ -237,14 +247,14 @@ export const MyCourses: React.FC = () => {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                           <div className="p-2 rounded-lg bg-white/75 dark:bg-slate-900/60 border border-emerald-100/80 dark:border-emerald-900/40 min-w-0">
-                            <span className="text-slate-400 block truncate">Next Activity</span>
+                            <span className="text-slate-400 block truncate">{t('student.courses.nextActivity')}</span>
                             <span className="font-semibold text-brand-600 dark:text-brand-400 truncate block">
-                              {enr.next_activity || 'All sessions completed'}
+                              {enr.next_activity || t('student.courses.allSessionsDone')}
                             </span>
                           </div>
 
                           <div className="p-2 rounded-lg bg-white/75 dark:bg-slate-900/60 border border-emerald-100/80 dark:border-emerald-900/40 min-w-0">
-                            <span className="text-slate-400 block">Enrolled</span>
+                            <span className="text-slate-400 block">{t('student.courses.enrolledDate')}</span>
                             <span className="font-medium text-slate-700 dark:text-slate-300 truncate block">
                               {new Date(enr.enrolled_at).toLocaleDateString('en-IN', {
                                 day: 'numeric',
@@ -266,9 +276,9 @@ export const MyCourses: React.FC = () => {
                         size="sm"
                         onClick={() => setLeaderboardCourse({ id: courseId, title: courseTitle })}
                         leftIcon={<Trophy className="w-3.5 h-3.5 text-amber-500" />}
-                        title="Leaderboard"
+                        title={t('student.courses.leaderboardBtn')}
                       >
-                        Ranks
+                        {t('student.courses.ranksBtn')}
                       </Button>
 
                       <Button
@@ -277,28 +287,28 @@ export const MyCourses: React.FC = () => {
                         onClick={() => setUnenrollTarget({ id: enr.id, courseId, title: courseTitle })}
                         className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 border-rose-200 dark:border-rose-900 text-xs font-semibold"
                         leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-                        title="Unenroll from Course"
+                        title={t('student.courses.unenrollModalTitle')}
                       >
-                        Unenroll
+                        {t('student.courses.unenrollBtn')}
                       </Button>
                     </div>
 
                     {isPaidPending ? (
                       <Link to={`/student/courses/${courseId}/enroll`}>
                         <Button variant="outline" size="sm" leftIcon={<Clock className="w-3.5 h-3.5 text-amber-500" />}>
-                          Pending
+                          {t('student.courses.pendingBtn')}
                         </Button>
                       </Link>
                     ) : isPaidRejected ? (
                       <Link to={`/student/courses/${courseId}/pay`}>
                         <Button variant="primary" size="sm" className="bg-amber-600 hover:bg-amber-700 text-white" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
-                          Resubmit
+                          {t('student.courses.resubmitBtn')}
                         </Button>
                       </Link>
                     ) : (
                       <Link to={`/student/courses/${courseId}`}>
                         <Button variant="primary" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
-                          Continue
+                          {t('common.continue')}
                         </Button>
                       </Link>
                     )}
@@ -314,17 +324,17 @@ export const MyCourses: React.FC = () => {
       <Modal
         isOpen={Boolean(unenrollTarget)}
         onClose={() => setUnenrollTarget(null)}
-        title="Unenroll from Course"
-        description="Please confirm your unenrollment decision"
+        title={t('student.courses.unenrollModalTitle')}
+        description={t('student.courses.unenrollModalDesc')}
         maxWidth="sm"
       >
         <div className="space-y-4 py-2 text-xs">
           <div className="flex items-start gap-3 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200">
             <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <span className="font-bold text-sm block">Are you sure? Your progress may be lost.</span>
+              <span className="font-bold text-sm block">{t('student.courses.unenrollConfirmHeading')}</span>
               <p className="text-[11px] leading-relaxed">
-                You are about to unenroll from <strong>"{unenrollTarget?.title}"</strong>. If you unenroll, your progress percentage and attendance records may need to be reset.
+                {t('student.courses.unenrollConfirmBody', { title: unenrollTarget?.title || '' })}
               </p>
             </div>
           </div>
@@ -337,7 +347,7 @@ export const MyCourses: React.FC = () => {
               disabled={isUnenrolling}
               onClick={() => setUnenrollTarget(null)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -347,7 +357,7 @@ export const MyCourses: React.FC = () => {
               onClick={handleConfirmUnenroll}
               className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
             >
-              Confirm Unenroll
+              {t('student.courses.confirmUnenrollBtn')}
             </Button>
           </div>
         </div>

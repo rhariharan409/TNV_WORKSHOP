@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { KeyRound, CheckCircle2, AlertCircle } from 'lucide-react';
 import { dataProvider } from '../../lib/dataProvider';
 import { Attendance, LiveSession } from '../../types/database';
+import { useLanguage } from '../../context/LanguageContext';
 import { Button } from '../ui/Button';
 
 interface LiveSessionCheckInBoxProps {
@@ -19,6 +20,7 @@ export const LiveSessionCheckInBox: React.FC<LiveSessionCheckInBoxProps> = ({
   isLive,
   onCheckedIn,
 }) => {
+  const { t } = useLanguage();
   const [code, setCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -42,7 +44,7 @@ export const LiveSessionCheckInBox: React.FC<LiveSessionCheckInBoxProps> = ({
     e.preventDefault();
     const cleaned = code.replace(/\s+/g, '');
     if (cleaned.length !== 6) {
-      setFeedback({ type: 'error', text: 'Enter the 6-digit code shared by your instructor.' });
+      setFeedback({ type: 'error', text: t('student.checkIn.enterCodeError') });
       return;
     }
 
@@ -55,14 +57,14 @@ export const LiveSessionCheckInBox: React.FC<LiveSessionCheckInBoxProps> = ({
         type: 'success',
         text:
           res.status === 'late'
-            ? 'Attendance confirmed as Late (>15 min after start).'
-            : 'Attendance confirmed as Present!',
+            ? t('student.checkIn.confirmedLate')
+            : t('student.checkIn.confirmedPresent'),
       });
       await onCheckedIn();
     } catch (err: any) {
       setFeedback({
         type: 'error',
-        text: err?.message || 'Invalid or expired check-in code.',
+        text: err?.message || t('student.checkIn.enterCodeError'),
       });
     } finally {
       setIsSubmitting(false);
@@ -76,7 +78,7 @@ export const LiveSessionCheckInBox: React.FC<LiveSessionCheckInBoxProps> = ({
     >
       <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
         <KeyRound className="w-3.5 h-3.5 text-[#1b6b3a]" />
-        <span>Enter 6-Digit Attendance Check-In Code</span>
+        <span>{t('student.checkIn.enterCodeTitle')}</span>
       </div>
       <div className="flex items-center gap-2">
         <input
@@ -96,7 +98,7 @@ export const LiveSessionCheckInBox: React.FC<LiveSessionCheckInBoxProps> = ({
           disabled={code.length !== 6}
           className="bg-[#1b6b3a] hover:bg-[#14532d] text-white text-xs font-bold"
         >
-          Confirm Attendance
+          {t('student.checkIn.confirmBtn')}
         </Button>
       </div>
       {feedback && (

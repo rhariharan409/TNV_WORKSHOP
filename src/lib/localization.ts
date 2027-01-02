@@ -435,3 +435,143 @@ export function getLocalizedEligibilityLabel(
   if (statusLabel === 'Pending: complete all modules') return t('status.pendingCompleteModules');
   return statusLabel || t('status.pendingCompleteModules');
 }
+
+const BUILT_IN_CATEGORY_KEY_MAP: Record<string, string> = {
+  'cloud computing': 'category.cloudComputing',
+  'ai & machine learning': 'category.aiMachineLearning',
+  'devops & security': 'category.devopsSecurity',
+  'full-stack engineering': 'category.fullStackEngineering',
+  'embedded systems': 'category.embeddedSystems',
+  workshop: 'category.workshop',
+  'technical track': 'category.technicalTrack',
+  development: 'category.development',
+  'technical workshop': 'category.technicalWorkshop',
+  general: 'category.general',
+};
+
+export function getLocalizedCategoryLabel(
+  category: string | null | undefined,
+  t: (key: any, varsOrFallback?: any, fallback?: string) => string
+): string {
+  const raw = String(category || '').trim();
+  if (!raw) return t('category.workshop');
+  const key = BUILT_IN_CATEGORY_KEY_MAP[raw.toLowerCase()];
+  return key ? t(key) : raw;
+}
+
+const BUILT_IN_LEVEL_KEY_MAP: Record<string, string> = {
+  beginner: 'level.beginner',
+  intermediate: 'level.intermediate',
+  advanced: 'level.advanced',
+  all_levels: 'level.allLevels',
+  'all levels': 'level.allLevels',
+};
+
+export function getLocalizedLevelLabel(
+  level: string | null | undefined,
+  t: (key: any, varsOrFallback?: any, fallback?: string) => string
+): string {
+  const raw = String(level || '').trim();
+  if (!raw) return t('level.allLevels');
+  const normalized = raw.toLowerCase();
+  const key = BUILT_IN_LEVEL_KEY_MAP[normalized];
+  if (key) return t(key);
+  return raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function formatLocalizedDuration(
+  hoursInput: number,
+  t: (key: any, varsOrFallback?: any, fallback?: string) => string
+): string {
+  if (!Number.isFinite(hoursInput) || !Number.isInteger(hoursInput) || hoursInput <= 0) {
+    return t('duration.zeroHours');
+  }
+  const days = Math.floor(hoursInput / 24);
+  const remHours = hoursInput % 24;
+  const parts: string[] = [];
+  if (days > 0) {
+    parts.push(
+      t(days === 1 ? 'duration.daySingular' : 'duration.dayPlural', { count: days })
+    );
+  }
+  if (remHours > 0) {
+    parts.push(
+      t(remHours === 1 ? 'duration.hourSingular' : 'duration.hourPlural', { count: remHours })
+    );
+  }
+  return parts.join(' ');
+}
+
+export function formatLocalizedCourseDuration(
+  course: { duration_hours?: number | null; duration?: string | null } | null | undefined,
+  fallback: string,
+  t: (key: any, varsOrFallback?: any, fallback?: string) => string
+): string {
+  if (!course) return fallback;
+  const numericHours = Number(course.duration_hours);
+  if (Number.isInteger(numericHours) && numericHours > 0) {
+    return formatLocalizedDuration(numericHours, t);
+  }
+  const text = String(course.duration ?? '').trim();
+  if (!text) return fallback;
+  if (/^\d+$/.test(text)) {
+    const parsed = Number(text);
+    if (parsed > 0) return formatLocalizedDuration(parsed, t);
+  }
+  const simpleHoursMatch = text.match(/^(\d+)\s*hours?$/i);
+  if (simpleHoursMatch) {
+    const parsed = Number(simpleHoursMatch[1]);
+    if (Number.isInteger(parsed) && parsed > 0) {
+      return formatLocalizedDuration(parsed, t);
+    }
+  }
+  if (/^self[-\s]*paced$/i.test(text)) {
+    return t('duration.selfPaced');
+  }
+  return text;
+}
+
+export function getLocalizedLiveTimingLabel(
+  timing: { status?: string; label?: string },
+  t: (key: any, varsOrFallback?: any, fallback?: string) => string
+): string {
+  const raw = String(timing.label || '').trim();
+  if (raw === 'Concluded') return t('liveTiming.concluded');
+  if (raw === 'Scheduled') return t('liveTiming.scheduled');
+  if (raw === 'LIVE NOW') return t('liveTiming.liveNow');
+  if (raw === 'Upcoming') return t('liveTiming.upcoming');
+  if (timing.status === 'live') return t('liveTiming.liveNow');
+  if (timing.status === 'ended') return t('liveTiming.concluded');
+  return t('liveTiming.upcoming');
+}
+
+export function getLocalizedLiveCountdown(
+  countdown: string | null | undefined,
+  t: (key: any, varsOrFallback?: any, fallback?: string) => string
+): string {
+  const raw = String(countdown || '').trim();
+  if (!raw) return '';
+  if (raw === 'Session Ended') return t('liveTiming.sessionEnded');
+  if (raw === 'Concluded') return t('liveTiming.concluded');
+  if (raw === 'Scheduled') return t('liveTiming.scheduled');
+  if (raw === 'Session in progress') return t('liveTiming.sessionInProgress');
+
+  const dayMatch = raw.match(/^Opens in (\d+) days?$/i);
+  if (dayMatch) {
+    const days = Number(dayMatch[1]);
+    return t(days === 1 ? 'liveTiming.opensInDay' : 'liveTiming.opensInDays', { days });
+  }
+  const hmMatch = raw.match(/^Opens in (\d+)h (\d+)m$/i);
+  if (hmMatch) {
+    return t('liveTiming.opensInHoursMins', {
+      hours: Number(hmMatch[1]),
+      mins: Number(hmMatch[2]),
+    });
+  }
+  const minMatch = raw.match(/^Opens in (\d+) mins?$/i);
+  if (minMatch) {
+    const mins = Number(minMatch[1]);
+    return t(mins === 1 ? 'liveTiming.opensInMin' : 'liveTiming.opensInMins', { mins });
+  }
+  return raw;
+}

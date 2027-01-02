@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { CertificateTemplate } from '../../types/database';
@@ -7,6 +8,15 @@ import {
   renderCertificateOverlayToCanvas,
   validateTemplateUploadFile,
 } from '../../lib/certificateOverlay';
+import {
+  CERTIFICATE_DEFAULT_BADGE_TITLE,
+  CERTIFICATE_DEFAULT_SIGNATORY_NAME,
+  CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
+  CERTIFICATE_THEMES,
+  type CertificateLayout,
+} from '../../lib/certificateGenerator';
+import { CertificateRenderer } from '../../components/certificates/CertificateRenderer';
+import { CERT_ISSUER_NAME } from '../../config/brand';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -17,14 +27,16 @@ import {
   AlertCircle,
   CheckCircle2,
   Eye,
-  Image as ImageIcon,
   RefreshCw,
   Save,
   Search,
+  ShieldCheck,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+
+const DEFAULT_TEMPLATE_ID = '__default__';
 
 interface PendingTemplateUpload {
   file: File;
@@ -58,6 +70,7 @@ const SAMPLE_LONG = {
 
 export const AdminCertificateTemplates: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { showToast: pushGlobalToast } = useToast();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -66,7 +79,8 @@ export const AdminCertificateTemplates: React.FC = () => {
   const pendingPreviewCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const [templates, setTemplates] = useState<CertificateTemplate[]>([]);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(DEFAULT_TEMPLATE_ID);
+  const [defaultLayout, setDefaultLayout] = useState<CertificateLayout>('classic');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [templateNameInput, setTemplateNameInput] = useState<string>('');
 
@@ -96,8 +110,10 @@ export const AdminCertificateTemplates: React.FC = () => {
   }>({ courses: [], certificatesCount: 0 });
 
   const uploadedTemplates = templates.filter((t) => Boolean(t.file_path));
-  const selectedTemplate =
-    uploadedTemplates.find((t) => t.id === selectedTemplateId) || null;
+  const isDefaultSelected = selectedTemplateId === DEFAULT_TEMPLATE_ID;
+  const selectedTemplate = isDefaultSelected
+    ? null
+    : uploadedTemplates.find((t) => t.id === selectedTemplateId) || null;
 
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
@@ -116,10 +132,12 @@ export const AdminCertificateTemplates: React.FC = () => {
       setTemplates(list);
       const uploadedOnly = list.filter((t) => Boolean(t.file_path));
       const target =
-        (preferId && uploadedOnly.find((t) => t.id === preferId)) ||
-        uploadedOnly[0] ||
-        null;
-      setSelectedTemplateId(target?.id || '');
+        preferId === DEFAULT_TEMPLATE_ID
+          ? null
+          : (preferId && uploadedOnly.find((t) => t.id === preferId)) ||
+            uploadedOnly[0] ||
+            null;
+      setSelectedTemplateId(target ? target.id : DEFAULT_TEMPLATE_ID);
       setTemplateNameInput(target?.template_name || '');
     } catch (err: any) {
       const msg = err?.message || 'Failed to load certificate templates.';
@@ -247,7 +265,7 @@ export const AdminCertificateTemplates: React.FC = () => {
         templateName: cleanName,
       });
     } catch (err: any) {
-      const msg = err?.message || 'Invalid certificate template image.';
+      const msg = err?.message || t('admin.templates.errInvalidImage');
       showToast('error', msg);
     }
   };
@@ -294,9 +312,9 @@ export const AdminCertificateTemplates: React.FC = () => {
 
       handleCancelPendingUpload();
       await loadTemplates(saved.id);
-      showToast('success', `Template "${saved.template_name}" saved successfully.`);
+      showToast('success', t('admin.templates.toastSaved', { name: saved.template_name }));
     } catch (err: any) {
-      const msg = err?.message || 'Failed to save certificate template.';
+      const msg = err?.message || t('admin.templates.errSaveFailed');
       showToast('error', msg);
     } finally {
       setIsCommittingUpload(false);
@@ -308,7 +326,7 @@ export const AdminCertificateTemplates: React.FC = () => {
     if (!selectedTemplate) return;
     const nextName = templateNameInput.trim();
     if (!nextName) {
-      showToast('error', 'Template name is required.');
+      showToast('error', t('admin.templates.errNameRequired'));
       return;
     }
 
@@ -322,9 +340,9 @@ export const AdminCertificateTemplates: React.FC = () => {
         field_layout: null,
       });
       await loadTemplates(saved.id);
-      showToast('success', `Updated template name to "${saved.template_name}".`);
+      showToast('success', t('admin.templates.toastRenamed', { name: saved.template_name }));
     } catch (err: any) {
-      const msg = err?.message || 'Failed to save template.';
+      const msg = err?.message || t('admin.templates.errSaveFailed');
       showToast('error', msg);
     } finally {
       setIsSaving(false);
@@ -353,9 +371,9 @@ export const AdminCertificateTemplates: React.FC = () => {
       await dataProvider.deleteCertificateTemplate(selectedTemplate.id);
       setDeleteModalOpen(false);
       await loadTemplates();
-      showToast('success', `Template "${selectedTemplate.template_name}" deleted.`);
+      showToast('success', t('admin.templates.toastDeleted', { name: selectedTemplate.template_name }));
     } catch (err: any) {
-      const msg = err?.message || 'Failed to delete template.';
+      const msg = err?.message || t('admin.templates.errDeleteFailed');
       showToast('error', msg);
     } finally {
       setIsDeleting(false);
@@ -363,11 +381,16 @@ export const AdminCertificateTemplates: React.FC = () => {
   };
 
   const q = searchQuery.trim().toLowerCase();
+  const matchesDefaultTemplate =
+    !q ||
+    t('admin.certTemplates.defaultTemplateName').toLowerCase().includes(q) ||
+    'default built-in classic'.includes(q);
   const filteredTemplates = q
-    ? uploadedTemplates.filter((t) =>
-        (t.template_name || '').toLowerCase().includes(q)
+    ? uploadedTemplates.filter((tpl) =>
+        (tpl.template_name || '').toLowerCase().includes(q)
       )
     : uploadedTemplates;
+  const totalTemplatesCount = uploadedTemplates.length + 1;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -375,10 +398,10 @@ export const AdminCertificateTemplates: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Certificate Templates
+            {t('admin.certTemplates.title')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Upload blank 3:2 PNG or JPG certificate designs. Courses can choose any uploaded template or keep the built-in Default certificate.
+            {t('admin.certTemplates.subtitle')}
           </p>
         </div>
 
@@ -405,7 +428,7 @@ export const AdminCertificateTemplates: React.FC = () => {
             leftIcon={<Upload className="w-4 h-4" />}
             disabled={isCommittingUpload}
           >
-            Upload Template
+            {t('admin.certTemplates.uploadBtn')}
           </Button>
 
           {selectedTemplate && (
@@ -416,19 +439,9 @@ export const AdminCertificateTemplates: React.FC = () => {
               leftIcon={<RefreshCw className="w-4 h-4" />}
               disabled={isCommittingUpload}
             >
-              Replace File
+              {t('admin.certTemplates.replaceBtn')}
             </Button>
           )}
-        </div>
-      </div>
-
-      {/* Format Rule Banner */}
-      <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-950 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 font-semibold">
-          <ImageIcon className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>
-            Template format rule: <strong>PNG or JPG only</strong>, exact <strong>3:2 aspect ratio</strong> (recommended <strong>1536 × 1024 px</strong>, ±2% tolerance), blank background matching the fixed text positions.
-          </span>
         </div>
       </div>
 
@@ -465,12 +478,12 @@ export const AdminCertificateTemplates: React.FC = () => {
         </div>
       )}
 
-      {/* Search & Uploaded Templates Selector */}
+      {/* Search & Templates Selector */}
       <Card className="p-4 border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              Uploaded Templates ({uploadedTemplates.length})
+              {t('admin.certTemplates.templatesHeading', { count: totalTemplatesCount })}
             </span>
           </div>
 
@@ -480,7 +493,7 @@ export const AdminCertificateTemplates: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search uploaded templates..."
+              placeholder={t('admin.certTemplates.searchPlaceholder')}
               className="w-full h-9 pl-9 pr-8 rounded-xl border border-emerald-600/35 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             />
             {searchQuery && (
@@ -496,15 +509,41 @@ export const AdminCertificateTemplates: React.FC = () => {
         </div>
 
         {isLoading ? (
-          <p className="text-xs text-slate-500 py-3">Loading templates...</p>
-        ) : filteredTemplates.length === 0 ? (
+          <p className="text-xs text-slate-500 py-3">{t('admin.certTemplates.loading')}</p>
+        ) : !matchesDefaultTemplate && filteredTemplates.length === 0 ? (
           <p className="text-xs text-slate-500 py-3">
-            {uploadedTemplates.length === 0
-              ? 'No uploaded templates yet. Upload a 1536×1024 PNG/JPG certificate above, or leave courses on the Default built-in certificate.'
-              : `No templates matched "${searchQuery}".`}
+            {t('admin.certTemplates.noMatch', { query: searchQuery })}
           </p>
         ) : (
           <div className="flex flex-wrap gap-2">
+            {matchesDefaultTemplate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTemplateId(DEFAULT_TEMPLATE_ID);
+                  setTemplateNameInput('');
+                  setActionError(null);
+                }}
+                className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-all inline-flex items-center gap-2 ${
+                  isDefaultSelected
+                    ? 'bg-[#1b6b3a] text-white border-[#1b6b3a] shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-500'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('admin.certTemplates.defaultTemplateName')}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                    isDefaultSelected
+                      ? 'bg-white/20 text-white'
+                      : 'bg-emerald-100 text-[#14532d] dark:bg-emerald-950/60 dark:text-emerald-300'
+                  }`}
+                >
+                  {t('admin.certTemplates.builtInBadge')}
+                </span>
+              </button>
+            )}
+
             {filteredTemplates.map((tpl) => {
               const active = tpl.id === selectedTemplateId;
               return (
@@ -526,57 +565,56 @@ export const AdminCertificateTemplates: React.FC = () => {
         )}
       </Card>
 
-      {/* Selected Template Details & Sample Preview */}
-      {selectedTemplate && (
+      {/* Default Built-In Template View */}
+      {isDefaultSelected && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Template Metadata & Delete */}
           <Card className="lg:col-span-4 p-5 border-slate-200 dark:border-slate-800 space-y-4">
-            <form onSubmit={(e) => void handleRenameSelected(e)} className="space-y-4">
-              <Input
-                label="Template Name *"
-                required
-                value={templateNameInput}
-                onChange={(e) => setTemplateNameInput(e.target.value)}
-                placeholder="e.g. Cloud Bootcamp 2026 Certificate"
-              />
-
-              <p className="text-xs text-slate-600 dark:text-slate-300">
-                Upload a blank 1536x1024 template in the standard layout. Name, course, date, grade, place and certificate number are added automatically.
-              </p>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  onClick={() => void handleRequestDelete()}
-                  leftIcon={<Trash2 className="w-4 h-4" />}
-                >
-                  Delete
-                </Button>
-
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  isLoading={isSaving}
-                  disabled={isSaving}
-                  leftIcon={<Save className="w-4 h-4" />}
-                >
-                  Save Name
-                </Button>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldCheck className="w-4 h-4 text-[#1b6b3a] dark:text-emerald-400 shrink-0" />
+                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                  {t('admin.certTemplates.defaultTemplateName')}
+                </h2>
               </div>
-            </form>
+              <Badge variant="success" className="text-[10px] shrink-0">
+                {t('admin.certTemplates.builtInBadge')}
+              </Badge>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {t('admin.certTemplates.defaultTemplateDesc')}
+            </p>
+
+            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {t('admin.certTemplates.layoutStyleLabel')}
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {(Object.keys(CERTIFICATE_THEMES) as CertificateLayout[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setDefaultLayout(key)}
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all text-left ${
+                      defaultLayout === key
+                        ? 'bg-[#1b6b3a] text-white border-[#1b6b3a] shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-500'
+                    }`}
+                  >
+                    {CERTIFICATE_THEMES[key].label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </Card>
 
-          {/* Right: Live Sample Preview of Saved Template */}
           <Card className="lg:col-span-8 p-4 border-slate-200 dark:border-slate-800 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900 dark:text-white">
                 <Eye className="w-4 h-4 text-emerald-600" />
-                <span>Sample Certificate Preview</span>
+                <span>{t('admin.certTemplates.samplePreviewTitle')}</span>
                 <Badge variant="outline" className="text-[10px]">
-                  PDF Render
+                  {CERTIFICATE_THEMES[defaultLayout].label}
                 </Badge>
               </div>
 
@@ -587,7 +625,86 @@ export const AdminCertificateTemplates: React.FC = () => {
                   onChange={(e) => setUseLongSample(e.target.checked)}
                   className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                 />
-                <span>Test very long name &amp; course</span>
+                <span>{t('admin.certTemplates.testLongSample')}</span>
+              </label>
+            </div>
+
+            <CertificateRenderer
+              data={{
+                ...(useLongSample ? SAMPLE_LONG : SAMPLE_SHORT),
+                layout: defaultLayout,
+                organizationName: CERT_ISSUER_NAME,
+                badgeTitle: CERTIFICATE_DEFAULT_BADGE_TITLE,
+                signatoryName: CERTIFICATE_DEFAULT_SIGNATORY_NAME,
+                signatoryTitle: CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
+              }}
+            />
+          </Card>
+        </div>
+      )}
+
+      {/* Selected Template Details & Sample Preview */}
+      {selectedTemplate && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left: Template Metadata & Delete */}
+          <Card className="lg:col-span-4 p-5 border-slate-200 dark:border-slate-800 space-y-4">
+            <form onSubmit={(e) => void handleRenameSelected(e)} className="space-y-4">
+              <Input
+                label={t('admin.certTemplates.nameLabel')}
+                required
+                value={templateNameInput}
+                onChange={(e) => setTemplateNameInput(e.target.value)}
+                placeholder={t('admin.certTemplates.namePlaceholder')}
+              />
+
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                {t('admin.certTemplates.baseLayoutNote')}
+              </p>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => void handleRequestDelete()}
+                  leftIcon={<Trash2 className="w-4 h-4" />}
+                >
+                  {t('common.delete')}
+                </Button>
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  isLoading={isSaving}
+                  disabled={isSaving}
+                  leftIcon={<Save className="w-4 h-4" />}
+                >
+                  {t('admin.certTemplates.saveNameBtn')}
+                </Button>
+              </div>
+            </form>
+          </Card>
+
+          {/* Right: Live Sample Preview of Saved Template */}
+          <Card className="lg:col-span-8 p-4 border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900 dark:text-white">
+                <Eye className="w-4 h-4 text-emerald-600" />
+                <span>{t('admin.certTemplates.samplePreviewTitle')}</span>
+                <Badge variant="outline" className="text-[10px]">
+                  {t('admin.certTemplates.pdfRenderBadge')}
+                </Badge>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useLongSample}
+                  onChange={(e) => setUseLongSample(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>{t('admin.certTemplates.testLongSample')}</span>
               </label>
             </div>
 
@@ -600,7 +717,7 @@ export const AdminCertificateTemplates: React.FC = () => {
                 {savedPreviewLoading && (
                   <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-50/90 dark:bg-slate-950/80 text-xs font-semibold text-slate-500 gap-2">
                     <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
-                    <span>Rendering PDF sample preview...</span>
+                    <span>{t('admin.certTemplates.renderingPreview')}</span>
                   </div>
                 )}
                 <canvas ref={savedPreviewCanvasRef} className="w-full h-auto block" />
@@ -618,12 +735,15 @@ export const AdminCertificateTemplates: React.FC = () => {
         }}
         title={
           pendingUpload?.mode === 'replace'
-            ? 'Preview Replacement Template Before Saving'
-            : 'Preview Uploaded Template Before Saving'
+            ? t('admin.certTemplates.previewReplaceTitle')
+            : t('admin.certTemplates.previewUploadTitle')
         }
         description={
           pendingUpload
-            ? `Validated ${pendingUpload.width} × ${pendingUpload.height} px (3:2 ratio). Review sample placement before saving.`
+            ? t('admin.certTemplates.previewModalDesc', {
+                width: pendingUpload.width,
+                height: pendingUpload.height,
+              })
             : undefined
         }
         maxWidth="2xl"
@@ -636,7 +756,7 @@ export const AdminCertificateTemplates: React.FC = () => {
               disabled={isCommittingUpload}
               onClick={handleCancelPendingUpload}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -647,7 +767,7 @@ export const AdminCertificateTemplates: React.FC = () => {
               onClick={() => void handleConfirmUploadAndSave()}
               leftIcon={<Save className="w-4 h-4" />}
             >
-              Confirm &amp; Save Template
+              {t('admin.certTemplates.confirmSaveBtn')}
             </Button>
           </>
         }
@@ -656,7 +776,7 @@ export const AdminCertificateTemplates: React.FC = () => {
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <Input
-                label="Template Name *"
+                label={t('admin.certTemplates.nameLabel')}
                 value={pendingUpload.templateName}
                 onChange={(e) =>
                   setPendingUpload((prev) =>
@@ -672,7 +792,7 @@ export const AdminCertificateTemplates: React.FC = () => {
                   onChange={(e) => setPendingLongSample(e.target.checked)}
                   className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                 />
-                <span>Test very long name &amp; course</span>
+                <span>{t('admin.certTemplates.testLongSample')}</span>
               </label>
             </div>
 
@@ -685,7 +805,7 @@ export const AdminCertificateTemplates: React.FC = () => {
                 {pendingPreviewLoading && (
                   <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-50/90 dark:bg-slate-950/80 text-xs font-semibold text-slate-500 gap-2">
                     <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
-                    <span>Rendering PDF sample preview...</span>
+                    <span>{t('admin.certTemplates.renderingPreview')}</span>
                   </div>
                 )}
                 <canvas ref={pendingPreviewCanvasRef} className="w-full h-auto block" />
@@ -701,8 +821,10 @@ export const AdminCertificateTemplates: React.FC = () => {
         onClose={() => {
           if (!isDeleting) setDeleteModalOpen(false);
         }}
-        title="Delete Certificate Template"
-        description={`Confirm removal of "${selectedTemplate?.template_name || 'this template'}"`}
+        title={t('admin.certTemplates.deleteModalTitle')}
+        description={t('admin.certTemplates.deleteModalDesc', {
+          name: selectedTemplate?.template_name || '',
+        })}
         maxWidth="md"
         footer={
           <>
@@ -713,7 +835,7 @@ export const AdminCertificateTemplates: React.FC = () => {
               disabled={isDeleting}
               onClick={() => setDeleteModalOpen(false)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -724,7 +846,7 @@ export const AdminCertificateTemplates: React.FC = () => {
               onClick={() => void handleConfirmDelete()}
               leftIcon={<Trash2 className="w-4 h-4" />}
             >
-              Delete Template
+              {t('admin.certTemplates.deleteTemplateBtn')}
             </Button>
           </>
         }
@@ -732,21 +854,27 @@ export const AdminCertificateTemplates: React.FC = () => {
         <div className="space-y-4 text-xs">
           {isCheckingUsage ? (
             <p className="text-slate-600 dark:text-slate-300 font-medium">
-              Checking linked courses...
+              {t('admin.certTemplates.checkingLinked')}
             </p>
           ) : (
             <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 space-y-2">
               <p className="font-bold">
-                Are you sure you want to delete &ldquo;{selectedTemplate?.template_name}&rdquo;?
+                {t('admin.certTemplates.deleteConfirmQ', {
+                  name: selectedTemplate?.template_name || '',
+                })}
               </p>
               {deleteUsage.courses.length > 0 && (
                 <p>
-                  {deleteUsage.courses.length} course(s) currently assign this template and will revert to the Default certificate design once deleted.
+                  {t('admin.certTemplates.linkedCoursesWarn', {
+                    count: deleteUsage.courses.length,
+                  })}
                 </p>
               )}
               {deleteUsage.certificatesCount > 0 && (
                 <p>
-                  {deleteUsage.certificatesCount} issued certificate(s) exist for those courses.
+                  {t('admin.certTemplates.issuedCertsWarn', {
+                    count: deleteUsage.certificatesCount,
+                  })}
                 </p>
               )}
             </div>

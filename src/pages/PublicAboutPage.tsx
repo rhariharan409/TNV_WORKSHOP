@@ -1,77 +1,73 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { PalmLeafBook, PalmLeafPage } from '../components/about/PalmLeafBook';
-
-const ABOUT_BOOK_PAGES: PalmLeafPage[] = [
-  {
-    id: 'cover',
-    isCover: true,
-    logoSrc: '/tnv-logo.png',
-    logoAlt: 'Tamil Nadu Volunteers (TNV) Logo',
-    heading: 'Official Learning & Service Portal',
-    highlight: 'TNV Workshop',
-    description: 'Learn. Serve. Lead.',
-  },
-  {
-    id: 'who-we-are',
-    heading: 'Who we are',
-    highlight: '10,000+',
-    description:
-      'A registered volunteer body with 80G and CSR approval, growing a network of volunteers and NGOs. Goal: 10 volunteers in every panchayat.',
-  },
-  {
-    id: 'youth-leadership',
-    heading: 'Youth & Leadership',
-    highlight: '1 lakh+',
-    description:
-      'Young people engaged in leadership workshops and civic programmes.',
-  },
-  {
-    id: 'education',
-    heading: 'Education',
-    highlight: '100',
-    description:
-      'Free tuition centres, with IIT Madras and TAHDCO collaboration and 100+ student authors published.',
-  },
-  {
-    id: 'awareness',
-    heading: 'Awareness',
-    highlight: '89,000',
-    description:
-      'Students trained in 250+ awareness sessions across 38 districts.',
-  },
-  {
-    id: 'recognition',
-    heading: 'Recognition',
-    highlight: 'Sevai Semmal Awards',
-    description:
-      'Honouring one grassroots volunteer per district, held at IIT Madras in December 2025.',
-  },
-  {
-    id: 'tnv-club',
-    heading: 'TNV Club',
-    highlight: 'Since May 2026',
-    description:
-      'A youth programme for school and college students: leadership, internships, skills.',
-  },
-  {
-    id: 'your-turn',
-    heading: 'Your turn',
-    highlight: 'Begin your journey',
-    ctaLabel: 'Log in',
-    ctaTo: '/login',
-  },
-];
+import { Logo } from '../components/common/Logo';
+import { LOGO_MARK, SITE_NAME, SITE_NAME_TA } from '../config/brand';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export const PublicAboutPage: React.FC = () => {
-  useEffect(() => {
-    document.title = 'TNV Workshop | Tamil Nadu Volunteers';
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) {
-      metaDesc.setAttribute('content', 'TNV Workshop | Tamil Nadu Volunteers');
-    }
-  }, []);
+  const { t } = useLanguage();
+  usePageTitle(null);
+
+  const aboutBookPages: PalmLeafPage[] = useMemo(
+    () => [
+      {
+        id: 'cover',
+        isCover: true,
+        logoSrc: LOGO_MARK,
+        logoAlt: SITE_NAME,
+        heading: t('publicAbout.page0Heading'),
+        highlight: SITE_NAME,
+        description: t('publicAbout.page0Desc'),
+      },
+      {
+        id: 'who-we-are',
+        heading: t('publicAbout.page1Heading'),
+        highlight: '10,000+',
+        description: t('publicAbout.page1Desc'),
+      },
+      {
+        id: 'youth-leadership',
+        heading: t('publicAbout.page2Heading'),
+        highlight: '1 lakh+',
+        description: t('publicAbout.page2Desc'),
+      },
+      {
+        id: 'education',
+        heading: t('publicAbout.page3Heading'),
+        highlight: '100',
+        description: t('publicAbout.page3Desc'),
+      },
+      {
+        id: 'awareness',
+        heading: t('publicAbout.page4Heading'),
+        highlight: '89,000',
+        description: t('publicAbout.page4Desc'),
+      },
+      {
+        id: 'recognition',
+        heading: t('publicAbout.page5Heading'),
+        highlight: t('publicAbout.page5Highlight'),
+        description: t('publicAbout.page5Desc'),
+      },
+      {
+        id: 'tnv-club',
+        heading: t('publicAbout.page6Heading'),
+        highlight: t('publicAbout.page6Highlight'),
+        description: t('publicAbout.page6Desc'),
+      },
+      {
+        id: 'your-turn',
+        heading: t('publicAbout.page7Heading'),
+        highlight: t('publicAbout.page7Highlight'),
+        ctaLabel: t('nav.login'),
+        ctaTo: '/login',
+      },
+    ],
+    [t]
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#0D4825] text-white overflow-x-hidden">
@@ -79,18 +75,14 @@ export const PublicAboutPage: React.FC = () => {
       <header className="sticky top-0 z-40 w-full bg-white text-slate-900 border-b border-slate-200/90 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <img
-              src="/tnv-logo.png"
-              alt="Tamil Nadu Volunteers Logo"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-contain shrink-0 ring-1 ring-tnv-green/20 bg-white"
-            />
+            <Logo variant="mark" size="sm" />
             <div className="min-w-0 leading-tight">
               <span className="block sm:inline text-xs sm:text-sm md:text-base font-extrabold tracking-tight text-slate-900">
-                Tamil Nadu Volunteers
+                {SITE_NAME}
               </span>
               <span className="hidden sm:inline text-slate-400 font-bold"> / </span>
               <span className="block sm:inline text-[11px] sm:text-sm md:text-base text-tnv-green font-tamil font-bold">
-                தமிழ்நாடு தன்னார்வலர்கள்
+                {SITE_NAME_TA || t('nav.brandSub')}
               </span>
             </div>
           </div>
@@ -99,7 +91,7 @@ export const PublicAboutPage: React.FC = () => {
             to="/login"
             className="inline-flex items-center justify-center px-5 py-2 rounded-full bg-tnv-green hover:bg-tnv-green-hover text-white text-xs sm:text-sm font-bold shadow-sm transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-tnv-green focus-visible:ring-offset-2"
           >
-            Log in
+            {t('nav.login')}
           </Link>
         </div>
       </header>
@@ -126,23 +118,24 @@ export const PublicAboutPage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
             {/* Left Column: Hero Copy */}
             <div className="lg:col-span-6 space-y-5 sm:space-y-6 text-left">
-              <div className="space-y-1">
-                <p className="font-tamil text-base sm:text-xl font-semibold text-tnv-yellow tracking-normal">
+              <div className="space-y-1.5">
+                <p
+                  lang="ta"
+                  className="font-tamil text-base sm:text-xl font-semibold text-tnv-yellow leading-[1.65] tracking-normal [text-wrap:balance]"
+                >
                   இயன்றதை இணைந்து செய்வோம்!
                 </p>
-                <p className="text-sm font-semibold text-white/95 tracking-normal">
-                  Let&apos;s learn together, serve together
+                <p className="text-sm sm:text-base font-semibold text-white/95 leading-[1.65] tracking-normal [text-wrap:balance]">
+                  {t('publicAbout.kickerEn')}
                 </p>
               </div>
 
               <h1 className="font-display text-3xl sm:text-5xl lg:text-[54px] font-black text-white leading-[1.1] tracking-[-0.02em]">
-                Learn with purpose. Serve with pride.
+                {t('publicAbout.headline')}
               </h1>
 
               <p className="text-sm sm:text-base lg:text-lg text-emerald-50/90 leading-relaxed tracking-normal max-w-xl">
-                Join the TNV Workshop to learn practical skills from expert instructors, earn
-                certificates, and grow into a leader your community can count on. Every course you
-                complete prepares you to serve better, in your district, your campus, and beyond.
+                {t('publicAbout.body')}
               </p>
 
               {/* CTA Buttons */}
@@ -151,7 +144,7 @@ export const PublicAboutPage: React.FC = () => {
                   to="/register"
                   className="inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3.5 rounded-full bg-tnv-yellow hover:bg-tnv-yellow-hover text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-black/20 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
-                  <span>Start Learning</span>
+                  <span>{t('publicAbout.startLearning')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
 
@@ -159,7 +152,7 @@ export const PublicAboutPage: React.FC = () => {
                   to="/#courses"
                   className="inline-flex items-center justify-center px-6 sm:px-7 py-3.5 rounded-full bg-transparent border-2 border-white/80 text-white hover:bg-white/10 font-bold text-sm sm:text-base transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-tnv-yellow"
                 >
-                  Explore Courses
+                  {t('publicAbout.exploreCourses')}
                 </Link>
               </div>
 
@@ -170,14 +163,14 @@ export const PublicAboutPage: React.FC = () => {
                   <span className="block">நிற்க அதற்குத் தக.</span>
                 </p>
                 <footer className="mt-1 text-[11px] font-medium text-emerald-100/80">
-                  &mdash; திருக்குறள் 391 (Thirukkural 391)
+                  &mdash; திருக்குறள் 391 ({t('about.kuralCitation')})
                 </footer>
               </blockquote>
             </div>
 
             {/* Right Column: Interactive Palm-Leaf Manuscript */}
             <div className="lg:col-span-6 flex justify-center lg:justify-end">
-              <PalmLeafBook pages={ABOUT_BOOK_PAGES} />
+              <PalmLeafBook pages={aboutBookPages} />
             </div>
           </div>
         </section>
@@ -186,7 +179,7 @@ export const PublicAboutPage: React.FC = () => {
         <footer className="relative z-10 w-full border-t border-white/10 py-4 px-4 sm:px-6 lg:px-8">
           <div className="max-w-7xl mx-auto text-center sm:text-left">
             <p className="text-xs text-emerald-100/75">
-              Figures sourced from tamilnaduvolunteers.org.
+              {t('publicAbout.footnote')}
             </p>
           </div>
         </footer>

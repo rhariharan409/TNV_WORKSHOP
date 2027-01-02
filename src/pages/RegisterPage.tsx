@@ -5,10 +5,13 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AuthCardLayout } from '../components/common/AuthCardLayout';
 import { ShieldCheck, ArrowRight } from 'lucide-react';
+import { SITE_NAME } from '../config/brand';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export const RegisterPage: React.FC = () => {
   const { signInWithGoogle } = useAuth();
   const { t } = useLanguage();
+  usePageTitle(t('nav.register'));
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -51,7 +54,7 @@ export const RegisterPage: React.FC = () => {
             {t('auth.studentRegistration')}
           </h1>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 leading-relaxed">
-            {t('nav.brandName')} ({t('nav.brandSub')}) • {t('footer.academy')}
+            {SITE_NAME} ({t('nav.brandSub')}) • {t('footer.academy')}
           </p>
         </div>
 

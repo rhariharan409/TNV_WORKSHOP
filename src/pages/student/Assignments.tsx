@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Assignment, AssignmentSubmission } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -12,6 +13,7 @@ import { Clock, CheckCircle2, ArrowRight } from 'lucide-react';
 
 export const Assignments: React.FC = () => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [submissions, setSubmissions] = useState<AssignmentSubmission[]>([]);
   const [filter, setFilter] = useState<'all' | 'pending' | 'submitted'>('all');
@@ -107,10 +109,10 @@ export const Assignments: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Technical Assignments
+            {t('student.assignments.title')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Overview of required practical assignments. All submissions must be completed directly inside the course curriculum.
+            {t('student.assignments.subtitle')}
           </p>
         </div>
 
@@ -122,7 +124,7 @@ export const Assignments: React.FC = () => {
               filter === 'all' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'
             }`}
           >
-            All ({assignments.length})
+            {t('student.assignments.tabAll', { count: assignments.length })}
           </button>
           <button
             onClick={() => setFilter('pending')}
@@ -130,7 +132,7 @@ export const Assignments: React.FC = () => {
               filter === 'pending' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'
             }`}
           >
-            Pending ({assignments.length - submittedTotal})
+            {t('student.assignments.tabPending', { count: assignments.length - submittedTotal })}
           </button>
           <button
             onClick={() => setFilter('submitted')}
@@ -138,7 +140,7 @@ export const Assignments: React.FC = () => {
               filter === 'submitted' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'
             }`}
           >
-            Submitted ({submittedTotal})
+            {t('student.assignments.tabSubmitted', { count: submittedTotal })}
           </button>
         </div>
       </div>
@@ -151,7 +153,7 @@ export const Assignments: React.FC = () => {
         </div>
       ) : filtered.length === 0 ? (
         <Card className="p-12 text-center text-xs text-slate-500">
-          No assignments found matching this filter.
+          {t('student.assignments.empty')}
         </Card>
       ) : (
         <div className="space-y-4">
@@ -163,9 +165,10 @@ export const Assignments: React.FC = () => {
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-bold text-brand-600 dark:text-brand-400 uppercase tracking-wider">
-                        {a.course?.title ? `${a.course.title} • ` : ''}Max Marks: {a.max_marks} (Passing: {a.passing_marks})
+                        {a.course?.title ? `${a.course.title} • ` : ''}
+                        {t('student.assignments.marksMeta', { max: a.max_marks, pass: a.passing_marks })}
                       </span>
-                      {sub ? <StatusBadge status={sub.status || 'submitted'} /> : <Badge variant="warning">Pending Submission</Badge>}
+                      {sub ? <StatusBadge status={sub.status || 'submitted'} /> : <Badge variant="warning">{t('student.assignments.pendingSubBadge')}</Badge>}
                     </div>
 
                     <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -182,11 +185,11 @@ export const Assignments: React.FC = () => {
 
                     <div className="flex items-center gap-4 text-xs text-slate-400 pt-1">
                       <span className="flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" /> Due {formatDate(a.due_date)}
+                        <Clock className="w-3.5 h-3.5" /> {t('student.assignments.dueDate', { date: formatDate(a.due_date) })}
                       </span>
                       {sub?.marks_obtained !== null && sub?.marks_obtained !== undefined && (
                         <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                          Score: {sub.marks_obtained} / {a.max_marks}
+                          {t('student.assignments.scoreLine', { score: sub.marks_obtained, max: a.max_marks })}
                         </span>
                       )}
                     </div>
@@ -197,12 +200,12 @@ export const Assignments: React.FC = () => {
                     {sub ? (
                       <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs border border-emerald-200 dark:border-emerald-800 shadow-xs">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        <span>Already Submitted</span>
+                        <span>{t('student.assignments.alreadySubmitted')}</span>
                       </div>
                     ) : (
                       <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-bold text-xs border border-amber-200 dark:border-amber-800">
                         <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                        <span>Pending</span>
+                        <span>{t('status.pending')}</span>
                       </div>
                     )}
 
@@ -212,7 +215,7 @@ export const Assignments: React.FC = () => {
                         size="sm"
                         rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
                       >
-                        {sub ? 'View Assignment' : 'Open & Submit'}
+                        {sub ? t('student.assignments.viewBtn') : t('student.assignments.openSubmitBtn')}
                       </Button>
                     </Link>
                   </div>

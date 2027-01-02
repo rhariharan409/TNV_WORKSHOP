@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, ExternalLink, Pause, Play } from 'lucide-react';
 import { SessionProgress } from '../../types/database';
 import { dataProvider } from '../../lib/dataProvider';
 import { parseGoogleDriveLink } from '../../lib/utils';
+import { useLanguage } from '../../context/LanguageContext';
 import { Card } from '../ui/Card';
 
 interface RecordedSessionVideoPlayerProps {
@@ -26,6 +27,7 @@ export const RecordedSessionVideoPlayer: React.FC<RecordedSessionVideoPlayerProp
   existingProgress,
   onProgressSynced,
 }) => {
+  const { t } = useLanguage();
   const isDirectVideo = useMemo(() => DIRECT_VIDEO_REGEX.test(videoUrl), [videoUrl]);
   const initialDuration = Math.max(60, Math.round((durationMinutes || 45) * 60));
 
@@ -190,13 +192,13 @@ export const RecordedSessionVideoPlayer: React.FC<RecordedSessionVideoPlayerProp
             {isCompleted || pct >= 80 ? (
               <span className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Watched {pct}% — Session auto-completed (&ge;80%)</span>
+                <span>{t('student.video.watchedAutoComplete', { pct })}</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300">
                 <Clock className="w-3.5 h-3.5 text-[#1b6b3a]" />
                 <span>
-                  Watch progress: <strong>{pct}%</strong> ({watchedMins}m / {totalMins}m) • Auto-completes at 80%
+                  {t('student.video.watchProgress', { pct, watched: watchedMins, total: totalMins })}
                 </span>
               </span>
             )}
@@ -209,7 +211,7 @@ export const RecordedSessionVideoPlayer: React.FC<RecordedSessionVideoPlayerProp
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100"
             >
               {isTrackingPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-              <span>{isTrackingPaused ? 'Resume Watch Timer' : 'Pause Timer'}</span>
+              <span>{isTrackingPaused ? t('student.video.resumeTimer') : t('student.video.pauseTimer')}</span>
             </button>
           )}
         </div>
@@ -224,7 +226,7 @@ export const RecordedSessionVideoPlayer: React.FC<RecordedSessionVideoPlayerProp
           <div
             className="absolute top-0 bottom-0 w-0.5 bg-amber-500/80"
             style={{ left: '80%' }}
-            title="80% completion threshold"
+            title="80%"
           />
         </div>
       </div>
@@ -235,7 +237,7 @@ export const RecordedSessionVideoPlayer: React.FC<RecordedSessionVideoPlayerProp
             {videoTitle}
           </h3>
           <p className="text-xs text-slate-400">
-            Streaming directly inside TNV Learning Environment
+            {t('student.video.streamingInside')}
           </p>
         </div>
         <a
@@ -244,7 +246,7 @@ export const RecordedSessionVideoPlayer: React.FC<RecordedSessionVideoPlayerProp
           rel="noreferrer"
           className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:underline"
         >
-          <span>Open in Google Drive</span>
+          <span>{t('student.video.openDrive')}</span>
           <ExternalLink className="w-3.5 h-3.5" />
         </a>
       </div>

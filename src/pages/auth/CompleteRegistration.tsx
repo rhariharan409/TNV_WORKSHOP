@@ -2,11 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { Lock, Eye, EyeOff, Phone, School, BookOpen, Calendar, CheckCircle2, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Logo } from '../../components/common/Logo';
+import { usePageTitle } from '../../hooks/usePageTitle';
 
 export const CompleteRegistration: React.FC = () => {
   const navigate = useNavigate();
   const { user, isLoading: isAuthLoading, refreshProfile } = useAuth();
+  const { t } = useLanguage();
+  usePageTitle(t('completeReg.title'));
   const [sessionUser, setSessionUser] = useState<any>(null);
   const [isVerifying, setIsVerifying] = useState(true);
 
@@ -78,47 +83,47 @@ export const CompleteRegistration: React.FC = () => {
 
     // Password validation: min 8 chars, at least one uppercase, one lowercase, one number
     if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
+      setError(t('completeReg.errMinLen'));
       return;
     }
     if (!/[A-Z]/.test(password)) {
-      setError('Password must contain at least one uppercase letter (A-Z).');
+      setError(t('completeReg.errUpper'));
       return;
     }
     if (!/[a-z]/.test(password)) {
-      setError('Password must contain at least one lowercase letter (a-z).');
+      setError(t('completeReg.errLower'));
       return;
     }
     if (!/\d/.test(password)) {
-      setError('Password must contain at least one number (0-9).');
+      setError(t('completeReg.errDigit'));
       return;
     }
     if (password !== confirmPassword) {
-      setError('Passwords do not match. Please re-enter.');
+      setError(t('completeReg.errMismatch'));
       return;
     }
 
     // Academic & contact fields validation
     if (!phone.trim() || phone.trim().length < 10) {
-      setError('Please provide a valid 10-digit mobile phone number.');
+      setError(t('completeReg.errPhone'));
       return;
     }
     if (!college.trim()) {
-      setError('Please enter your college / institution name.');
+      setError(t('completeReg.errCollege'));
       return;
     }
     if (!department.trim()) {
-      setError('Please enter your engineering / academic department.');
+      setError(t('completeReg.errDept'));
       return;
     }
     if (!year.trim()) {
-      setError('Please select your current year of study.');
+      setError(t('completeReg.errYear'));
       return;
     }
 
     const activeUserId = user?.id || sessionUser?.id;
     if (!activeUserId) {
-      setError('Active session not found. Please log in again.');
+      setError(t('completeReg.errNoSession'));
       return;
     }
 
@@ -191,18 +196,14 @@ export const CompleteRegistration: React.FC = () => {
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
         <div className="w-full max-w-xl bg-white rounded-[32px] shadow-2xl p-6 sm:p-10 space-y-6">
           <div className="text-center space-y-2">
-            <div className="relative mx-auto w-16 h-16 rounded-full bg-white p-1 shadow-md mb-2">
-              <img
-                src="/tnv-logo.png"
-                alt="Tamil Nadu Volunteers"
-                className="w-full h-full object-contain rounded-full"
-              />
+            <div className="flex justify-center mb-2">
+              <Logo variant="mark" size="lg" />
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Complete Your Registration
+              {t('completeReg.title')}
             </h1>
             <p className="text-xs text-slate-500 font-medium max-w-md mx-auto">
-              Welcome, <strong>{user?.email || sessionUser?.email}</strong>. Set your password and provide your college details to finalize your enrollment.
+              {t('completeReg.subtitle', { email: user?.email || sessionUser?.email || '' })}
             </p>
           </div>
 
@@ -216,7 +217,7 @@ export const CompleteRegistration: React.FC = () => {
             {/* Password Section */}
             <div className="space-y-1">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                Create Account Password *
+                {t('completeReg.createPasswordLabel')}
               </label>
               <div className="relative flex items-center">
                 <Lock className="w-4 h-4 text-emerald-700 absolute left-4 pointer-events-none" />
@@ -224,7 +225,7 @@ export const CompleteRegistration: React.FC = () => {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Min 8 chars, 1 uppercase, 1 lowercase, 1 number"
+                  placeholder={t('completeReg.createPasswordPlaceholder')}
                   required
                   className="w-full h-12 pl-11 pr-11 bg-[#eef3f8] text-slate-800 text-xs font-semibold rounded-2xl border-none focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                 />
@@ -241,7 +242,7 @@ export const CompleteRegistration: React.FC = () => {
             {/* Confirm Password */}
             <div className="space-y-1">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                Confirm Password *
+                {t('completeReg.confirmPasswordLabel')}
               </label>
               <div className="relative flex items-center">
                 <Lock className="w-4 h-4 text-emerald-700 absolute left-4 pointer-events-none" />
@@ -249,7 +250,7 @@ export const CompleteRegistration: React.FC = () => {
                   type={showConfirmPassword ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
+                  placeholder={t('completeReg.confirmPasswordPlaceholder')}
                   required
                   className="w-full h-12 pl-11 pr-11 bg-[#eef3f8] text-slate-800 text-xs font-semibold rounded-2xl border-none focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                 />
@@ -266,7 +267,7 @@ export const CompleteRegistration: React.FC = () => {
             {/* Phone */}
             <div className="space-y-1">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                Mobile Phone Number *
+                {t('completeReg.phoneLabel')}
               </label>
               <div className="relative flex items-center">
                 <Phone className="w-4 h-4 text-emerald-700 absolute left-4 pointer-events-none" />
@@ -285,7 +286,7 @@ export const CompleteRegistration: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                  College / Institution *
+                  {t('completeReg.collegeLabel')}
                 </label>
                 <div className="relative flex items-center">
                   <School className="w-4 h-4 text-emerald-700 absolute left-3.5 pointer-events-none" />
@@ -293,7 +294,7 @@ export const CompleteRegistration: React.FC = () => {
                     type="text"
                     value={college}
                     onChange={(e) => setCollege(e.target.value)}
-                    placeholder="e.g. PSG Tech / CIT"
+                    placeholder={t('completeReg.collegePlaceholder')}
                     required
                     className="w-full h-12 pl-10 pr-3 bg-[#eef3f8] text-slate-800 text-xs font-semibold rounded-2xl border-none focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                   />
@@ -302,7 +303,7 @@ export const CompleteRegistration: React.FC = () => {
 
               <div className="space-y-1">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                  Department *
+                  {t('completeReg.deptLabel')}
                 </label>
                 <div className="relative flex items-center">
                   <BookOpen className="w-4 h-4 text-emerald-700 absolute left-3.5 pointer-events-none" />
@@ -310,7 +311,7 @@ export const CompleteRegistration: React.FC = () => {
                     type="text"
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
-                    placeholder="e.g. IT, CSE, ECE"
+                    placeholder={t('completeReg.deptPlaceholder')}
                     required
                     className="w-full h-12 pl-10 pr-3 bg-[#eef3f8] text-slate-800 text-xs font-semibold rounded-2xl border-none focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                   />
@@ -321,7 +322,7 @@ export const CompleteRegistration: React.FC = () => {
             {/* Year of Study */}
             <div className="space-y-1">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                Year of Study *
+                {t('completeReg.yearLabel')}
               </label>
               <div className="relative flex items-center">
                 <Calendar className="w-4 h-4 text-emerald-700 absolute left-4 pointer-events-none" />
@@ -330,12 +331,12 @@ export const CompleteRegistration: React.FC = () => {
                   onChange={(e) => setYear(e.target.value)}
                   className="w-full h-12 pl-11 pr-4 bg-[#eef3f8] text-slate-800 text-xs font-semibold rounded-2xl border-none focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
                 >
-                  <option value="1st Year">1st Year (Fresher)</option>
-                  <option value="2nd Year">2nd Year (Sophomore)</option>
-                  <option value="3rd Year">3rd Year (Junior)</option>
-                  <option value="Final Year">Final Year (Senior)</option>
-                  <option value="Postgraduate">Postgraduate</option>
-                  <option value="Alumni / Professional">Alumni / Professional</option>
+                  <option value="1st Year">{t('completeReg.year1')}</option>
+                  <option value="2nd Year">{t('completeReg.year2')}</option>
+                  <option value="3rd Year">{t('completeReg.year3')}</option>
+                  <option value="Final Year">{t('completeReg.year4')}</option>
+                  <option value="Postgraduate">{t('completeReg.yearPG')}</option>
+                  <option value="Alumni / Professional">{t('completeReg.yearAlumni')}</option>
                 </select>
               </div>
             </div>
@@ -347,7 +348,7 @@ export const CompleteRegistration: React.FC = () => {
                 disabled={isSubmitting}
                 className="w-full py-4 px-8 rounded-full bg-[#1b6b3a] hover:bg-[#14532d] text-white font-bold text-sm shadow-lg shadow-emerald-900/10 transition-all flex items-center justify-center gap-2 active:scale-98 disabled:opacity-60"
               >
-                <span>{isSubmitting ? 'Saving Registration...' : 'Complete Registration & Continue'}</span>
+                <span>{isSubmitting ? t('completeReg.savingBtn') : t('completeReg.submitBtn')}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>

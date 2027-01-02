@@ -151,10 +151,10 @@ export const Examinations: React.FC = () => {
         <Card className="p-12 text-center space-y-3 border-slate-200 dark:border-slate-800">
           <GraduationCap className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
           <h3 className="font-bold text-base text-slate-800 dark:text-slate-200">
-            No examinations currently scheduled
+            {t('student.exams.emptyTitle')}
           </h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            Examinations will become visible here once you are enrolled in active courses.
+            {t('student.exams.emptyDesc')}
           </p>
         </Card>
       ) : (
@@ -173,47 +173,47 @@ export const Examinations: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="brand">{localizedCourse?.title || 'Workshop Course'}</Badge>
+                      <Badge variant="brand">{localizedCourse?.title || t('common.course')}</Badge>
 
                       {status === 'locked' && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 flex items-center gap-1">
-                          <Lock className="w-3 h-3" /> Locked
+                          <Lock className="w-3 h-3" /> {t('status.closed')}
                         </span>
                       )}
 
                       {status === 'not_open' && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 flex items-center gap-1">
-                          <Calendar className="w-3 h-3" /> Upcoming
+                          <Calendar className="w-3 h-3" /> {t('student.exams.upcomingBadge')}
                         </span>
                       )}
 
                       {status === 'in_progress' && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300 flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> In Progress
+                          <Clock className="w-3 h-3" /> {t('status.in_progress')}
                         </span>
                       )}
 
                       {status === 'passed' && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-600 text-white flex items-center gap-1 shadow-xs">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Already Submitted • Passed
+                          <CheckCircle2 className="w-3.5 h-3.5" /> {t('student.exams.alreadySubPassedBadge')}
                         </span>
                       )}
 
                       {status === 'failed_retake' && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-                          Retake Available
+                          {t('student.exams.retakeAvailableBadge')}
                         </span>
                       )}
 
                       {status === 'no_attempts_left' && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300 flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Already Submitted
+                          <CheckCircle2 className="w-3.5 h-3.5" /> {t('student.exams.alreadySubBadge')}
                         </span>
                       )}
 
                       {status === 'closed' && (
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                          Exam Window Closed
+                          {t('student.exams.windowClosedBadge')}
                         </span>
                       )}
                     </div>
@@ -231,7 +231,7 @@ export const Examinations: React.FC = () => {
                     {status === 'passed' && latestAttempt && (
                       <div className="bg-emerald-50 dark:bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 text-right">
                         <span className="text-[10px] uppercase font-bold text-emerald-800 dark:text-emerald-300 block">
-                          Certified Score
+                          {t('student.exams.certifiedScore')}
                         </span>
                         <span className="text-lg font-black text-emerald-600 dark:text-emerald-400">
                           {latestAttempt.score} / {latestAttempt.total_marks} ({latestAttempt.percentage}%)
@@ -242,7 +242,7 @@ export const Examinations: React.FC = () => {
                     {status === 'in_progress' && activeAttempt && (
                       <div className="bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-xl border border-amber-200 dark:border-amber-800 text-right">
                         <span className="text-[10px] uppercase font-bold text-amber-800 dark:text-amber-300 block">
-                          Remaining Time
+                          {t('student.exams.remainingTime')}
                         </span>
                         <span className="text-sm font-black text-amber-700 dark:text-amber-300 font-mono">
                           {formatRemainingTime(activeAttempt.remainingSeconds)}
@@ -257,10 +257,10 @@ export const Examinations: React.FC = () => {
                   <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs flex items-center justify-between font-bold">
                     <span className="flex items-center gap-2">
                       <CheckCircle2 className="w-4.5 h-4.5 text-emerald-600 shrink-0" />
-                      Already Submitted • Successfully Qualified {latestAttempt ? `(Score: ${latestAttempt.score} / ${latestAttempt.total_marks} — ${latestAttempt.percentage}%)` : ''}
+                      {t('student.exams.passedBanner')} {latestAttempt ? `(${latestAttempt.score} / ${latestAttempt.total_marks} — ${latestAttempt.percentage}%)` : ''}
                     </span>
                     <span className="bg-emerald-600 text-white text-[10px] uppercase font-black px-2 py-0.5 rounded-md">
-                      Passed
+                      {t('status.passed')}
                     </span>
                   </div>
                 )}
@@ -271,10 +271,10 @@ export const Examinations: React.FC = () => {
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                         <Lock className="w-3.5 h-3.5 text-slate-400" />
-                        Complete all sessions to unlock ({progressPercent}% done)
+                        {t('student.exams.unlockSessionsBar', { pct: progressPercent })}
                       </span>
                       <span className="text-slate-500 font-medium">
-                        {completedSessions} of {totalSessions} sessions completed
+                        {t('student.exams.sessionsDoneCount', { done: completedSessions, total: totalSessions })}
                       </span>
                     </div>
 
@@ -292,7 +292,9 @@ export const Examinations: React.FC = () => {
                   <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 text-xs font-semibold flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
                     <span>
-                      Opens on {exam.start_time ? formatDateTime(exam.start_time) : 'the scheduled start date'}
+                      {t('student.exams.opensOnLine', {
+                        date: exam.start_time ? formatDateTime(exam.start_time) : '—',
+                      })}
                     </span>
                   </div>
                 )}
@@ -301,10 +303,10 @@ export const Examinations: React.FC = () => {
                 {status === 'failed_retake' && latestAttempt && (
                   <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 text-xs flex items-center justify-between">
                     <span>
-                      Previous attempt score: <strong>{latestAttempt.score} / {latestAttempt.total_marks} ({latestAttempt.percentage}%)</strong> — Minimum {exam.passing_percentage ?? 50}% required.
+                      <strong>{t('student.exams.failedBannerPrefix', { score: latestAttempt.score, total: latestAttempt.total_marks, pct: latestAttempt.percentage })}</strong> — {t('student.exams.minPctRequired', { pct: exam.passing_percentage ?? 50 })}
                     </span>
                     <span className="font-bold text-rose-700 dark:text-rose-300">
-                      {attemptsLeft} attempt{attemptsLeft !== 1 ? 's' : ''} left
+                      {t('student.exams.attemptsLeftCount', { count: attemptsLeft })}
                     </span>
                   </div>
                 )}
@@ -313,7 +315,7 @@ export const Examinations: React.FC = () => {
                 {status === 'no_attempts_left' && (
                   <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 text-slate-500 shrink-0" />
-                    <span>No attempts left. Contact your instructor.</span>
+                    <span>{t('student.exams.noAttemptsBanner')}</span>
                   </div>
                 )}
 
@@ -321,38 +323,38 @@ export const Examinations: React.FC = () => {
                 {status === 'closed' && (
                   <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 text-xs font-semibold flex items-center gap-2">
                     <Clock className="w-4 h-4 shrink-0" />
-                    <span>Exam window closed. The deadline for this examination has passed.</span>
+                    <span>{t('student.exams.windowClosedBanner')}</span>
                   </div>
                 )}
 
                 {/* Exam Metadata Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Duration</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('student.exams.durationLabel')}</span>
                     <span className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1 mt-0.5">
                       <Clock className="w-3.5 h-3.5 text-brand-600" />
-                      {exam.duration_minutes} Minutes
+                      {t('student.exams.minsUnit', { mins: exam.duration_minutes })}
                     </span>
                   </div>
 
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Total Marks</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('student.exams.totalMarksLabel')}</span>
                     <span className="font-extrabold text-slate-900 dark:text-white mt-0.5 block">
-                      {exam.total_marks} Marks
+                      {t('student.exams.marksCount', { marks: exam.total_marks })}
                     </span>
                   </div>
 
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Passing Criteria</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('student.exams.passingCriteriaLabel')}</span>
                     <span className="font-extrabold text-slate-900 dark:text-white mt-0.5 block">
-                      {exam.passing_percentage ?? 50}% ({exam.passing_marks} Marks)
+                      {t('student.exams.passingMarksRule', { pct: exam.passing_percentage ?? 50, pass: exam.passing_marks })}
                     </span>
                   </div>
 
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Attempts Left</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('student.exams.attemptsLeftLabel')}</span>
                     <span className="font-extrabold text-slate-900 dark:text-white mt-0.5 block">
-                      {attemptsLeft} of {exam.max_attempts ?? 2}
+                      {t('student.exams.attemptsOfTotal', { left: attemptsLeft, max: exam.max_attempts ?? 2 })}
                     </span>
                   </div>
                 </div>
@@ -365,23 +367,23 @@ export const Examinations: React.FC = () => {
                         to={`/student/courses/${exam.course_id}`}
                         className="text-brand-600 dark:text-brand-400 font-bold hover:underline inline-flex items-center gap-1"
                       >
-                        Go to course curriculum to finish remaining sessions <ArrowRight className="w-3 h-3" />
+                        {t('student.exams.finishCurriculumLink')} <ArrowRight className="w-3 h-3" />
                       </Link>
                     ) : (
-                      <span>Timed online multiple-choice exam</span>
+                      <span>{t('student.exams.timedExamTag')}</span>
                     )}
                   </div>
 
                   <div>
                     {status === 'locked' && (
                       <Button variant="outline" size="sm" disabled leftIcon={<Lock className="w-3.5 h-3.5" />}>
-                        Locked (Complete Sessions)
+                        {t('student.exams.lockedBtn')}
                       </Button>
                     )}
 
                     {status === 'not_open' && (
                       <Button variant="outline" size="sm" disabled>
-                        Not Open Yet
+                        {t('student.exams.notOpenBtn')}
                       </Button>
                     )}
 
@@ -393,7 +395,7 @@ export const Examinations: React.FC = () => {
                         rightIcon={<ArrowRight className="w-4 h-4" />}
                         className="font-bold shadow-md shadow-brand-600/20"
                       >
-                        Start Exam
+                        {t('student.exams.startExam')}
                       </Button>
                     )}
 
@@ -405,7 +407,7 @@ export const Examinations: React.FC = () => {
                           rightIcon={<ArrowRight className="w-4 h-4" />}
                           className="font-bold bg-amber-600 hover:bg-amber-700 shadow-md shadow-amber-600/20"
                         >
-                          Resume Exam
+                          {t('student.exams.resumeExam')}
                         </Button>
                       </Link>
                     )}
@@ -413,7 +415,7 @@ export const Examinations: React.FC = () => {
                     {status === 'passed' && (
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Already Submitted
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" /> {t('student.exams.alreadySubBadge')}
                         </span>
                         <Link to="/student/certificates">
                           <Button
@@ -422,7 +424,7 @@ export const Examinations: React.FC = () => {
                             leftIcon={<Award className="w-4 h-4" />}
                             className="font-bold shadow-md shadow-brand-600/20 bg-emerald-600 hover:bg-emerald-700"
                           >
-                            View Certificate
+                            {t('student.dashboard.viewCertificate')}
                           </Button>
                         </Link>
                       </div>
@@ -436,19 +438,19 @@ export const Examinations: React.FC = () => {
                         rightIcon={<ArrowRight className="w-4 h-4" />}
                         className="font-bold"
                       >
-                        Retake ({attemptsLeft} attempt{attemptsLeft !== 1 ? 's' : ''} left)
+                        {t('student.exams.retakeBtn', { count: attemptsLeft })}
                       </Button>
                     )}
 
                     {status === 'no_attempts_left' && (
                       <span className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4 text-slate-500" /> Already Submitted (Attempts Used)
+                        <CheckCircle2 className="w-4 h-4 text-slate-500" /> {t('student.exams.attemptsUsedBadge')}
                       </span>
                     )}
 
                     {status === 'closed' && (
                       <Button variant="outline" size="sm" disabled>
-                        Window Closed
+                        {t('student.exams.windowClosedBadge')}
                       </Button>
                     )}
                   </div>
@@ -465,8 +467,8 @@ export const Examinations: React.FC = () => {
       <Modal
         isOpen={Boolean(selectedExamData)}
         onClose={() => setSelectedExamData(null)}
-        title="Examination Instructions"
-        description={selectedExamData?.exam.title || 'Course Examination'}
+        title={t('student.exams.instructionsTitle')}
+        description={selectedExamData?.exam.title || t('common.course')}
         maxWidth="xl"
       >
         {selectedExamData && (
@@ -481,25 +483,25 @@ export const Examinations: React.FC = () => {
             {/* Exam Parameters */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-center">
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Duration</span>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('student.exams.durationLabel')}</span>
                 <span className="font-extrabold text-slate-900 dark:text-white text-sm">
-                  {selectedExamData.exam.duration_minutes} Mins
+                  {t('staff.exams.durationMins', { mins: selectedExamData.exam.duration_minutes })}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Marks</span>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('student.exams.totalMarksLabel')}</span>
                 <span className="font-extrabold text-slate-900 dark:text-white text-sm">
-                  {selectedExamData.exam.total_marks} Marks
+                  {t('student.exams.marksCount', { marks: selectedExamData.exam.total_marks })}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Passing Criteria</span>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('student.exams.passingCriteriaLabel')}</span>
                 <span className="font-extrabold text-slate-900 dark:text-white text-sm">
                   {selectedExamData.exam.passing_percentage ?? 50}%
                 </span>
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Attempts Left</span>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('student.exams.attemptsLeftLabel')}</span>
                 <span className="font-extrabold text-brand-600 dark:text-brand-400 text-sm">
                   {selectedExamData.attemptsLeft}
                 </span>
@@ -510,20 +512,20 @@ export const Examinations: React.FC = () => {
             <div className="space-y-2 p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-slate-700 dark:text-slate-300">
               <h4 className="font-bold text-amber-950 dark:text-amber-200 flex items-center gap-1.5 uppercase text-[11px] tracking-wider">
                 <ShieldCheck className="w-4 h-4 text-amber-600" />
-                Exam Rules
+                {t('student.exams.rulesHeading')}
               </h4>
               <ul className="list-disc list-inside space-y-1 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                <li>The countdown timer begins immediately upon clicking &quot;Start Exam&quot; and runs continuously.</li>
-                <li>Switching browser tabs or windows during the exam is recorded.</li>
-                <li>Your answers are saved automatically as you select them.</li>
-                <li>If time expires, your current answers are submitted automatically.</li>
-                <li>Make sure you have a stable internet connection before starting.</li>
+                <li>{t('student.exams.rule1')}</li>
+                <li>{t('student.exams.rule2')}</li>
+                <li>{t('student.exams.rule3')}</li>
+                <li>{t('student.exams.rule4')}</li>
+                <li>{t('student.exams.rule5')}</li>
               </ul>
             </div>
 
             {selectedExamData.exam.instructions && (
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Course Instructor Notes:</span>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('student.exams.instructorNotesLabel')}</span>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                   {selectedExamData.exam.instructions}
                 </p>
@@ -539,14 +541,14 @@ export const Examinations: React.FC = () => {
                   onChange={(e) => setAgreedToRules(e.target.checked)}
                   className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 w-4 h-4 mt-0.5 shrink-0"
                 />
-                <span>I have read and agree to follow the exam rules.</span>
+                <span>{t('student.exams.agreeRulesCheckbox')}</span>
               </label>
             </div>
 
             {/* Modal Bottom Actions */}
             <div className="flex justify-end gap-2.5 pt-3">
               <Button variant="outline" size="sm" onClick={() => setSelectedExamData(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 variant="primary"
@@ -557,7 +559,7 @@ export const Examinations: React.FC = () => {
                 rightIcon={<ArrowRight className="w-4 h-4" />}
                 className="font-bold"
               >
-                Start Exam
+                {t('student.exams.startExam')}
               </Button>
             </div>
           </div>

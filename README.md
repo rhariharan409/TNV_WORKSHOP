@@ -171,6 +171,110 @@ The TNV Workshop application is architected for modular integration into the fut
 - Auth logic is decoupled inside `src/context/AuthContext.tsx`.
 - User profiles maintain universal identifiers (`UUID`).
 - APIs and service providers are abstracted behind `src/lib/dataProvider.ts`, ready for future SSO (Single Sign-On) and OAuth2 providers.
-#   T N V _ W O R K S H O P  
- #   T N V _ P R O J E C T _ G S X  
- 
+
+---
+
+## 9. Batch System
+
+The **Batch-Based Learning** system runs alongside self-paced courses without altering self-paced flows (`courses.delivery_mode` defaults to `'self_paced'`). Self-paced pages (**Available Courses**, **My Courses**, **Certificates**, and **Live Sessions**) explicitly filter out batch courses and `batch_id` records.
+
+### Data Model (Migrations `000040`–`000048`)
+
+| Table / Extension | Purpose |
+|---|---|
+| `courses.delivery_mode` | `'self_paced'` (default) or `'batch'` |
+| `batches` | Cohort dates (`starts_on`, `ends_on`, `enrollment_opens_at`, `enrollment_closes_at` in UTC), `timezone` (default `'Asia/Kolkata'`), seat capacity, hold duration, waitlist flag, late penalty rules, `pass_credits`, `min_attendance_percent`, `finalized_at`, `results_published_at`, `leaderboard_hide_names` |
+| `batch_enrollments` | Cohort seat lifecycle (`reserved`, `confirmed`, `waitlisted`, `cancelled`, `expired`, `completed`, `removed`), FIFO waitlist order, `reserved_until`, `payment_id`, `refund_followup_needed` |
+| `batch_items` | Single timeline linking `'lesson'`, `'live_class'`, `'assignment'`, and `'exam'` rows via `ref_id` with `opens_at`, `closes_at`, `credits_max`, `is_mandatory`, `feed_sequence` |
+| `batch_credit_ledger` & `batch_credit_audit` | Per-item upserted credits (`present`, `late`, `absent`, `excused`, `submitted`, `submitted_late`, `missed`, `graded`, `override`) plus immutable manual override reasons |
+| `batch_excuse_requests` | Student absence excuse submissions (`pending`, `approved`, `rejected`) |
+| `batch_calendar_tokens` | Revocable per-student private ICS feed tokens (CSPRNG tokens stored only as SHA-256 `token_hash`) |
+| `batch_notification_log` & `batch_schedule_changes` | Deduplicated reminder logs and schedule reschedule audit history |
+| `batch_email_outbox` & `batch_scheduler_runs` | Reliable queued email dispatch with exponential backoff + scheduler execution telemetry |
+| `batch_recording_views` | Optional recording partial-credit view log |
+| Reused tables (`live_sessions`, `assignments`, `examinations`, `certificates`, `payments`, `leaderboard_snapshots`) | Extended additively with nullable `batch_id` (plus `payments.refund_status`, `refund_reference`, `refunded_at`) while preserving global UTR uniqueness and `payment_audit` immutability |
+
+### How Scheduling & Time-Gated Release Work
+
+1. **Server-Authoritative Time (`p_now`)**: Every time-sensitive timestamp is stored as UTC `timestamptz` and formatted in `batch.timezone`. All access RPCs (`get_student_batch_home`, `batch_log_join`, `batch_submit_check_in`, `batch_get_live_meeting_link`, `batch_submit_assignment`, `batch_start_exam`) evaluate `COALESCE(p_now, now())` inside `SECURITY DEFINER` Postgres functions and reject requests before `opens_at` or after close windows.
+2. **Skew-Resistant Client Display**: `src/hooks/useServerClock.ts` fetches `get_server_time()`, calculates the offset against `Date.now()`, and drives countdowns/badges consistently even if the student's device clock is skewed.
+3. **Reschedules & Calendar Sync**: Moving an item writes to `batch_schedule_changes`, increments `feed_sequence` and `calendar_feed_version`, notifies students in-app + via email, and serves updated `SEQUENCE` values on `GET /api/batch-calendar?batchId=...&token=...`.
+
+### Enabling `pg_cron` & `pg_net` in Supabase
+
+1. Run migrations `20240101000040` through `20240101000048` in numerical order in the Supabase SQL Editor.
+2. In **Supabase Dashboard -> Database -> Extensions**, enable **`pg_cron`** and **`pg_net`**.
+3. If `pg_cron` was enabled after running `000043`, re-run the `cron.schedule` section of `supabase/migrations/20240101000043_batch_learning_part1b_pg_cron.sql` to register:
+   - `batch-minute-tick` (`* * * * *`) — expires overdue seat holds, promotes waitlisted students FIFO, activates running batches, and queues opening/24h/1h reminder notifications.
+   - `batch-close-items-tick` (`*/5 * * * *`) — closes missed deadlines (`0` credits) and unlogged ended live classes (`absent`).
+   - `batch-dispatch-emails` (`* * * * *`) — dispatches queued `batch_email_outbox` rows via `pg_net` -> `batch-send-emails`.
+   - `batch-nightly-reconcile` (`30 18 * * *`) — nightly full ledger recalculation and waitlist reconciliation.
+4. Set the `pg_net` database parameters once (replace placeholders):
+   ```sql
+   ALTER DATABASE postgres SET app.supabase_functions_url = 'https://<your-project-ref>.supabase.co/functions/v1';
+   ALTER DATABASE postgres SET app.service_role_key = '<your-service-role-key>';
+   ```
+
+### Required Environment Variables & Secrets
+
+- **Frontend / Vercel (public safe keys only — never place service role or SMTP secrets here)**:
+  - `VITE_SUPABASE_URL`
+  - `VITE_SUPABASE_ANON_KEY`
+  - `VITE_APP_URL` / `VITE_SITE_URL`
+- **Vercel Server API (`api/batch-calendar.js`, `api/instructor/*`)**:
+  - `SUPABASE_URL`
+  - `SUPABASE_SERVICE_ROLE_KEY`
+- **Supabase Edge Functions (`npx supabase secrets set ...`)**:
+  - `GMAIL_USER` — Gmail sender account
+  - `GMAIL_APP_PASSWORD` — Gmail 16-character App Password (SMTP port `465` TLS)
+  - `SITE_URL` — Deployed public HTTPS origin for verification links (never localhost)
+  - `SITE_NAME` / `CERT_ISSUER_NAME` — Optional brand overrides
+  - Deploy edge functions:
+    ```bash
+    npx supabase functions deploy batch-send-emails --no-verify-jwt --project-ref <your-project-ref>
+    npx supabase functions deploy auto-issue-and-email-certificate --project-ref <your-project-ref>
+    ```
+
+### Running Tests & Build
+
+```bash
+# Run all 95+ unit & integration checks (seat race, fake-clock simulation, credit math, security & regression checks)
+npm test
+
+# TypeScript check + production Vite bundle
+npm run build
+```
+
+### Manual Test Plan
+
+1. **Course & Schedule Setup**: Create a `batch` course in **Courses -> Create**, configure seats/fees/credit rules/hide-names leaderboard, and apply **Auto-Schedule Wizard** plus CSV/ICS upload. Confirm no duplicate items appear when re-running.
+2. **Free, Paid Hold & Waitlist**: Enroll a student in a free batch (confirmed immediately), reserve a paid batch (verify countdown, UPI payment intent, proof upload, and admin approval in **Paid Enrollments -> Batch Payments**), and fill capacity to verify waitlist signup and automatic promotion when a hold expires or seat opens.
+3. **Time-Gated Access & Skewed Clock**: Before an item's `opens_at`, confirm locked badge + countdown and verify direct API queries cannot bypass `opens_at`. Verify live class check-in code opens on time and late join records `'late'` (50% credits).
+4. **Credits, Excuses & Overrides**: Submit an excuse request and approve it (verify item is excluded from denominator); grade a late assignment and verify daily penalty; apply an audited credit override; edit batch pass credits and confirm affected-student recalculation prompt.
+5. **Finalize, Certificates & Leaderboard**: After `ends_on`, open **Finalize Batch** preview (verify pass/fail counts, borderline, and mandatory failures), confirm finalize, verify student notifications, issue & email batch certificates (`Batch Certificates`), verify on `/verify-certificate/:id` (showing batch name + dates), and check **Batch Home -> Leaderboard** with `Hide names` toggled on/off.
+6. **Reports, Cancellation & Manual Refunds**: Export all 5 reports in CSV and `.xlsx` on **Admin -> Reports**. Cancel a paid batch or remove a paid student, verify `'refund_due'` in `payment_audit` and **Paid Enrollments -> Batch Refunds**, then click **Mark Refunded** and verify student notification.
+
+---
+
+## Changing the website name or logo
+
+1. **Update Brand Constants (src/config/brand.ts)**: Edit SITE_NAME, SITE_NAME_TA, SITE_TAGLINE, ORG_NAME, ORG_NAME_TA, and CERT_ISSUER_NAME in src/config/brand.ts (and optionally set SITE_NAME and CERT_ISSUER_NAME in Supabase Edge Function secrets for server-generated emails).
+2. **Replace Files in /public/brand**: Replace logo-mark.png, logo-mark.svg, logo-full.png, logo-full.svg, logo-mark-on-dark.png, logo-mark-on-dark.svg, avicon.svg, pple-touch-icon.png, and og-image.png following the guidelines in public/brand/README.md. All UI logos, certificates, browser tabs, favicons, and metadata update automatically without component edits.
+
+## Multilingual Layout & Screenshot Check (Dev-Only)
+
+Use scripts/i18n-screenshots.mjs to capture public and portal pages across all supported languages (en, 	a, hi, 	e, ml) at ðpx and d0px widths and flag any horizontal overflow:
+
+\ash
+# 1. Start the dev server in another terminal
+npm run dev
+
+# 2. Capture public pages (no Playwright dependency added to package.json)
+npx -p playwright node scripts/i18n-screenshots.mjs
+
+# 3. Optional: include protected student & admin pages
+SCREENSHOT_STUDENT_EMAIL=student@example.com SCREENSHOT_STUDENT_PASSWORD=... \
+SCREENSHOT_ADMIN_EMAIL=admin@example.com SCREENSHOT_ADMIN_PASSWORD=... \
+  npx -p playwright node scripts/i18n-screenshots.mjs
+\\n
+Screenshots are saved to 	mp/i18n-screenshots/<lang>/.

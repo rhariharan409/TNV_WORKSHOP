@@ -139,17 +139,17 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
 
     const passMarkNum = Number(draftPassMark);
     if (isNaN(passMarkNum) || passMarkNum < 0 || passMarkNum > 100) {
-      setSettingsError('Pass mark must be between 0 and 100.');
+      setSettingsError(t('admin.gradesPanel.errPassMarkRange'));
       return;
     }
 
     for (const band of draftBands) {
       if (!band.label.trim()) {
-        setSettingsError('Every grade band must have a label (e.g. A+, A, F).');
+        setSettingsError(t('admin.gradesPanel.errBandLabel'));
         return;
       }
       if (isNaN(Number(band.min)) || Number(band.min) < 0 || Number(band.min) > 100) {
-        setSettingsError(`Minimum score for "${band.label}" must be between 0 and 100.`);
+        setSettingsError(t('admin.gradesPanel.errBandMinRange', { label: band.label }));
         return;
       }
     }
@@ -161,11 +161,11 @@ export const CourseGradesPanel: React.FC<CourseGradesPanelProps> = ({
         bands: draftBands,
         pass_mark: passMarkNum,
       });
-      showToast('Grading settings saved and scores recalculated.', 'success');
+      showToast(t('admin.gradesPanel.toastSaved'), 'success');
       setIsSettingsOpen(false);
       await loadData();
     } catch (err: any) {
-      setSettingsError(err.message || 'Failed to save grading settings.');
+      setSettingsError(err.message || t('admin.gradesPanel.errSaveFailed'));
     } finally {
       setIsSavingSettings(false);
     }

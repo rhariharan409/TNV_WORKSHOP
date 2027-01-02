@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
 import { dataProvider } from '../../lib/dataProvider';
 import {
@@ -11,6 +12,7 @@ import {
   normalizeAndValidateMeetingLink,
   validateLiveSessionTimeRange,
 } from '../../lib/liveSessionUtils';
+import { getLocalizedLiveTimingLabel } from '../../lib/localization';
 import { LiveSessionQuickCheckIn } from '../../components/common/LiveSessionQuickCheckIn';
 import { LiveSession, Course } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -41,6 +43,7 @@ interface InstructorLiveSessionsProps {
 
 export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ courseId: propCourseId }) => {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -148,17 +151,17 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
     setFormError(null);
 
     if (!courseId) {
-      setFormError('Please select an assigned course.');
+      setFormError(t('staff.live.errSelectAssignedCourse'));
       return;
     }
     if (!title.trim()) {
-      setFormError('Session title is required.');
+      setFormError(t('staff.live.errSessionTitleRequired'));
       return;
     }
 
     const timeValidation = validateLiveSessionTimeRange(scheduledDate, startTime, endTime);
     if (!timeValidation.valid) {
-      setFormError(timeValidation.error || 'End time must be after start time.');
+      setFormError(timeValidation.error || t('staff.live.errInvalidTimeRange'));
       return;
     }
 
@@ -180,8 +183,9 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
         });
         setModalOpen(false);
         setEditingSession(null);
-        setSuccessMessage('Live session updated successfully!');
-        showToast('Live session updated successfully.', 'success', 4000);
+        const msg = t('staff.live.toastUpdated', { title: title.trim() });
+        setSuccessMessage(msg);
+        showToast(msg, 'success', 4000);
       } else {
         await dataProvider.createLiveSession({
           title: title.trim(),
@@ -192,23 +196,25 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
           end_time: endTime,
           meeting_link: validLink,
           platform: platform.trim() || 'Google Meet',
-          instructor_name: user?.full_name || 'Instructor',
+          instructor_name: user?.full_name || t('role.instructor'),
         });
 
+        const createdTitle = title.trim();
         setTitle('');
         setDescription('');
         setMeetingLink('');
         setMeetingLinkError(null);
         setModalOpen(false);
-        setSuccessMessage('Live session broadcast scheduled successfully!');
-        showToast('Live session scheduled successfully.', 'success', 4000);
+        const msg = t('staff.live.toastScheduled', { title: createdTitle, course: t('common.course') });
+        setSuccessMessage(msg);
+        showToast(msg, 'success', 4000);
       }
       setTimeout(() => setSuccessMessage(null), 4000);
       await loadData();
     } catch (err: any) {
       const msg = formatLiveSessionError(
         err,
-        editingSession ? 'Failed to update live session.' : 'Failed to schedule live session.'
+        editingSession ? t('staff.live.errUpdateFailed') : t('staff.live.errScheduleFailed')
       );
       setFormError(msg);
       showToast(msg, 'error', 6000);
@@ -218,28 +224,28 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
   };
 
   const handleEndSession = async (session: LiveSession) => {
-    if (!confirm(`End "${session.title}" now? Students will no longer be able to join.`)) return;
+    if (!confirm(t('staff.live.confirmEndSession', { title: session.title }))) return;
     setEndingSessionId(session.id);
     try {
       const updated = await dataProvider.endLiveSession(session.id, session);
       setSessions((prev) => prev.map((x) => (x.id === session.id ? { ...x, ...updated } : x)));
-      showToast(`Live session "${session.title}" ended.`, 'success', 4000);
+      showToast(t('staff.live.toastEnded', { title: session.title }), 'success', 4000);
       await loadData();
     } catch (err: any) {
-      showToast(formatLiveSessionError(err, 'Failed to end live session.'), 'error', 6000);
+      showToast(formatLiveSessionError(err, t('staff.live.errEndFailed')), 'error', 6000);
     } finally {
       setEndingSessionId(null);
     }
   };
 
   const handleDeleteSession = async (sId: string, sTitle: string) => {
-    if (!confirm(`Are you sure you want to cancel and delete the session "${sTitle}"?`)) return;
+    if (!confirm(t('staff.live.confirmDeleteSession', { title: sTitle }))) return;
     try {
       await dataProvider.deleteLiveSession(sId);
-      showToast(`Deleted session "${sTitle}".`, 'info', 3500);
+      showToast(t('staff.live.toastDeleted', { title: sTitle }), 'info', 3500);
       await loadData();
     } catch (err: any) {
-      showToast(formatLiveSessionError(err, 'Failed to delete live session.'), 'error', 6000);
+      showToast(formatLiveSessionError(err, t('staff.live.errDeleteFailed')), 'error', 6000);
     }
   };
 
@@ -258,10 +264,10 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
             <Video className="w-7 h-7 text-[#1b6b3a]" />
-            <span>Live Sessions</span>
+            <span>{t('sidebar.instructor.liveSessions')}</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Schedule live classes, share meeting links, and track session attendance for your assigned courses.
+            {t('instructor.live.subtitle')}
           </p>
         </div>
 
@@ -271,7 +277,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
           leftIcon={<Plus className="w-4 h-4" />}
           disabled={courses.length === 0}
         >
-          Schedule Live Session
+          {t('staff.live.scheduleBtn')}
         </Button>
       </div>
 
@@ -282,7 +288,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
             <span>{loadError}</span>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={loadData}>
-            Retry
+            {t('staff.live.retryBtn')}
           </Button>
         </div>
       )}
@@ -291,31 +297,31 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Sessions</span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('instructor.live.kpiTotal')}</span>
             <Video className="w-5 h-5 text-emerald-600" />
           </div>
           <div className="text-3xl font-black text-slate-900 dark:text-white">{sessions.length}</div>
-          <p className="text-xs text-slate-500">Across Assigned Curricula</p>
+          <p className="text-xs text-slate-500">{t('instructor.live.kpiTotalSub')}</p>
         </Card>
 
         <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Live / Today</span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('instructor.live.kpiLiveToday')}</span>
             <Calendar className="w-5 h-5 text-emerald-600" />
           </div>
           <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
             {sessions.filter((s) => s.scheduled_date === todayStr).length}
           </div>
-          <p className="text-xs text-emerald-600 dark:text-emerald-400">Scheduled for today</p>
+          <p className="text-xs text-emerald-600 dark:text-emerald-400">{t('instructor.live.kpiTodaySub')}</p>
         </Card>
 
         <Card className="p-5 flex flex-col justify-between rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Assigned Courses</span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{t('instructor.live.kpiAssignedCourses')}</span>
             <BookOpen className="w-5 h-5 text-amber-500" />
           </div>
           <div className="text-3xl font-black text-amber-600 dark:text-amber-400">{courses.length}</div>
-          <p className="text-xs text-amber-600 dark:text-amber-400">Active faculty curriculum scope</p>
+          <p className="text-xs text-amber-600 dark:text-amber-400">{t('instructor.live.kpiAssignedSub')}</p>
         </Card>
       </div>
 
@@ -330,10 +336,10 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
         <Card className="p-12 text-center text-xs text-slate-500 space-y-3">
           <Video className="w-10 h-10 text-slate-300 mx-auto" />
           <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">
-            No live sessions scheduled yet for your courses.
+            {t('instructor.live.noSessionsTitle')}
           </p>
           <p className="text-slate-400 max-w-sm mx-auto">
-            Click &quot;Schedule Live Session&quot; to plan interactive Google Meet classes for enrolled students.
+            {t('instructor.live.noSessionsDesc')}
           </p>
         </Card>
       ) : (
@@ -359,14 +365,14 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                           : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      {timing.label}
+                      {getLocalizedLiveTimingLabel(timing, t)}
                     </span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => handleOpenEditModal(s)}
                         className="text-slate-400 hover:text-brand-600 transition-colors p-1"
-                        title="Edit session"
+                        title={t('staff.live.titleEditSession')}
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -374,7 +380,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                         type="button"
                         onClick={() => handleDeleteSession(s.id, s.title)}
                         className="text-slate-400 hover:text-rose-500 transition-colors p-1"
-                        title="Cancel session"
+                        title={t('staff.live.titleCancelSession')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -383,7 +389,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
 
                   <div>
                     <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 block mb-0.5">
-                      {parentCourse?.title || 'Assigned Course'}
+                      {parentCourse?.title || t('instructor.live.assignedCourseFallback')}
                     </span>
                     <h3 className="font-bold text-sm text-slate-900 dark:text-white leading-snug">
                       {s.title}
@@ -414,7 +420,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1b6b3a] hover:underline"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
-                      <span>Mark Roster</span>
+                      <span>{t('instructor.live.markRoster')}</span>
                     </Link>
                     {timing.status !== 'ended' && (
                       <LiveSessionQuickCheckIn
@@ -437,7 +443,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                         leftIcon={<StopCircle className="w-3.5 h-3.5" />}
                         className="text-amber-700 border-amber-200 hover:bg-amber-50 text-xs"
                       >
-                        End
+                        {t('instructor.live.endBtn')}
                       </Button>
                     )}
 
@@ -448,7 +454,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1b6b3a] text-white text-xs font-bold hover:bg-[#14532d] transition-colors"
                       >
-                        <span>Join Class</span>
+                        <span>{t('instructor.live.joinClass')}</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     ) : (
@@ -457,7 +463,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                         onClick={() => handleOpenEditModal(s)}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-amber-300 text-amber-700 text-xs font-bold hover:bg-amber-50"
                       >
-                        Fix Link
+                        {t('instructor.live.fixLink')}
                       </button>
                     )}
                   </div>
@@ -477,7 +483,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
           setMeetingLinkError(null);
           setFormError(null);
         }}
-        title={editingSession ? 'Edit Live Session' : 'Schedule Live Session'}
+        title={editingSession ? t('staff.live.modalEditTitle') : t('staff.live.modalCreateTitle')}
       >
         <form onSubmit={handleSaveSession} className="space-y-4">
           {formError && (
@@ -488,7 +494,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
           )}
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-              Select Assigned Course
+              {t('instructor.live.selectCourseLabel')}
             </label>
             <Select
               value={courseId}
@@ -500,33 +506,33 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
 
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-              Session Title
+              {t('instructor.live.sessionTitleLabel')}
             </label>
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Week 2 Live Q&A: CSS Flexbox & Grid"
+              placeholder={t('instructor.live.placeholderTitle')}
               required
             />
           </div>
 
           <div>
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-              Session Description
+              {t('instructor.live.sessionDescLabel')}
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
               className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5"
-              placeholder="Outline concepts and hands-on deliverables..."
+              placeholder={t('instructor.live.sessionDescPlaceholder')}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                Date
+                {t('instructor.live.dateLabel')}
               </label>
               <Input
                 type="date"
@@ -537,7 +543,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
             </div>
             <div>
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                Start Time
+                {t('instructor.live.startTimeLabel')}
               </label>
               <Input
                 type="time"
@@ -548,7 +554,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
             </div>
             <div>
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                End Time
+                {t('instructor.live.endTimeLabel')}
               </label>
               <Input
                 type="time"
@@ -562,7 +568,7 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                Meeting Platform *
+                {t('instructor.live.platformLabel')}
               </label>
               <Select
                 value={platform}
@@ -576,16 +582,16 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                   }
                 }}
                 options={[
-                  { value: 'Google Meet', label: 'Google Meet' },
-                  { value: 'Zoom', label: 'Zoom' },
-                  { value: 'Microsoft Teams', label: 'Microsoft Teams' },
+                  { value: 'Google Meet', label: t('staff.live.platformGoogleMeet') },
+                  { value: 'Zoom', label: t('staff.live.platformZoom') },
+                  { value: 'Microsoft Teams', label: t('staff.live.platformMicrosoftTeams') },
                 ]}
               />
             </div>
 
             <div>
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                {platform} URL *
+                {t('instructor.live.urlLabel', { platform })}
               </label>
               <Input
                 type="text"
@@ -620,10 +626,10 @@ export const InstructorLiveSessions: React.FC<InstructorLiveSessionsProps> = ({ 
                 setFormError(null);
               }}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" isLoading={isSubmitting}>
-              {editingSession ? 'Save Changes' : 'Publish Broadcast'}
+              {editingSession ? t('admin.examModal.saveChangesBtn') : t('instructor.live.publishBroadcastBtn')}
             </Button>
           </div>
         </form>

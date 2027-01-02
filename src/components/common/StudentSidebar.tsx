@@ -1,5 +1,5 @@
-import React from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Compass,
@@ -16,11 +16,19 @@ import {
   ShieldCheck,
   ArrowRight,
   X,
+  CalendarDays,
+  Layers,
+  ChevronDown,
+  ChevronRight,
+  UserCheck,
+  Coins,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { getLocalizedRoleLabel } from '../../lib/localization';
 import { MobileDrawerControls } from './MobileDrawerControls';
+import { Logo } from './Logo';
+import { SITE_NAME } from '../../config/brand';
 import { cn } from '../../lib/utils';
 
 export interface StudentSidebarProps {
@@ -32,6 +40,10 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
   const { logout, user } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isBatchRouteActive =
+    pathname.startsWith('/student/batch') || pathname.startsWith('/student/my-batches');
+  const [batchGroupOpen, setBatchGroupOpen] = useState<boolean>(isBatchRouteActive || true);
 
   const handleLogout = async () => {
     await logout();
@@ -59,6 +71,15 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
     { name: t('sidebar.student.notifications'), href: '/student/notifications', icon: Bell },
   ];
 
+  const batchLinks = [
+    { name: t('sidebar.student.batchCourses'), href: '/student/batch-courses', icon: Compass },
+    { name: t('sidebar.student.myBatches'), href: '/student/my-batches', icon: Layers },
+    { name: t('sidebar.student.batchCalendar'), href: '/student/batch-calendar', icon: CalendarDays },
+    { name: t('sidebar.student.batchAttendance'), href: '/student/batch-attendance', icon: UserCheck },
+    { name: t('sidebar.student.batchCredits'), href: '/student/batch-credits', icon: Coins },
+    { name: t('sidebar.student.batchCertificates'), href: '/student/batch-certificates', icon: Award },
+  ];
+
   const rawName = user?.full_name || (isUserAdmin ? 'masteradmin' : 'Enrolled Student');
   const displayName = rawName.replace(/materadmin/gi, 'masteradmin');
 
@@ -84,16 +105,12 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
         )}
       >
         {/* Brand Header */}
-        <div className="h-16 px-5 flex items-center justify-between border-b border-[#0a3a1d]">
+        <div className="min-h-16 px-5 py-2.5 flex items-center justify-between border-b border-[#0a3a1d]">
           <div className="flex items-center gap-3 min-w-0">
-            <img
-              src="/tnv-logo.png"
-              alt="TNV Logo"
-              className="w-9 h-9 rounded-full object-contain shrink-0 shadow-xs ring-2 ring-white/20 bg-white"
-            />
+            <Logo variant="mark" size="md" onDark />
             <div className="min-w-0">
-              <h2 className="text-sm font-extrabold tracking-tight text-white truncate">TNV Workshop</h2>
-              <span className="text-[10px] font-black tracking-wider text-[#f5c518] uppercase">
+              <h2 className="text-sm font-extrabold tracking-tight text-white leading-snug">{SITE_NAME}</h2>
+              <span className="text-[10px] font-black tracking-wider text-[#f5c518] uppercase block leading-tight">
                 {t('portal.studentPortal')}
               </span>
             </div>
@@ -103,7 +120,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
           <button
             onClick={onCloseMobile}
             className="lg:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2 rounded-lg text-emerald-200 hover:text-white hover:bg-white/10 transition-colors"
-            aria-label="Close menu"
+            aria-label={t('common.closeMenu')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -145,7 +162,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
                 onClick={onCloseMobile}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center justify-between min-h-[44px] lg:min-h-0 px-3.5 py-2.5 rounded-xl text-xs transition-all group active:scale-98',
+                    'hover-action flex items-center justify-between min-h-[44px] lg:min-h-0 px-3.5 py-2.5 rounded-xl text-xs group active:scale-98',
                     isActive
                       ? 'bg-[#09351a] text-white font-bold border-l-4 border-[#f5c518] shadow-sm'
                       : 'font-semibold text-emerald-100/80 hover:bg-white/10 hover:text-white'
@@ -154,14 +171,14 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
               >
                 {({ isActive }) => (
                   <>
-                    <div className="flex items-center gap-3 truncate">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <Icon
                         className={cn(
                           'w-4 h-4 shrink-0 transition-transform group-hover:scale-110',
                           isActive ? 'text-[#f5c518]' : 'text-emerald-200/75 group-hover:text-white'
                         )}
                       />
-                      <span className="truncate">{item.name}</span>
+                      <span className="whitespace-normal leading-snug text-left">{item.name}</span>
                     </div>
                     {isActive && (
                       <span className="w-2 h-2 rounded-full bg-[#f5c518] shadow-xs shrink-0 ml-2" />
@@ -171,20 +188,80 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({ mobileOpen = fal
               </NavLink>
             );
           })}
+
+          {/* Collapsible Batch Learning Group */}
+          <div className="pt-3 mt-2 border-t border-[#0a3a1d]">
+            <button
+              type="button"
+              onClick={() => setBatchGroupOpen((prev) => !prev)}
+              aria-expanded={batchGroupOpen}
+              className="w-full min-h-[44px] lg:min-h-0 px-3 py-2 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-widest text-[#f5c518] hover:bg-white/5 rounded-lg transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <Layers className="w-3.5 h-3.5" />
+                <span>{t('sidebar.student.batchGroup')}</span>
+              </span>
+              {batchGroupOpen ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            {batchGroupOpen && (
+              <div className="mt-1 space-y-1">
+                {batchLinks.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.href}
+                      to={item.href}
+                      onClick={onCloseMobile}
+                      className={({ isActive }) =>
+                        cn(
+                          'hover-action flex items-center justify-between min-h-[44px] lg:min-h-0 px-3.5 py-2.5 rounded-xl text-xs group active:scale-98',
+                          isActive
+                            ? 'bg-[#09351a] text-white font-bold border-l-4 border-[#f5c518] shadow-sm'
+                            : 'font-semibold text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                        )
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <Icon
+                              className={cn(
+                                'w-4 h-4 shrink-0 transition-transform group-hover:scale-110',
+                                isActive ? 'text-[#f5c518]' : 'text-emerald-200/75 group-hover:text-white'
+                              )}
+                            />
+                            <span className="whitespace-normal leading-snug text-left">{item.name}</span>
+                          </div>
+                          {isActive && (
+                            <span className="w-2 h-2 rounded-full bg-[#f5c518] shadow-xs shrink-0 ml-2" />
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </nav>
 
         {/* User Profile Footer */}
         <div className="p-3 border-t border-[#09351a] bg-[#0a3a1d]">
           <div className="p-2.5 rounded-xl bg-[#082e17] border border-emerald-800/60 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 truncate">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <div className="w-8 h-8 rounded-full bg-[#1b6b3a] border border-emerald-400 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
                 {(displayName.charAt(0) || 'S').toUpperCase()}
               </div>
-              <div className="truncate">
-                <p className="text-xs font-bold text-white truncate">{displayName}</p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#f5c518]" />
-                  <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider truncate">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-white leading-snug break-words">{displayName}</p>
+                <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#f5c518] shrink-0" />
+                  <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider leading-tight break-words">
                     {isUserAdmin ? getLocalizedRoleLabel(user?.role, t) : t('role.enrolledStudent')}
                   </span>
                 </div>

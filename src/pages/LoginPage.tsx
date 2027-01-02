@@ -6,6 +6,7 @@ import { AuthCardLayout } from '../components/common/AuthCardLayout';
 import { Mail, Lock, Eye, EyeOff, CheckCircle2, ArrowRight, LogOut, UserCheck, ShieldCheck, GraduationCap } from 'lucide-react';
 import { EMAIL_REGEX } from '../lib/utils';
 import { RETURN_TO_STORAGE_KEY, sanitizeReturnToPath } from '../lib/courseBookUtils';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 interface LoginPageProps {
   defaultMode?: 'signin' | 'signup';
@@ -16,6 +17,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
   const location = useLocation();
   const { user, login, signInWithGoogle, logout, clearJustLoggedOut } = useAuth();
   const { t } = useLanguage();
+  usePageTitle(t('nav.login'));
 
   const [mode, setMode] = useState<'signin' | 'signup'>(defaultMode);
   const [showPassword, setShowPassword] = useState(false);
@@ -54,7 +56,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
     const res = await signInWithGoogle();
     if (!res.success) {
       setIsLoading(false);
-      setError(res.error || 'Failed to initialize Google authentication.');
+      setError(res.error || t('auth.googleInitError'));
     }
   };
 
@@ -67,7 +69,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
 
     // Validate email with regex
     if (!trimmedEmail || !trimmedPass || !EMAIL_REGEX.test(trimmedEmail)) {
-      setError('Invalid email or password');
+      setError(t('auth.invalidCredentials'));
       return;
     }
 
@@ -103,7 +105,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
       }
     } else {
       // Requirement 5: Always show the generic message "Invalid email or password"
-      setError('Invalid email or password');
+      setError(t('auth.login.invalidCredentials'));
     }
   };
 
@@ -141,7 +143,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
 
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-tnv-green-tint text-tnv-green-hover dark:bg-emerald-950/60 dark:text-emerald-300">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Active Session
+              <CheckCircle2 className="w-3.5 h-3.5" /> {t('auth.activeSession')}
             </div>
             <h2 className="font-display text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-1">
               {user.full_name}
@@ -149,10 +151,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
             <p className="text-xs text-slate-500 dark:text-slate-400 font-mono break-all">{user.email}</p>
             <p className="text-xs font-bold text-tnv-green dark:text-emerald-400 uppercase tracking-wider">
               {isUserAdmin
-                ? 'Lead Academy Administrator'
+                ? t('auth.roleLeadAdmin')
                 : isUserInstructor
-                ? 'Course Instructor / Faculty'
-                : 'Enrolled Student'}
+                ? t('auth.roleFaculty')
+                : t('auth.roleStudent')}
             </p>
           </div>
 
@@ -177,12 +179,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
               className="w-full py-3.5 px-6 rounded-full bg-tnv-green hover:bg-tnv-green-hover text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 group active:scale-[0.98]"
             >
               <span>
-                Enter{' '}
                 {isUserAdmin
-                  ? 'Admin Console'
+                  ? t('auth.enterAdminConsole')
                   : isUserInstructor
-                  ? 'Instructor Portal'
-                  : 'Student Portal'}
+                  ? t('auth.enterInstructorPortal')
+                  : t('auth.enterStudentPortal')}
               </span>
               <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
             </button>
@@ -193,7 +194,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
               className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors flex items-center justify-center gap-1.5 mx-auto"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Sign in with another account</span>
+              <span>{t('auth.signInAnother')}</span>
             </button>
           </div>
         </div>
@@ -250,7 +251,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
             </div>
             <div className="relative flex justify-center text-xs">
               <span className="bg-white dark:bg-slate-900 px-3 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                Or sign in with email
+                {t('auth.orEmailDivider')}
               </span>
             </div>
           </div>
@@ -293,10 +294,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
             <div className="text-right">
               <button
                 type="button"
-                onClick={() => alert('Please contact your organization administrator for password assistance.')}
+                onClick={() => alert(t('auth.forgotAlert'))}
                 className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-tnv-green dark:hover:text-emerald-400 font-medium"
               >
-                Forgot password?
+                {t('auth.forgotPassword')}
               </button>
             </div>
 
@@ -330,10 +331,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
         <div className="space-y-5">
           <div className="text-center space-y-1">
             <h1 className="font-display text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              Student Enrollment
+              {t('auth.enrollTitle')}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              Join TNV Workshop Academy
+              {t('auth.enrollSubtitle')}
             </p>
           </div>
 
@@ -346,10 +347,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
           <div className="p-4 rounded-2xl bg-tnv-green-tint/80 dark:bg-emerald-950/40 border border-tnv-border dark:border-emerald-800 text-tnv-green-hover dark:text-emerald-300 text-xs space-y-2">
             <p className="font-bold flex items-center gap-1.5 text-xs">
               <ShieldCheck className="w-4 h-4 shrink-0 text-tnv-green dark:text-emerald-400" />
-              Verified Google Account Required
+              {t('auth.verifiedGoogleRequired')}
             </p>
             <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              Sign in with your Google account to create your student profile and enroll in courses.
+              {t('auth.verifiedGoogleDesc')}
             </p>
           </div>
 
@@ -377,11 +378,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
               />
             </svg>
-            <span>{isLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
+            <span>{isLoading ? t('auth.connectingGoogle') : t('auth.continueWithGoogle')}</span>
           </button>
 
           <div className="text-center text-xs text-slate-500 dark:text-slate-400 font-medium">
-            <span>Already registered? </span>
+            <span>{t('auth.alreadyRegistered')} </span>
             <button
               type="button"
               onClick={() => {
@@ -390,7 +391,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultMode = 'signin' }) 
               }}
               className="text-tnv-green dark:text-emerald-400 font-bold hover:underline"
             >
-              Back to Sign In
+              {t('auth.backToSignIn')}
             </button>
           </div>
         </div>

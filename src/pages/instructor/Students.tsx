@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedStatusLabel, localizeCourse } from '../../lib/localization';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, Profile } from '../../types/database';
 import { formatDate } from '../../lib/utils';
@@ -41,6 +43,7 @@ interface InstructorStudentsProps {
 
 export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId: propCourseId }) => {
   const { user } = useAuth();
+  const { language, t } = useLanguage();
   const [courses, setCourses] = useState<Course[]>([]);
   const [studentRows, setStudentRows] = useState<StudentRow[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -125,15 +128,15 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
             <Users className="w-7 h-7 text-[#1b6b3a]" />
-            <span>Student Management</span>
+            <span>{t('admin.students.title')}</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Displaying students enrolled in your assigned curricula ({user?.full_name || 'Instructor'}).
+            {t('instructor.students.subtitle', { name: user?.full_name || t('role.instructor') })}
           </p>
         </div>
 
         <Badge variant="brand" className="text-xs px-3 py-1 font-bold">
-          Enrolled Students: {studentRows.length}
+          {t('admin.students.enrolledCount', { count: studentRows.length })}
         </Badge>
       </div>
 
@@ -144,7 +147,7 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Search by student name, email, college..."
+              placeholder={t('instructor.students.searchPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-xs dark:bg-slate-900 dark:border-slate-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1b6b3a]"
@@ -156,8 +159,8 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
               value={courseFilter}
               onChange={(e) => setCourseFilter(e.target.value)}
               options={[
-                { value: 'all', label: 'All My Assigned Courses' },
-                ...courses.map((c) => ({ value: c.id, label: c.title })),
+                { value: 'all', label: t('instructor.students.allMyCourses') },
+                ...courses.map((c) => ({ value: c.id, label: localizeCourse(c, language).title })),
               ]}
             />
           )}
@@ -166,10 +169,10 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             options={[
-              { value: 'all', label: 'All Enrollment Statuses' },
-              { value: 'active', label: 'Actively Learning' },
-              { value: 'completed', label: 'Curriculum Completed' },
-              { value: 'pending', label: 'Pending Approval' },
+              { value: 'all', label: t('instructor.students.allStatuses') },
+              { value: 'active', label: t('instructor.students.statusActive') },
+              { value: 'completed', label: t('instructor.students.statusCompleted') },
+              { value: 'pending', label: t('status.pending') },
             ]}
           />
         </div>
@@ -181,32 +184,32 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
           <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
               <tr>
-                <th className="py-3.5 px-4">Student</th>
-                <th className="py-3.5 px-4">College & Contact</th>
-                <th className="py-3.5 px-4">Enrolled Course(s)</th>
-                <th className="py-3.5 px-4">Tracks</th>
-                <th className="py-3.5 px-4">Enrolled Date</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
+                <th className="py-3.5 px-4">{t('admin.students.colStudent')}</th>
+                <th className="py-3.5 px-4">{t('admin.students.colCollegeContact')}</th>
+                <th className="py-3.5 px-4">{t('admin.students.colCourses')}</th>
+                <th className="py-3.5 px-4">{t('admin.students.colTracks')}</th>
+                <th className="py-3.5 px-4">{t('admin.students.colEnrolledDate')}</th>
+                <th className="py-3.5 px-4 text-right">{t('admin.students.colActions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
               {isLoading ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-400">
-                    Loading student directory...
+                    {t('admin.students.loading')}
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
-                    No students found matching your filters for your assigned courses.
+                    {t('instructor.students.empty')}
                   </td>
                 </tr>
               ) : (
                 filteredRows.map((row) => (
                   <tr
                     key={row.student.id}
-                    className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors"
+                    className="hover-row"
                   >
                     <td className="py-3.5 px-4">
                       <span className="font-bold text-slate-900 dark:text-white block">
@@ -220,7 +223,7 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
                         {row.student.college_name || '—'}
                       </span>
                       <span className="text-[11px] text-slate-400">
-                        {row.student.phone || 'No phone recorded'}
+                        {row.student.phone || t('admin.students.noPhone')}
                       </span>
                     </td>
 
@@ -232,7 +235,7 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
                             variant={enr.is_completed ? 'success' : 'outline'}
                             className="text-[10px] py-0.5"
                           >
-                            {enr.course?.title || 'Course'}
+                            {enr.course ? localizeCourse(enr.course, language).title : t('common.course')}
                           </Badge>
                         ))}
                       </div>
@@ -240,12 +243,15 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
 
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span className="font-bold text-[#1b6b3a] dark:text-emerald-400">
-                        {row.enrollments.length} {row.enrollments.length === 1 ? 'Course' : 'Courses'}
+                        {row.enrollments.length}{' '}
+                        {row.enrollments.length === 1
+                          ? t('admin.students.courseSingular')
+                          : t('admin.students.coursePlural')}
                       </span>
                     </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap text-slate-400">
-                      {formatDate(row.enrollments[0]?.enrolled_at)}
+                      {formatDate(row.enrollments[0]?.enrolled_at, language)}
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -255,7 +261,7 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
                         onClick={() => setSelectedStudentForDetails(row)}
                         leftIcon={<Eye className="w-3.5 h-3.5" />}
                       >
-                        Inspect Progress
+                        {t('admin.students.inspectProgress')}
                       </Button>
                     </td>
                   </tr>
@@ -270,34 +276,34 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
       <Modal
         isOpen={Boolean(selectedStudentForDetails)}
         onClose={() => setSelectedStudentForDetails(null)}
-        title={`Student Profile & Progress: ${selectedStudentForDetails?.student.full_name || ''}`}
+        title={t('admin.students.modalTitle', { name: selectedStudentForDetails?.student.full_name || '' })}
       >
         {selectedStudentForDetails && (
           <div className="space-y-5">
             {/* Contact & College Info */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs">
               <div className="min-w-0">
-                <span className="text-slate-400 block mb-0.5">Email Address:</span>
+                <span className="text-slate-400 block mb-0.5">{t('admin.students.emailLabel')}</span>
                 <span className="font-bold text-slate-900 dark:text-white break-all sm:break-normal">
                   {selectedStudentForDetails.student.email}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block mb-0.5">Contact Number:</span>
+                <span className="text-slate-400 block mb-0.5">{t('admin.students.phoneLabel')}</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {selectedStudentForDetails.student.phone || 'Not recorded'}
+                  {selectedStudentForDetails.student.phone || t('admin.students.noPhone')}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block mb-0.5">Academic Institution:</span>
+                <span className="text-slate-400 block mb-0.5">{t('admin.students.collegeLabel')}</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {selectedStudentForDetails.student.college_name || 'Engineering / Arts College'}
+                  {selectedStudentForDetails.student.college_name || '—'}
                 </span>
               </div>
               <div>
-                <span className="text-slate-400 block mb-0.5">Department / Year:</span>
+                <span className="text-slate-400 block mb-0.5">{t('admin.students.tracksLabel')}</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {selectedStudentForDetails.student.department || 'Computer Science'}{' '}
+                  {selectedStudentForDetails.student.department || '—'}{' '}
                   {selectedStudentForDetails.student.year_of_study &&
                     `• ${selectedStudentForDetails.student.year_of_study}`}
                 </span>
@@ -307,7 +313,7 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
             {/* Course Progress Breakdown */}
             <div className="space-y-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Course Progress in Your Assigned Curricula
+                {t('instructor.students.modalProgressHeading')}
               </h4>
 
               <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
@@ -318,7 +324,7 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-xs text-slate-900 dark:text-white">
-                        {enr.course?.title}
+                        {enr.course ? localizeCourse(enr.course, language).title : ''}
                       </span>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -327,7 +333,9 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
                             : 'bg-amber-100 text-amber-800'
                         }`}
                       >
-                        {enr.is_completed ? 'Completed' : `${enr.progress_percentage}% Learning`}
+                        {enr.is_completed
+                          ? t('admin.students.badgeCompleted')
+                          : t('admin.students.badgeInProgress', { pct: enr.progress_percentage })}
                       </span>
                     </div>
 
@@ -338,8 +346,8 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
                     />
 
                     <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>Enrolled on {formatDate(enr.enrolled_at)}</span>
-                      <span>Status: {enr.status}</span>
+                      <span>{t('admin.students.enrolledOnLabel', { date: formatDate(enr.enrolled_at, language) })}</span>
+                      <span>{t('instructor.students.statusPrefix', { status: getLocalizedStatusLabel(enr.status, t) })}</span>
                     </div>
                   </div>
                 ))}
@@ -352,7 +360,7 @@ export const InstructorStudents: React.FC<InstructorStudentsProps> = ({ courseId
                 size="sm"
                 onClick={() => setSelectedStudentForDetails(null)}
               >
-                Close View
+                {t('instructor.students.closeView')}
               </Button>
             </div>
           </div>

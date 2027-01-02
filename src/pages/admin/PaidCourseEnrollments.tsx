@@ -12,6 +12,8 @@ import {
   ShieldCheck,
   Image as ImageIcon,
   Calendar,
+  Layers,
+  RotateCcw,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -20,15 +22,16 @@ import { dataProvider } from '../../lib/dataProvider';
 import { exportToCSV } from '../../lib/csvExport';
 import { sanitizePaymentText } from '../../lib/upiLink';
 import { formatDate } from '../../lib/utils';
-import { Course, Payment } from '../../types/database';
+import { BatchRefundQueueItem, Course, Payment } from '../../types/database';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { Modal } from '../../components/ui/Modal';
 
-type TabKey = 'pending' | 'approved' | 'rejected';
+type TabKey = 'pending' | 'approved' | 'rejected' | 'batch' | 'refunds';
 
 function getExpectedRupees(p: Payment): number {
   if (p.expected_amount !== null && p.expected_amount !== undefined) {
@@ -49,14 +52,27 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
   } = usePermissions();
   const [searchParams] = useSearchParams();
   const highlightedPaymentId = searchParams.get('payment') || '';
+  const initialTabParam = searchParams.get('tab');
 
   const canApprove =
     isMasterAdmin ||
     isSuperAdmin ||
     (can('enrollments.approve') && !isInstructor);
 
-  const [activeTab, setActiveTab] = useState<TabKey>('pending');
+  const [activeTab, setActiveTab] = useState<TabKey>(
+    initialTabParam === 'batch'
+      ? 'batch'
+      : initialTabParam === 'refunds'
+      ? 'refunds'
+      : 'pending'
+  );
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [batchPayments, setBatchPayments] = useState<Payment[]>([]);
+  const [refundQueue, setRefundQueue] = useState<BatchRefundQueueItem[]>([]);
+  const [refundFilter, setRefundFilter] = useState<'all' | 'refund_due' | 'refunded'>('all');
+  const [refundTarget, setRefundTarget] = useState<BatchRefundQueueItem | null>(null);
+  const [refundReferenceInput, setRefundReferenceInput] = useState('');
+  const [refundNotesInput, setRefundNotesInput] = useState('');
   const [courses, setCourses] = useState<Course[]>([]);
   const [signedUrlMap, setSignedUrlMap] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -91,24 +107,30 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
       const adminId = isRestrictedAdmin ? user.id : undefined;
       const instructorId = isInstructor ? user.id : undefined;
 
-      const [paymentRows, courseRows] = await Promise.all([
+      const [paymentRows, batchPaymentRows, refundRows, courseRows] = await Promise.all([
         dataProvider.getPaidCourseEnrollments(adminId, instructorId),
+        dataProvider.getPaidBatchEnrollments(adminId, instructorId),
+        dataProvider.adminGetBatchRefundQueue().catch(() => []),
         dataProvider.getCourses({
           adminId,
           isSuperAdmin: isMasterAdmin || isSuperAdmin,
+          deliveryMode: 'all',
         }),
       ]);
 
       setPayments(paymentRows);
+      setBatchPayments(batchPaymentRows);
+      setRefundQueue(refundRows);
       if (isInstructor) {
-        const instCourses = await dataProvider.getInstructorCourses(user.id);
+        const instCourses = await dataProvider.getInstructorCourses(user.id, 'all');
         setCourses(instCourses);
       } else {
         setCourses(courseRows);
       }
 
+      const allProofRows = [...paymentRows, ...batchPaymentRows];
       const urlPairs = await Promise.all(
-        paymentRows
+        allProofRows
           .filter((p) => p.proof_path || p.payment_proof_url)
           .map(async (p) => {
             const path = p.proof_path || p.payment_proof_url;
@@ -124,11 +146,14 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
       setSignedUrlMap(urlMap);
 
       if (highlightedPaymentId) {
-        const target = paymentRows.find((p) => p.id === highlightedPaymentId);
-        if (target) {
-          if (target.status === 'approved' || target.status === 'verified') {
+        const batchTarget = batchPaymentRows.find((p) => p.id === highlightedPaymentId);
+        const courseTarget = paymentRows.find((p) => p.id === highlightedPaymentId);
+        if (batchTarget) {
+          setActiveTab('batch');
+        } else if (courseTarget) {
+          if (courseTarget.status === 'approved' || courseTarget.status === 'verified') {
             setActiveTab('approved');
-          } else if (target.status === 'rejected') {
+          } else if (courseTarget.status === 'rejected') {
             setActiveTab('rejected');
           } else {
             setActiveTab('pending');
@@ -155,14 +180,31 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
       else if (p.status === 'rejected') rejected++;
       else if (p.status === 'pending_review' || p.status === 'pending') pending++;
     });
-    return { pending, approved, rejected };
-  }, [payments]);
+    const refundDue = refundQueue.filter((r) => r.refund_status === 'refund_due').length;
+    return { pending, approved, rejected, batch: batchPayments.length, refunds: refundDue };
+  }, [payments, batchPayments, refundQueue]);
+
+  const filteredRefunds = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    return refundQueue.filter((r) => {
+      if (refundFilter !== 'all' && r.refund_status !== refundFilter) return false;
+      if (courseFilter !== 'all' && r.course_id !== courseFilter) return false;
+      if (query) {
+        const hay = `${r.student_name || ''} ${r.student_email || ''} ${r.batch_name || ''} ${r.reference_code || ''} ${r.utr || ''}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [refundQueue, refundFilter, courseFilter, searchTerm]);
 
   const filteredPayments = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
-    return payments.filter((p) => {
+    const sourceRows = activeTab === 'batch' ? batchPayments : payments;
+    return sourceRows.filter((p) => {
       const matchesTab =
-        activeTab === 'pending'
+        activeTab === 'batch'
+          ? Boolean(p.batch_id)
+          : activeTab === 'pending'
           ? p.status === 'pending_review' || p.status === 'pending'
           : activeTab === 'approved'
           ? p.status === 'approved' || p.status === 'verified'
@@ -181,11 +223,13 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
         const email = (p.student?.email || '').toLowerCase();
         const utrVal = (p.utr || p.transaction_reference || '').toLowerCase();
         const refVal = (p.reference_code || '').toLowerCase();
+        const batchName = (p.batch?.name || '').toLowerCase();
         if (
           !name.includes(query) &&
           !email.includes(query) &&
           !utrVal.includes(query) &&
-          !refVal.includes(query)
+          !refVal.includes(query) &&
+          !batchName.includes(query)
         ) {
           return false;
         }
@@ -193,7 +237,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
 
       return true;
     });
-  }, [payments, activeTab, courseFilter, dateFilter, searchTerm]);
+  }, [payments, batchPayments, activeTab, courseFilter, dateFilter, searchTerm]);
 
   const handleOpenZoom = async (payment: Payment) => {
     let url = signedUrlMap[payment.id];
@@ -205,7 +249,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
         )) || '';
     }
     if (!url) {
-      setErrorMsg('Screenshot preview is unavailable or could not be signed.');
+      setErrorMsg(t('admin.paidEnroll.errScreenshotUnavailable'));
       return;
     }
     setZoomedProof({ payment, url });
@@ -233,16 +277,32 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
     setApproveModalError(null);
     setErrorMsg(null);
     try {
-      await dataProvider.approvePayment(
-        approveTarget.id,
-        parsedAmount,
-        sanitizePaymentText(approveNotes, 500)
-      );
-      setBannerMsg(
-        `Approved ₹${parsedAmount.toLocaleString('en-IN')} (${
-          approveTarget.reference_code || 'payment'
-        }) for ${approveTarget.student?.full_name || 'student'}. Course access unlocked.`
-      );
+      const cleanNotes = sanitizePaymentText(approveNotes, 500);
+      if (approveTarget.batch_id) {
+        await dataProvider.batchApprovePayment(
+          approveTarget.id,
+          parsedAmount,
+          cleanNotes
+        );
+        setBannerMsg(
+          t('admin.paid.batchApproved', {
+            amount: parsedAmount.toLocaleString('en-IN'),
+            ref: approveTarget.reference_code || 'payment',
+            student: approveTarget.student?.full_name || t('common.student'),
+          })
+        );
+      } else {
+        await dataProvider.approvePayment(
+          approveTarget.id,
+          parsedAmount,
+          cleanNotes
+        );
+        setBannerMsg(
+          `Approved ₹${parsedAmount.toLocaleString('en-IN')} (${
+            approveTarget.reference_code || 'payment'
+          }) for ${approveTarget.student?.full_name || 'student'}. Course access unlocked.`
+        );
+      }
       setApproveTarget(null);
       await loadData();
     } catch (err: any) {
@@ -270,10 +330,19 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
     setIsProcessing(true);
     setErrorMsg(null);
     try {
-      await dataProvider.rejectPaidCoursePayment(rejectTarget.id, cleaned);
-      setBannerMsg(
-        `Rejected payment for ${rejectTarget.student?.full_name || 'student'}. Student notified to resubmit.`
-      );
+      if (rejectTarget.batch_id) {
+        await dataProvider.batchRejectPayment(rejectTarget.id, cleaned);
+        setBannerMsg(
+          t('admin.paid.batchRejected', {
+            student: rejectTarget.student?.full_name || t('common.student'),
+          })
+        );
+      } else {
+        await dataProvider.rejectPaidCoursePayment(rejectTarget.id, cleaned);
+        setBannerMsg(
+          `Rejected payment for ${rejectTarget.student?.full_name || 'student'}. Student notified to resubmit.`
+        );
+      }
       setRejectTarget(null);
       setRejectReason('');
       await loadData();
@@ -284,12 +353,57 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
     }
   };
 
+  const handleConfirmMarkRefunded = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refundTarget) return;
+    setIsProcessing(true);
+    setErrorMsg(null);
+    try {
+      await dataProvider.adminMarkPaymentRefunded(
+        refundTarget.payment_id,
+        sanitizePaymentText(refundReferenceInput, 120),
+        sanitizePaymentText(refundNotesInput, 500)
+      );
+      setBannerMsg(
+        `Marked manual UPI refund completed for ${refundTarget.student_name} (₹${Number(refundTarget.amount_inr || 0).toLocaleString('en-IN')}). Student notified.`
+      );
+      setRefundTarget(null);
+      setRefundReferenceInput('');
+      setRefundNotesInput('');
+      await loadData();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to mark payment refunded.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   const handleExportCsv = () => {
+    if (activeTab === 'refunds') {
+      const rows = filteredRefunds.map((r) => ({
+        Student_Name: r.student_name,
+        Email: r.student_email || 'N/A',
+        Phone: r.student_phone || 'N/A',
+        Batch: r.batch_name,
+        Course: r.course_title,
+        Amount_INR: Number(r.amount_inr || 0).toFixed(2),
+        Reference_Code: r.reference_code || '',
+        Original_UTR: r.utr || '',
+        Refund_Status: r.refund_status.toUpperCase(),
+        Trigger_Reason: r.trigger_reason || '',
+        Refund_Reference: r.refund_reference || '',
+        Refunded_At: r.refunded_at || '',
+        Refunded_By: r.refunded_by_name || '',
+      }));
+      exportToCSV('TNV_Batch_Refund_Queue', rows);
+      return;
+    }
     const rows = filteredPayments.map((p) => ({
       Student_Name: p.student?.full_name || 'Student',
       Email: p.student?.email || 'N/A',
       Phone: p.student?.phone || 'N/A',
       Course: p.course?.title || 'Course',
+      Batch: p.batch?.name || '',
       Reference_Code: p.reference_code || 'N/A',
       Expected_Amount_INR: getExpectedRupees(p).toFixed(2),
       Received_Amount_INR:
@@ -326,7 +440,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
           variant="outline"
           size="sm"
           onClick={handleExportCsv}
-          disabled={filteredPayments.length === 0}
+          disabled={activeTab === 'refunds' ? filteredRefunds.length === 0 : filteredPayments.length === 0}
           leftIcon={<Download className="w-4 h-4 text-[#1b6b3a]" />}
         >
           {t('admin.paid.exportCsv')}
@@ -359,6 +473,8 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
             { key: 'pending', label: t('admin.paid.tabPending'), count: counts.pending, icon: Clock },
             { key: 'approved', label: t('admin.paid.tabApproved'), count: counts.approved, icon: CheckCircle2 },
             { key: 'rejected', label: t('admin.paid.tabRejected'), count: counts.rejected, icon: XCircle },
+            { key: 'batch', label: t('admin.paid.tabBatch'), count: counts.batch, icon: Layers },
+            { key: 'refunds', label: 'Batch Refunds', count: counts.refunds, icon: RotateCcw },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -436,7 +552,138 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Table */}
+      {/* Table or Refund Queue */}
+      {activeTab === 'refunds' ? (
+        <Card className="overflow-hidden border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Manual UPI Refund Queue
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Paid enrollments from cancelled batches or admin removals are logged as refund_due in payment_audit. Process the UPI refund manually and record it below.
+              </p>
+            </div>
+            <div className="flex gap-1.5">
+              {(['all', 'refund_due', 'refunded'] as const).map((rf) => (
+                <button
+                  key={rf}
+                  type="button"
+                  onClick={() => setRefundFilter(rf)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize ${
+                    refundFilter === rf
+                      ? 'bg-[#1b6b3a] text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {rf.replace('_', ' ')}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+              <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th className="py-3.5 px-4">Student</th>
+                  <th className="py-3.5 px-4">Batch & Course</th>
+                  <th className="py-3.5 px-4">Amount</th>
+                  <th className="py-3.5 px-4">Original Ref / UTR</th>
+                  <th className="py-3.5 px-4">Reason</th>
+                  <th className="py-3.5 px-4">Refund Status</th>
+                  <th className="py-3.5 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center text-slate-400">
+                      Loading refund queue...
+                    </td>
+                  </tr>
+                ) : filteredRefunds.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-slate-400">
+                      No batch refund entries match your filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredRefunds.map((item) => (
+                    <tr key={item.payment_id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+                      <td className="py-3.5 px-4">
+                        <span className="font-bold text-slate-900 dark:text-white block">
+                          {item.student_name}
+                        </span>
+                        <span className="text-[11px] text-slate-500 block">
+                          {item.student_email} {item.student_phone ? `• ${item.student_phone}` : ''}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="font-bold text-slate-900 dark:text-white block">
+                          {item.batch_name}
+                        </span>
+                        <span className="text-[11px] text-slate-500">{item.course_title}</span>
+                      </td>
+                      <td className="py-3.5 px-4 font-black text-slate-900 dark:text-white">
+                        ₹{Number(item.amount_inr || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-[11px]">
+                        <span className="block font-bold text-[#1b6b3a] dark:text-emerald-400">
+                          {item.reference_code || '—'}
+                        </span>
+                        <span className="text-slate-500">{item.utr || '—'}</span>
+                      </td>
+                      <td className="py-3.5 px-4 max-w-[220px]">
+                        <span className="line-clamp-2">{item.trigger_reason || 'Batch cancelled / removed'}</span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {item.refund_status === 'refunded' ? (
+                          <div>
+                            <Badge variant="success">Refunded</Badge>
+                            {item.refund_reference && (
+                              <span className="block text-[10px] font-mono text-slate-500 mt-1">
+                                Ref: {item.refund_reference}
+                              </span>
+                            )}
+                            {item.refunded_at && (
+                              <span className="block text-[10px] text-slate-400">
+                                {formatDate(item.refunded_at)}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <Badge variant="warning">Refund Due</Badge>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        {item.refund_status === 'refund_due' && canApprove ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            className="bg-[#1b6b3a] text-white"
+                            onClick={() => {
+                              setRefundTarget(item);
+                              setRefundReferenceInput('');
+                              setRefundNotesInput('');
+                            }}
+                          >
+                            Mark Refunded
+                          </Button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            {item.refunded_by_name ? `By ${item.refunded_by_name}` : '—'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : (
       <Card className="overflow-hidden border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
@@ -451,7 +698,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                 <th className="py-3.5 px-4 text-center">{t('admin.paid.colScreenshot')}</th>
                 <th className="py-3.5 px-4">{t('admin.paid.colStatus')}</th>
                 <th className="py-3.5 px-4">{t('admin.paid.colApprovedInfo')}</th>
-                {activeTab === 'pending' && canApprove && (
+                {(activeTab === 'pending' || activeTab === 'batch') && canApprove && (
                   <th className="py-3.5 px-4 text-right">{t('admin.paid.colActions')}</th>
                 )}
               </tr>
@@ -472,6 +719,8 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                           ? t('admin.paid.tabPending')
                           : activeTab === 'approved'
                           ? t('admin.paid.tabApproved')
+                          : activeTab === 'batch'
+                          ? t('admin.paid.tabBatch')
                           : t('admin.paid.tabRejected'),
                     })}
                   </td>
@@ -505,6 +754,11 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                       </td>
 
                       <td className="py-3.5 px-4">
+                        {p.batch?.name && (
+                          <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-[#14532d] dark:bg-emerald-950/50 dark:text-emerald-300 mb-1">
+                            {p.batch.name}
+                          </span>
+                        )}
                         <span className="font-bold text-slate-900 dark:text-white block max-w-[180px] truncate">
                           {p.course?.title || t('common.course')}
                         </span>
@@ -535,7 +789,7 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                             type="button"
                             onClick={() => handleOpenZoom(p)}
                             className="group relative inline-flex items-center justify-center rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 w-12 h-12 bg-slate-100"
-                            title="Click to zoom screenshot"
+                            title={t('admin.paidEnroll.titleZoomScreenshot')}
                           >
                             <img
                               src={thumbUrl}
@@ -583,31 +837,37 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
                         )}
                       </td>
 
-                      {activeTab === 'pending' && canApprove && (
+                      {(activeTab === 'pending' || activeTab === 'batch') && canApprove && (
                         <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
-                          <Button
-                            type="button"
-                            variant="primary"
-                            size="sm"
-                            onClick={() => openApproveModal(p)}
-                            className="bg-[#1b6b3a] hover:bg-[#14532d] text-white font-bold"
-                            leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                          >
-                            {t('admin.paid.verifyApproveBtn')}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setRejectTarget(p);
-                              setRejectReason('');
-                            }}
-                            className="border-rose-300 text-rose-600 hover:bg-rose-50"
-                            leftIcon={<XCircle className="w-3.5 h-3.5" />}
-                          >
-                            {t('admin.paid.rejectBtn')}
-                          </Button>
+                          {(p.status === 'pending_review' || p.status === 'pending') ? (
+                            <>
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() => openApproveModal(p)}
+                                className="bg-[#1b6b3a] hover:bg-[#14532d] text-white font-bold"
+                                leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                              >
+                                {t('admin.paid.verifyApproveBtn')}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setRejectTarget(p);
+                                  setRejectReason('');
+                                }}
+                                className="border-rose-300 text-rose-600 hover:bg-rose-50"
+                                leftIcon={<XCircle className="w-3.5 h-3.5" />}
+                              >
+                                {t('admin.paid.rejectBtn')}
+                              </Button>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">—</span>
+                          )}
                         </td>
                       )}
                     </tr>
@@ -618,6 +878,53 @@ export const PaidCourseEnrollmentsPage: React.FC = () => {
           </table>
         </div>
       </Card>
+      )}
+
+      {/* Manual UPI Mark Refunded Modal */}
+      <Modal
+        isOpen={Boolean(refundTarget)}
+        onClose={() => setRefundTarget(null)}
+        title="Confirm Manual UPI Refund"
+        description={
+          refundTarget
+            ? `${refundTarget.student_name} • ${refundTarget.batch_name} • ₹${Number(
+                refundTarget.amount_inr || 0
+              ).toLocaleString('en-IN')}`
+            : ''
+        }
+        maxWidth="md"
+      >
+        {refundTarget && (
+          <form onSubmit={handleConfirmMarkRefunded} className="space-y-4 text-xs">
+            <Input
+              label="UPI Refund Transaction / Reference ID (optional)"
+              value={refundReferenceInput}
+              onChange={(e) => setRefundReferenceInput(e.target.value)}
+              placeholder="e.g. 501234567890"
+            />
+            <Input
+              label="Admin Notes (optional)"
+              value={refundNotesInput}
+              onChange={(e) => setRefundNotesInput(e.target.value)}
+              placeholder="e.g. Refunded via HDFC UPI to student's VPA"
+            />
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <Button type="button" variant="outline" size="sm" onClick={() => setRefundTarget(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                isLoading={isProcessing}
+                className="bg-[#1b6b3a] text-white font-bold"
+              >
+                Mark Refunded & Notify Student
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* Screenshot Zoom Modal */}
       <Modal

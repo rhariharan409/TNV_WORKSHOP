@@ -6,6 +6,8 @@ import { Sun, Moon, Menu, X, ArrowRight } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { useLanguage } from '../../context/LanguageContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { Logo } from './Logo';
+import { SITE_NAME, SITE_NAME_TA } from '../../config/brand';
 
 interface PublicNavLink {
   name: string;
@@ -64,39 +66,40 @@ export const PublicNavbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-3">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 sm:min-h-[72px] py-2 flex items-center justify-between gap-3">
         {/* Brand Logo & Bilingual Header */}
         <Link
           to="/"
           className="flex items-center gap-2.5 sm:gap-3 group select-none min-w-0 pr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green rounded-lg"
         >
-          <img
-            src="/tnv-logo.png"
-            alt="Tamil Nadu Volunteers"
-            className="h-9 w-9 sm:h-11 sm:w-11 shrink-0 rounded-full bg-white ring-1 ring-brand-green/20 object-contain p-0.5"
-          />
+          <Logo variant="mark" size="md" className="hidden sm:inline-flex" />
+          <Logo variant="mark" size="sm" className="sm:hidden" />
           <div className="leading-tight min-w-0">
-            <span className="block font-sans text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-normal truncate">
-              {t('nav.brandName')}
+            <span
+              className="block font-sans text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-normal truncate"
+              title={SITE_NAME}
+            >
+              {SITE_NAME}
             </span>
             <span
               lang="ta"
               translate="no"
+              title={SITE_NAME_TA || t('nav.brandSub')}
               className="notranslate block font-tamil text-xs sm:text-sm font-normal text-brand-green dark:text-emerald-400 tracking-normal truncate"
             >
-              {t('nav.brandSub')}
+              {SITE_NAME_TA || t('nav.brandSub')}
             </span>
           </div>
         </Link>
 
         {/* Desktop Navigation */}
-        <nav aria-label="Primary Navigation" className="hidden lg:flex items-center gap-6">
+        <nav aria-label={t('nav.primaryNav')} className="hidden lg:flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 min-w-0">
           {navLinks.map((link) => (
             <Link
               key={link.name}
               to={link.href}
               onClick={(e) => handleNavClick(e, link)}
-              className={`text-sm font-semibold tracking-normal transition-colors hover:text-brand-green dark:hover:text-emerald-400 relative py-1 whitespace-nowrap rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green ${
+              className={`hover-link text-sm font-semibold tracking-normal relative py-1 leading-snug whitespace-normal xl:whitespace-nowrap text-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green ${
                 isActive(link)
                   ? 'text-brand-green dark:text-emerald-400 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-brand-green after:rounded-full'
                   : 'text-slate-700 dark:text-slate-200'
@@ -170,13 +173,13 @@ export const PublicNavbar: React.FC = () => {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="lg:hidden border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 px-4 py-4 space-y-2">
-          <nav aria-label="Mobile Navigation" className="space-y-1">
+          <nav aria-label={t('nav.mobileNav')} className="space-y-1">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 to={link.href}
                 onClick={(e) => handleNavClick(e, link)}
-                className="flex items-center min-h-[44px] text-sm font-semibold tracking-normal py-2.5 px-3 rounded-xl text-slate-700 hover:bg-brand-green-tint/70 hover:text-brand-green dark:text-slate-200 dark:hover:bg-slate-800"
+                className="hover-row flex items-center min-h-[44px] text-sm font-semibold tracking-normal py-2.5 px-3 rounded-xl text-slate-700 dark:text-slate-200"
               >
                 {link.name}
               </Link>

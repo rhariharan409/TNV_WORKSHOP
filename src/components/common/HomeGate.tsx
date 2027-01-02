@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { LandingPage } from '../../pages/LandingPage';
 import { PublicNavbar } from './PublicNavbar';
 import { Footer } from './Footer';
@@ -23,6 +24,7 @@ export function getPostLoginRedirectPath(role?: string | null, email?: string | 
 
 export const HomeGate: React.FC = () => {
   const { isAuthenticated, role, user, isLoading, justLoggedOut, clearJustLoggedOut } = useAuth();
+  const { t } = useLanguage();
   const location = useLocation();
 
   const hasCallbackParams = useMemo(() => {
@@ -63,7 +65,7 @@ export const HomeGate: React.FC = () => {
         <div className="flex flex-col items-center gap-3">
           <div className="h-9 w-9 animate-spin rounded-full border-4 border-brand-600 border-t-transparent"></div>
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest">
-            Verifying Credentials...
+            {t('common.verifyingCredentials')}
           </p>
         </div>
       </div>

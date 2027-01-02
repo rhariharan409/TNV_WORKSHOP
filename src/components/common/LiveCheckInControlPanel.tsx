@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { LiveSession } from '../../types/database';
 import { dataProvider } from '../../lib/dataProvider';
+import { useLanguage } from '../../context/LanguageContext';
 import { Button } from '../ui/Button';
 
 interface LiveCheckInControlPanelProps {
@@ -20,6 +21,7 @@ export const LiveCheckInControlPanel: React.FC<LiveCheckInControlPanelProps> = (
   session,
   onSessionUpdated,
 }) => {
+  const { t } = useLanguage();
   const [isStarting, setIsStarting] = useState(false);
   const [isTogglingMode, setIsTogglingMode] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -92,7 +94,7 @@ export const LiveCheckInControlPanel: React.FC<LiveCheckInControlPanelProps> = (
           <div className="flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-[#1b6b3a]" />
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-white">
-              Live Session Check-In Automation
+              {t('shared.checkIn.panelTitle')}
             </h3>
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -101,13 +103,13 @@ export const LiveCheckInControlPanel: React.FC<LiveCheckInControlPanelProps> = (
                   : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
               }`}
             >
-              {requireCode ? '6-Digit Code Required' : 'Join-Click Auto Check-In'}
+              {requireCode ? t('shared.checkIn.codeRequired') : t('shared.checkIn.autoCheckIn')}
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {requireCode
-              ? 'Generate a 6-digit code valid for 10 minutes and share it during class. Students who join within 15 min + enter the code are Present; after 15 min are Late.'
-              : 'Check-in code is turned OFF. Clicking "Join Session" within the live window marks Present (or Late after 15 min) automatically.'}
+              ? t('shared.checkIn.codeRequiredDesc')
+              : t('shared.checkIn.autoCheckInDesc')}
           </p>
         </div>
 
@@ -123,7 +125,7 @@ export const LiveCheckInControlPanel: React.FC<LiveCheckInControlPanelProps> = (
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>{requireCode ? 'Switch Code Off (Join Clicks Only)' : 'Switch Code On'}</span>
+            <span>{requireCode ? t('shared.checkIn.switchOff') : t('shared.checkIn.switchOn')}</span>
           </button>
 
           <Button
@@ -134,7 +136,7 @@ export const LiveCheckInControlPanel: React.FC<LiveCheckInControlPanelProps> = (
             onClick={handleStartCheckIn}
             leftIcon={hasActiveCode ? <RefreshCw className="w-3.5 h-3.5" /> : <KeyRound className="w-3.5 h-3.5" />}
           >
-            {hasActiveCode ? 'New 6-Digit Code' : 'Start Check-In'}
+            {hasActiveCode ? t('shared.checkIn.new6Digit') : t('shared.checkIn.startCheckIn')}
           </Button>
         </div>
       </div>
@@ -144,7 +146,7 @@ export const LiveCheckInControlPanel: React.FC<LiveCheckInControlPanelProps> = (
           <div className="flex items-center gap-4">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">
-                Share This Check-In Code
+                {t('shared.checkIn.shareCode')}
               </span>
               <span className="text-2xl sm:text-3xl font-black tracking-[0.25em] text-emerald-900 dark:text-emerald-100 font-mono select-all">
                 {session.check_in_code}
@@ -156,13 +158,13 @@ export const LiveCheckInControlPanel: React.FC<LiveCheckInControlPanelProps> = (
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-700 text-xs font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100/60 transition-colors"
             >
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Copied' : 'Copy'}</span>
+              <span>{copied ? t('shared.checkIn.copied') : t('shared.checkIn.copy')}</span>
             </button>
           </div>
 
           <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300">
             <Clock className="w-4 h-4" />
-            <span>Expires in {formatCountdown(remainingSec)}</span>
+            <span>{t('shared.checkIn.expiresIn', { time: formatCountdown(remainingSec) })}</span>
           </div>
         </div>
       )}

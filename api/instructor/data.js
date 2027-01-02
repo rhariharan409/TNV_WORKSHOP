@@ -19,6 +19,7 @@ export default async function handler(req, res) {
       auth.role === 'admin' || auth.role === 'super_admin' || auth.role === 'master_admin';
 
     const parsedUrl = new URL(req.url, 'http://localhost');
+    const deliveryMode = parsedUrl.searchParams.get('deliveryMode') || 'self_paced';
     let instructorId;
     if (isCallerAdmin) {
       // Admins may pass instructorId
@@ -55,10 +56,13 @@ export default async function handler(req, res) {
     }
 
     if (shouldReturnAllCourses) {
-      const { data: allCourses } = await adminClient
+      let allQuery = adminClient
         .from('courses')
-        .select('*')
-        .order('created_at', { ascending: true });
+        .select('*');
+      if (deliveryMode === 'self_paced' || deliveryMode === 'batch') {
+        allQuery = allQuery.eq('delivery_mode', deliveryMode);
+      }
+      const { data: allCourses } = await allQuery.order('created_at', { ascending: true });
       assignedCourses = allCourses || [];
       assignedCourseIds = assignedCourses.map((c) => c.id);
     } else if (instructorId) {
@@ -68,8 +72,10 @@ export default async function handler(req, res) {
         .eq('instructor_id', instructorId);
 
       if (ciList && ciList.length > 0) {
-        assignedCourseIds = ciList.map((ci) => ci.course_id);
-        assignedCourses = ciList.map((ci) => ci.course).filter(Boolean);
+        assignedCourses = ciList
+          .map((ci) => ci.course)
+          .filter((c) => Boolean(c) && (deliveryMode === 'all' || (c.delivery_mode || 'self_paced') === deliveryMode));
+        assignedCourseIds = assignedCourses.map((c) => c.id);
       } else {
         // Instructor has no assigned courses: return empty list so "Request Course Assignment" screen displays
         assignedCourseIds = [];

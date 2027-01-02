@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { getSupabaseConfigStatus } from '../../lib/supabase';
+import { useLanguage } from '../../context/LanguageContext';
 import { AlertTriangle, ShieldAlert, X } from 'lucide-react';
 
 export const ConfigBanner: React.FC = () => {
+  const { t } = useLanguage();
   const [dismissed, setDismissed] = useState(false);
   const status = getSupabaseConfigStatus();
 
@@ -28,15 +30,14 @@ export const ConfigBanner: React.FC = () => {
           <AlertTriangle className="h-4 w-4 shrink-0 text-slate-950" />
         )}
         <span>
-          <strong>Offline Notice:</strong>{' '}
-          {status.errorMessage ||
-            'Live database connection is unavailable; showing local sample data.'}
+          <strong>{t('configBanner.offlineNotice')}</strong>{' '}
+          {status.errorMessage || t('configBanner.fallbackMsg')}
         </span>
       </div>
       <button
         onClick={() => setDismissed(true)}
         className="p-1 rounded hover:bg-black/10 transition-colors ml-3"
-        aria-label="Dismiss banner"
+        aria-label={t('configBanner.dismiss')}
       >
         <X className="h-3.5 w-3.5" />
       </button>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { useLanguage } from '../../context/LanguageContext';
 import {
   formatLocalDateTimeButton,
   getLocalTimeZoneBadge,
@@ -24,21 +25,13 @@ export interface DateTimePickerProps {
   disabled?: boolean;
 }
 
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
+const INTL_LOCALE_BY_LANG = {
+  en: 'en-IN',
+  ta: 'ta-IN',
+  te: 'te-IN',
+  ml: 'ml-IN',
+  hi: 'hi-IN',
+} as const;
 
 function toYmd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -51,9 +44,24 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
   minDate,
   error,
   helperText,
-  placeholder = 'Select date & time...',
+  placeholder,
   disabled = false,
 }) => {
+  const { language, t } = useLanguage();
+  const locale = INTL_LOCALE_BY_LANG[language] || 'en-IN';
+  const resolvedPlaceholder = placeholder || t('dateTime.placeholder');
+
+  const localizedMonths = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(locale, { month: 'long' });
+    return Array.from({ length: 12 }, (_, m) => fmt.format(new Date(2026, m, 1)));
+  }, [locale]);
+
+  const localizedWeekdays = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+    // 2026-03-01 is Sunday
+    return Array.from({ length: 7 }, (_, d) => fmt.format(new Date(2026, 2, 1 + d)));
+  }, [locale]);
+
   const containerRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
 
@@ -164,7 +172,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                   : 'truncate text-slate-400 font-normal'
               }
             >
-              {displayLabel || placeholder}
+              {displayLabel || resolvedPlaceholder}
             </span>
           </span>
         </button>
@@ -176,7 +184,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
               e.stopPropagation();
               onChange({ date: '', time24: '' });
             }}
-            aria-label="Clear date and time"
+            aria-label={t('dateTime.clearAria')}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-600 p-0.5 rounded"
           >
             <X className="w-3.5 h-3.5" />
@@ -202,13 +210,13 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 }
               }}
               className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-              aria-label="Previous month"
+              aria-label={t('dateTime.prevMonth')}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
 
             <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-              {MONTHS[viewMonth]} {viewYear}
+              {localizedMonths[viewMonth]} {viewYear}
             </span>
 
             <button
@@ -222,7 +230,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 }
               }}
               className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-              aria-label="Next month"
+              aria-label={t('dateTime.nextMonth')}
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -230,7 +238,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
 
           {/* Weekday Headers */}
           <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold uppercase text-slate-400">
-            {WEEKDAYS.map((w) => (
+            {localizedWeekdays.map((w) => (
               <div key={w}>{w}</div>
             ))}
           </div>
@@ -271,13 +279,13 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
             <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300">
               <span className="flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-[#1b6b3a] dark:text-emerald-400" />
-                Time ({tzBadge})
+                {t('dateTime.timeLabel', { tz: tzBadge })}
               </span>
             </div>
 
             <div className="flex items-center gap-2">
               <select
-                aria-label="Hour"
+                aria-label={t('dateTime.hourAria')}
                 value={currentTime.h12}
                 onChange={(e) => applyTime(Number(e.target.value), currentTime.m, currentTime.meridiem)}
                 className={getFieldControlClasses(false, 'h-9 px-2 py-1 text-center flex-1')}
@@ -292,7 +300,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
               <span className="font-bold text-slate-500">:</span>
 
               <select
-                aria-label="Minute"
+                aria-label={t('dateTime.minuteAria')}
                 value={currentTime.m}
                 onChange={(e) => applyTime(currentTime.h12, Number(e.target.value), currentTime.meridiem)}
                 className={getFieldControlClasses(false, 'h-9 px-2 py-1 text-center flex-1')}
@@ -336,14 +344,14 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
               }}
               className="text-xs font-bold text-slate-500 hover:text-rose-600"
             >
-              Clear
+              {t('dateTime.clearBtn')}
             </button>
             <button
               type="button"
               onClick={() => setIsOpen(false)}
               className="px-3.5 py-1.5 rounded-full bg-[#1b6b3a] hover:bg-[#14532d] text-white text-xs font-bold"
             >
-              Done
+              {t('dateTime.doneBtn')}
             </button>
           </div>
         </div>

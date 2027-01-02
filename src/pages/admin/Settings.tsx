@@ -150,7 +150,7 @@ export const AdminSettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
               label={t('admin.settings.upiLabel')}
-              placeholder="e.g. organization@hdfcbank"
+              placeholder={t('admin.settings.placeholderUpi')}
               value={upiId}
               onChange={(e) => setUpiId(e.target.value)}
               required
@@ -158,7 +158,7 @@ export const AdminSettingsPage: React.FC = () => {
 
             <Input
               label={t('admin.settings.accountNameLabel')}
-              placeholder="Organization Account Name"
+              placeholder={t('admin.settings.placeholderAccountName')}
               value={accountName}
               onChange={(e) => setAccountName(e.target.value)}
               required
@@ -166,21 +166,21 @@ export const AdminSettingsPage: React.FC = () => {
 
             <Input
               label={t('admin.settings.bankNameLabel')}
-              placeholder="Bank name and branch"
+              placeholder={t('admin.settings.placeholderBankName')}
               value={bankName}
               onChange={(e) => setBankName(e.target.value)}
             />
 
             <Input
               label={t('admin.settings.accountNoLabel')}
-              placeholder="Account number and type"
+              placeholder={t('admin.settings.placeholderAccountNo')}
               value={accountNumber}
               onChange={(e) => setAccountNumber(e.target.value)}
             />
 
             <Input
               label={t('admin.settings.ifscLabel')}
-              placeholder="11-character IFSC"
+              placeholder={t('admin.settings.placeholderIfsc')}
               value={ifscCode}
               onChange={(e) => setIfscCode(e.target.value)}
             />

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { localizeCourse } from '../../lib/localization';
 import { usePermissions } from '../../context/PermissionsContext';
 import { dataProvider } from '../../lib/dataProvider';
 import { Course, CourseEnrollment, Profile } from '../../types/database';
@@ -42,7 +43,7 @@ interface StudentRow {
 
 export const AdminStudents: React.FC = () => {
   const { user, role } = useAuth();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const { isRestrictedAdmin, isAnyAdmin } = usePermissions();
   const canBulkAddStudents =
     isAnyAdmin && ['admin', 'super_admin', 'master_admin'].includes(String(role || user?.role || ''));
@@ -61,12 +62,12 @@ export const AdminStudents: React.FC = () => {
     const adminId = isRestrictedAdmin ? user.id : undefined;
 
     // 1. Fetch courses owned by this admin
-    const adminCourses = await dataProvider.getCourses({ adminId });
+    const adminCourses = await dataProvider.getCourses({ adminId, deliveryMode: 'all' });
     setCourses(adminCourses);
     const courseIdSet = new Set(adminCourses.map((c) => c.id));
 
     // 2. Fetch course enrollments for these courses
-    const allEnrs = await dataProvider.getCourseEnrollments(undefined, undefined, adminId);
+    const allEnrs = await dataProvider.getCourseEnrollments(undefined, undefined, adminId, 'all');
     const scopedEnrs = allEnrs.filter((e) => courseIdSet.has(e.course_id));
 
     // 3. Group by unique student
@@ -170,7 +171,7 @@ export const AdminStudents: React.FC = () => {
             onChange={(e) => setCourseFilter(e.target.value)}
             options={[
               { value: 'all', label: t('admin.students.allCourses') },
-              ...courses.map((c) => ({ value: c.id, label: c.title })),
+              ...courses.map((c) => ({ value: c.id, label: localizeCourse(c, language).title })),
             ]}
           />
 
@@ -218,7 +219,7 @@ export const AdminStudents: React.FC = () => {
                 filteredRows.map((row) => (
                   <tr
                     key={row.student.id}
-                    className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors"
+                    className="hover-row"
                   >
                     <td className="py-3.5 px-4">
                       <span className="font-bold text-slate-900 dark:text-white block">
@@ -244,7 +245,7 @@ export const AdminStudents: React.FC = () => {
                             variant={enr.is_completed ? 'success' : 'outline'}
                             className="text-[10px] py-0.5"
                           >
-                            {enr.course?.title || t('common.course')}
+                            {enr.course ? localizeCourse(enr.course, language).title : t('common.course')}
                           </Badge>
                         ))}
                       </div>
@@ -257,7 +258,7 @@ export const AdminStudents: React.FC = () => {
                     </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap text-slate-400">
-                      {formatDate(row.enrollments[0]?.enrolled_at)}
+                      {formatDate(row.enrollments[0]?.enrolled_at, language)}
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -310,7 +311,10 @@ export const AdminStudents: React.FC = () => {
             <div>
               <span className="text-slate-400 block mb-0.5">{t('admin.students.tracksLabel')}</span>
               <span className="font-bold text-brand-600 dark:text-brand-400">
-                {selectedStudentForDetails?.enrollments.length} {t('admin.students.coursePlural')}
+                {selectedStudentForDetails?.enrollments.length}{' '}
+                {selectedStudentForDetails?.enrollments.length === 1
+                  ? t('admin.students.courseSingular')
+                  : t('admin.students.coursePlural')}
               </span>
             </div>
           </div>
@@ -329,10 +333,10 @@ export const AdminStudents: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
                   <div>
                     <h5 className="font-bold text-sm text-slate-900 dark:text-white">
-                      {enr.course?.title}
+                      {enr.course ? localizeCourse(enr.course, language).title : ''}
                     </h5>
                     <p className="text-[11px] text-slate-400">
-                      {t('admin.students.enrolledOnLabel', { date: formatDate(enr.enrolled_at) })}
+                      {t('admin.students.enrolledOnLabel', { date: formatDate(enr.enrolled_at, language) })}
                     </p>
                   </div>
 

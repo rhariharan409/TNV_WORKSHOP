@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { dataProvider } from '../../lib/dataProvider';
+import { useLanguage } from '../../context/LanguageContext';
 import { usePermissions } from '../../context/PermissionsContext';
 import { CourseLeaderboardEntry, OverallLeaderboardEntry } from '../../types/database';
 import { Modal } from '../ui/Modal';
@@ -27,14 +28,15 @@ interface CourseLeaderboardModalProps {
   onEnroll?: () => void;
 }
 
-const RankDeltaBadge: React.FC<{ rankChange: number | null; isNew: boolean }> = ({
+const RankDeltaBadge: React.FC<{ rankChange: number | null; isNew: boolean; newLabel: string }> = ({
   rankChange,
   isNew,
+  newLabel,
 }) => {
   if (isNew || rankChange === null) {
     return (
       <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
-        NEW
+        {newLabel}
       </span>
     );
   }
@@ -70,6 +72,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
   onEnroll,
 }) => {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const { isStudent } = usePermissions();
   const [activeTab, setActiveTab] = useState<'course' | 'overall'>(initialTab);
   const [courseRows, setCourseRows] = useState<CourseLeaderboardEntry[]>([]);
@@ -161,7 +164,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
     if (!currentUserEntry || activeTab !== 'course') return null;
     const cu = currentUserEntry as CourseLeaderboardEntry;
     if (cu.rank === 1) {
-      return 'You are leading this course! Keep up the momentum.';
+      return t('shared.leaderboard.leadingCourse');
     }
     const nextHigher = [...courseRows]
       .filter((r) => r.rank < cu.rank)
@@ -169,8 +172,8 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
     if (!nextHigher) return null;
     const diff = Math.max(0.1, Math.round((nextHigher.score - cu.score) * 10) / 10);
     const rounded = Number.isInteger(diff) ? diff : diff.toFixed(1);
-    return `${rounded} points to reach rank ${nextHigher.rank}`;
-  }, [activeTab, courseRows, currentUserEntry]);
+    return t('shared.leaderboard.pointsToNext', { points: rounded, rank: nextHigher.rank });
+  }, [activeTab, courseRows, currentUserEntry, t]);
 
   // Podium slot ordering: Left = 2nd, Center = 1st, Right = 3rd
   const podiumSlots = useMemo(() => {
@@ -206,10 +209,10 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
       onClose={onClose}
       title={
         activeTab === 'course'
-          ? `Course Leaderboard${courseTitle ? ` — ${courseTitle}` : ''}`
-          : 'Overall Platform Leaderboard'
+          ? `${t('shared.leaderboard.courseTitle')}${courseTitle ? ` — ${courseTitle}` : ''}`
+          : t('shared.leaderboard.overallTitle')
       }
-      description="Privacy-safe rankings using display names (first name and last initial only)."
+      description={t('shared.leaderboard.privacyDesc')}
       maxWidth="3xl"
     >
       <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
@@ -227,7 +230,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
                 }`}
               >
                 <Trophy className="w-3.5 h-3.5" />
-                <span>Course Ranking</span>
+                <span>{t('shared.leaderboard.tabCourse')}</span>
               </button>
             )}
             <button
@@ -240,13 +243,13 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
               }`}
             >
               <Award className="w-3.5 h-3.5" />
-              <span>Overall</span>
+              <span>{t('shared.leaderboard.tabOverall')}</span>
             </button>
           </div>
 
           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
             <Users className="w-3.5 h-3.5" />
-            {activeList.length} {activeList.length === 1 ? 'learner' : 'learners'}
+            {t('shared.leaderboard.learnersCount', { count: activeList.length })}
           </span>
         </div>
 
@@ -255,7 +258,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs font-bold text-amber-900 dark:text-amber-200">
               <Trophy className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>Enrol in this course to join the leaderboard</span>
+              <span>{t('shared.leaderboard.enrolBanner')}</span>
             </div>
             <Button
               type="button"
@@ -263,7 +266,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
               onClick={handleEnrollAction}
               className="bg-[#f5c518] hover:bg-[#e6b800] text-slate-950 font-extrabold shrink-0"
             >
-              Enrol
+              {t('shared.leaderboard.enrolBtn')}
             </Button>
           </div>
         )}
@@ -277,7 +280,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
           >
             <Crown className="w-4 h-4 text-amber-500 shrink-0" />
             <span>
-              Congratulations! You are currently in the Top 3 (Rank #{currentUserEntry?.rank}).
+              {t('shared.leaderboard.top3Congrats', { rank: currentUserEntry?.rank })}
             </span>
           </div>
         )}
@@ -299,10 +302,10 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
           <div className="p-10 text-center space-y-2 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
             <Trophy className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
             <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-              No leaderboard entries yet
+              {t('shared.leaderboard.emptyTitle')}
             </p>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              Learners will appear on the podium as soon as they enrol and complete assessments.
+              {t('shared.leaderboard.emptyDesc')}
             </p>
           </div>
         ) : (
@@ -310,7 +313,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
             {/* Friendly notice when fewer than 3 learners have scores */}
             {scoredCount < 3 && (
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 text-center">
-                Fewer than 3 learners have recorded scores so far — complete quizzes, assignments, or exams to climb the podium!
+                {t('shared.leaderboard.fewerThan3')}
               </div>
             )}
 
@@ -351,7 +354,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
                   const metricLine =
                     activeTab === 'course'
                       ? `${(entry as CourseLeaderboardEntry).score}% • ${(entry as CourseLeaderboardEntry).grade_letter}`
-                      : `${(entry as OverallLeaderboardEntry).courses_completed} completed • ${(entry as OverallLeaderboardEntry).avg_score}%`;
+                      : `${t('shared.leaderboard.completedCount', { count: (entry as OverallLeaderboardEntry).courses_completed })} • ${t('shared.leaderboard.avgPct', { pct: (entry as OverallLeaderboardEntry).avg_score })}`;
 
                   return (
                     <div
@@ -387,7 +390,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
                       </p>
                       {entry.is_current_user && (
                         <span className="text-[10px] font-black uppercase tracking-wider text-[#1b6b3a] dark:text-emerald-400">
-                          You
+                          {t('shared.leaderboard.youBadge')}
                         </span>
                       )}
                       <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-2">
@@ -404,6 +407,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
                         <RankDeltaBadge
                           rankChange={entry.rank_change}
                           isNew={entry.is_new_rank}
+                          newLabel={t('shared.leaderboard.newBadge')}
                         />
                       </div>
                     </div>
@@ -444,12 +448,13 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
                               </span>
                               {isSelf && (
                                 <Badge variant="success" className="text-[10px]">
-                                  You
+                                  {t('shared.leaderboard.youBadge')}
                                 </Badge>
                               )}
                               <RankDeltaBadge
                                 rankChange={row.rank_change}
                                 isNew={row.is_new_rank}
+                                newLabel={t('shared.leaderboard.newBadge')}
                               />
                             </div>
                             {isSelf && nudgeText && (
@@ -464,7 +469,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
                           <div className="flex items-center gap-3 sm:w-64 shrink-0">
                             <div className="flex-1 min-w-[90px]">
                               <div className="flex justify-between text-[10px] font-semibold text-slate-500 mb-1">
-                                <span>Progress</span>
+                                <span>{t('shared.leaderboard.progress')}</span>
                                 <span>{Math.round(courseRow.progress_percentage)}%</span>
                               </div>
                               <ProgressBar value={courseRow.progress_percentage} size="sm" />
@@ -481,10 +486,10 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
                         ) : (
                           <div className="flex items-center gap-3 shrink-0 text-xs">
                             <Badge variant="success">
-                              {overallRow.courses_completed} completed
+                              {t('shared.leaderboard.completedCount', { count: overallRow.courses_completed })}
                             </Badge>
                             <span className="font-black text-slate-900 dark:text-white">
-                              {overallRow.avg_score}% avg
+                              {t('shared.leaderboard.avgPct', { pct: overallRow.avg_score })}
                             </span>
                           </div>
                         )}
@@ -500,7 +505,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
               <div className="sticky bottom-0 z-10 p-3.5 rounded-2xl bg-[#1b6b3a] text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2.5">
                   <span className="px-2.5 py-1 rounded-lg bg-[#f5c518] text-slate-950 font-black">
-                    Your Rank: #{currentUserEntry.rank}
+                    {t('shared.leaderboard.yourRank', { rank: currentUserEntry.rank })}
                   </span>
                   <span className="font-bold">{currentUserEntry.display_name}</span>
                   {nudgeText && (
@@ -510,7 +515,7 @@ export const CourseLeaderboardModal: React.FC<CourseLeaderboardModalProps> = ({
                 <span className="font-extrabold">
                   {activeTab === 'course'
                     ? `${(currentUserEntry as CourseLeaderboardEntry).score}% (${(currentUserEntry as CourseLeaderboardEntry).grade_letter})`
-                    : `${(currentUserEntry as OverallLeaderboardEntry).courses_completed} completed • ${(currentUserEntry as OverallLeaderboardEntry).avg_score}% avg`}
+                    : `${t('shared.leaderboard.completedCount', { count: (currentUserEntry as OverallLeaderboardEntry).courses_completed })} • ${t('shared.leaderboard.avgPct', { pct: (currentUserEntry as OverallLeaderboardEntry).avg_score })}`}
                 </span>
               </div>
             )}

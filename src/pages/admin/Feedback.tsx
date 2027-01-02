@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { dataProvider } from '../../lib/dataProvider';
 import { useLanguage } from '../../context/LanguageContext';
+import { getLocalizedCategoryLabel } from '../../lib/localization';
 import { Feedback, NotesRequest } from '../../types/database';
 import { formatDate } from '../../lib/utils';
 import { Card, CardContent } from '../../components/ui/Card';
@@ -183,7 +184,7 @@ export const AdminFeedback: React.FC = () => {
                     const isReplied = fb.status === 'replied' || Boolean(fb.admin_response);
 
                     return (
-                      <tr key={fb.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+                      <tr key={fb.id} className="hover-row">
                         <td className="py-3.5 px-4">
                           <span className="font-bold text-slate-900 dark:text-white block">
                             {fb.student?.full_name || t('role.enrolledStudent')}
@@ -193,7 +194,9 @@ export const AdminFeedback: React.FC = () => {
 
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <Badge variant="outline" className="capitalize font-bold">
-                            {(fb.category || 'General').replace(/_/g, ' ')}
+                            {fb.category === 'general' || !fb.category
+                              ? getLocalizedCategoryLabel(fb.category || 'General', t)
+                              : fb.category.replace(/_/g, ' ')}
                           </Badge>
                           {fb.course?.title && (
                             <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1 truncate max-w-[140px]" title={fb.course.title}>

@@ -11,17 +11,23 @@ import {
 import type { Course, CourseBookModuleSummary } from '../../types/database';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { localizeCourse, localizeModule } from '../../lib/localization';
-import { formatCourseDurationDisplay } from '../../lib/courseUtils';
+import {
+  formatLocalizedCourseDuration,
+  getLocalizedCategoryLabel,
+  getLocalizedLevelLabel,
+  localizeCourse,
+  localizeModule,
+} from '../../lib/localization';
 import {
   deriveCourseOutcomes,
-  formatCourseBookLevel,
   getCourseBookEnrollAction,
   MAX_COURSE_BOOK_SPREADS,
   sortCoursesForBook,
   truncateWords,
 } from '../../lib/courseBookUtils';
 import { Button } from '../ui/Button';
+import { Logo } from '../common/Logo';
+import { ORG_NAME, SITE_NAME } from '../../config/brand';
 
 export interface CourseBookProps {
   courses: Course[];
@@ -240,20 +246,17 @@ export const CourseBook: React.FC<CourseBookProps> = ({
         className="hidden md:block pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#e3d5b7]/55 to-transparent"
       />
       <div className="relative z-10 flex flex-col items-center gap-4 max-w-sm">
-        <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-full bg-white p-3 border-2 border-[#f5c518] ring-4 ring-[#1b6b3a]/15 shadow-sm flex items-center justify-center">
-          <img
-            src="/tnv-logo.png"
-            alt="Tamil Nadu Volunteers Logo"
-            className="w-full h-full object-contain rounded-full"
-          />
-        </div>
+        <Logo
+          variant="mark"
+          size="xl"
+        />
 
         <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#fff6d6] border border-[#f5c518]/75 text-xs font-extrabold uppercase tracking-[0.18em] text-[#14532d]">
           {t('book.exploreCourses')}
         </span>
 
         <h3 className="font-sans text-2xl sm:text-3xl font-extrabold text-[#0f3d22] tracking-normal">
-          TNV Workshop
+          {SITE_NAME}
         </h3>
 
         <div className="pt-1 space-y-1.5">
@@ -275,17 +278,19 @@ export const CourseBook: React.FC<CourseBookProps> = ({
         className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#e3d5b7]/55 to-transparent"
       />
       <div className="relative z-10 space-y-4">
-        {renderPageHeader('Popular Courses', 'CATALOG')}
+        {renderPageHeader(t('book.popularCourses'), t('book.catalogTag'))}
         <p className="text-sm sm:text-[15px] text-slate-800 leading-relaxed tracking-normal">
-          Courses are ranked by student enrollment and recent publications. Select any title from the continued index to inspect its curriculum and outcomes.
+          {t('book.popularCoursesDesc')}
         </p>
         <div className="p-4 rounded-xl bg-[#e8f3ec] border border-[#1b6b3a]/20 text-sm text-[#14532d] font-semibold">
-          Showing top {featuredCourses.length} of {allSorted.length} published{' '}
-          {allSorted.length === 1 ? 'course' : 'courses'}.
+          {t(allSorted.length === 1 ? 'book.showingTopSingular' : 'book.showingTopPlural', {
+            shown: featuredCourses.length,
+            total: allSorted.length,
+          })}
         </div>
       </div>
       <div className="relative z-10 pt-4 border-t border-[#e4d8b8] text-sm font-semibold text-[#14532d]">
-        Tamil Nadu Volunteers
+        {t('book.orgSubtitle')}
       </div>
     </div>
   );
@@ -297,7 +302,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
         className="hidden md:block pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-[#e3d5b7]/55 to-transparent"
       />
       <div className="relative z-10 space-y-4">
-        {renderPageHeader(isContinued ? t('book.contentsContinued') : t('book.contents'), 'INDEX')}
+        {renderPageHeader(isContinued ? t('book.contentsContinued') : t('book.contents'), t('book.indexTag'))}
 
         <ol className="space-y-2.5">
           {tocChunk.items.map((rawCourse, localIdx) => {
@@ -311,12 +316,12 @@ export const CourseBook: React.FC<CourseBookProps> = ({
                 <button
                   type="button"
                   onClick={() => goToView(jumpTarget)}
-                  className="w-full py-1.5 px-2 rounded-lg text-left flex items-baseline gap-2 min-w-0 hover:bg-[#e8f3ec]/70 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1b6b3a]"
+                  className="hover-row w-full py-1.5 px-2.5 rounded-lg text-left flex items-baseline gap-2 min-w-0"
                 >
                   <span className="font-mono text-sm font-bold text-[#1b6b3a] shrink-0">
                     {String(globalIdx + 1).padStart(2, '0')}.
                   </span>
-                  <span className="text-sm font-semibold text-slate-900 truncate min-w-0 tracking-normal">
+                  <span className="hover-row-title text-sm font-semibold text-slate-900 truncate min-w-0 tracking-normal">
                     {course.title}
                   </span>
                   <span
@@ -351,9 +356,9 @@ export const CourseBook: React.FC<CourseBookProps> = ({
     const courseModules = (modulesByCourse[course.id] || []).map((m) => localizeModule(m, language));
     const outcomes = deriveCourseOutcomes(course, courseModules).slice(0, 4);
     const shortDesc = truncateWords(course.description, 52);
-    const durationText = formatCourseDurationDisplay(course, 'Self-paced');
-    const levelText = formatCourseBookLevel(course.level);
-    const instructorText = (course.instructor_name || '').trim() || 'TNV Faculty';
+    const durationText = formatLocalizedCourseDuration(course, t('duration.selfPaced'), t);
+    const levelText = getLocalizedLevelLabel(course.level, t);
+    const instructorText = (course.instructor_name || '').trim() || t('book.facultyFallback');
     const enrolledCount = Number(course.enrolled_count ?? 0) || 0;
 
     return (
@@ -370,7 +375,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             {course.category && (
               <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#e8f3ec] text-[#14532d] border border-[#1b6b3a]/25 text-sm font-semibold">
-                {course.category}
+                {getLocalizedCategoryLabel(course.category, t)}
               </span>
             )}
             <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#f5ecd4] text-[#1e1306] border border-[#d9cbb0] text-sm font-semibold">
@@ -452,7 +457,7 @@ export const CourseBook: React.FC<CourseBookProps> = ({
       enrollAction.label === 'Open dashboard'
         ? t('book.openDashboard')
         : t('book.enroll');
-    const levelLabel = formatCourseBookLevel(course.level).toLowerCase();
+    const levelLabel = getLocalizedLevelLabel(course.level, t).toLowerCase();
     const audienceLine =
       orderedModules.length <= 4 ? t('book.whoIsFor') : null;
 
@@ -555,8 +560,8 @@ export const CourseBook: React.FC<CourseBookProps> = ({
         background: 'radial-gradient(circle at center, #fbf6e6 0%, #efe5c8 100%)',
       }}
       role="region"
-      aria-roledescription="course book"
-      aria-label="TNV Workshop Course Book"
+      aria-roledescription={t('book.ariaCourseBook')}
+      aria-label={t('book.ariaLabel')}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onTouchStart={handleTouchStart}
@@ -665,13 +670,13 @@ export const CourseBook: React.FC<CourseBookProps> = ({
                     className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#e3d5b7]/55 to-transparent"
                   />
                   <div className="relative z-10 space-y-4">
-                    {renderPageHeader('More courses', 'CATALOG')}
+                    {renderPageHeader(t('book.moreCourses'), t('book.catalogTag'))}
                     <p className="text-sm sm:text-[15px] text-slate-800 leading-relaxed tracking-normal">
-                      Ready to see every track available this term? Open the full directory to browse detailed course syllabi and manage your enrollments.
+                      {t('book.openFullDirectory')}
                     </p>
                   </div>
                   <div className="relative z-10 pt-4 border-t border-[#e4d8b8] text-sm font-semibold text-[#14532d]">
-                    Tamil Nadu Volunteers
+                    {t('book.orgSubtitle')}
                   </div>
                 </div>
 

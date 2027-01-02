@@ -19,6 +19,7 @@ import {
   CERTIFICATE_DEFAULT_SIGNATORY_TITLE,
   drawDefaultCertificateToPdfDoc,
   drawUploadedTemplateCertificateToPdfDoc,
+  formatBatchCertificateDateRange,
   normalizeCertificateLayout,
   validatePdfRenderableCharacters,
 } from '../_shared/certificatePdfRenderer.js';
@@ -34,10 +35,12 @@ const STALE_CLAIM_MS = 5 * 60 * 1000;
 
 interface AutoCertRequestBody {
   courseId?: string;
+  batchId?: string;
   studentId?: string;
   manualResend?: boolean;
   batchKey?: string;
   overrideToEmail?: string;
+  includeCreditsScore?: boolean;
 }
 
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
@@ -198,12 +201,29 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ success: false, error: 'Invalid JSON request body' }, 400);
   }
 
-  const courseId = (body.courseId || '').trim();
-  if (!courseId) {
-    return jsonResponse({ success: false, error: 'courseId is required' }, 400);
+  let courseId = (body.courseId || '').trim();
+  const batchId = (body.batchId || '').trim();
+  if (!courseId && !batchId) {
+    return jsonResponse({ success: false, error: 'courseId or batchId is required' }, 400);
   }
 
   const serviceClient = createClient(supabaseUrl, supabaseServiceKey);
+
+  let batchRow: any = null;
+  if (batchId) {
+    const { data: fetchedBatch, error: batchErr } = await serviceClient
+      .from('batches')
+      .select('id, course_id, name, starts_on, ends_on, timezone, pass_credits, finalized_at, status')
+      .eq('id', batchId)
+      .maybeSingle();
+    if (batchErr || !fetchedBatch) {
+      return jsonResponse({ success: false, error: 'Batch not found' }, 404);
+    }
+    batchRow = fetchedBatch;
+    if (!courseId) {
+      courseId = String(fetchedBatch.course_id || '').trim();
+    }
+  }
 
   const { data: callerProfile, error: callerErr } = await serviceClient
     .from('profiles')
@@ -280,20 +300,30 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ success: false, error: 'Student profile not found' }, 404);
   }
 
-  let { data: certRow } = await serviceClient
-    .from('certificates')
-    .select('id, certificate_number, student_id, course_id, workshop_id, issue_date, completion_date, status, overall_score, grade, is_force_issued')
-    .eq('student_id', requestedStudentId)
-    .eq('course_id', courseId)
-    .maybeSingle();
+  let { data: certRow } = batchId
+    ? await serviceClient
+        .from('certificates')
+        .select('id, certificate_number, student_id, course_id, workshop_id, batch_id, issue_date, completion_date, status, overall_score, grade, is_force_issued')
+        .eq('student_id', requestedStudentId)
+        .eq('batch_id', batchId)
+        .maybeSingle()
+    : await serviceClient
+        .from('certificates')
+        .select('id, certificate_number, student_id, course_id, workshop_id, batch_id, issue_date, completion_date, status, overall_score, grade, is_force_issued')
+        .eq('student_id', requestedStudentId)
+        .eq('course_id', courseId)
+        .is('batch_id', null)
+        .maybeSingle();
 
-  const { data: eligData, error: eligErr } = await serviceClient.rpc(
-    'check_course_certificate_eligibility',
-    {
-      p_student_id: requestedStudentId,
-      p_course_id: courseId,
-    }
-  );
+  const { data: eligData, error: eligErr } = batchId
+    ? await serviceClient.rpc('check_batch_certificate_eligibility', {
+        p_batch_id: batchId,
+        p_student_id: requestedStudentId,
+      })
+    : await serviceClient.rpc('check_course_certificate_eligibility', {
+        p_student_id: requestedStudentId,
+        p_course_id: courseId,
+      });
 
   if (eligErr) {
     return jsonResponse(
@@ -318,94 +348,154 @@ Deno.serve(async (req: Request) => {
 
   // Issue certificate on the server if it does not yet exist
   if (!certRow) {
-    let realScore: number | null =
-      eligData?.progress_percentage !== undefined && eligData?.progress_percentage !== null
-        ? Math.round(Number(eligData.progress_percentage))
-        : null;
+    if (batchId) {
+      const earned = Number(eligData?.earned_credits ?? 0);
+      const maxCr = Number(eligData?.effective_max ?? 0);
+      const realScore = maxCr > 0 ? Math.min(100, Math.max(0, Math.round((earned / maxCr) * 100))) : null;
+      const finalGrade =
+        realScore !== null
+          ? realScore >= 90
+            ? 'A+'
+            : realScore >= 80
+            ? 'A'
+            : realScore >= 70
+            ? 'B+'
+            : realScore >= 50
+            ? 'B'
+            : 'C'
+          : null;
+      const today = new Date().toISOString().split('T')[0];
+      const completionDay = batchRow?.ends_on ? String(batchRow.ends_on).split('T')[0] : today;
+      const generatedNumber = `TNV-${new Date().getFullYear()}-B${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // Prefer highest passed exam score if the course has a published exam
-    const { data: courseExams } = await serviceClient
-      .from('examinations')
-      .select('id')
-      .eq('course_id', courseId)
-      .eq('is_published', true);
+      const { data: insertedCert, error: insertCertErr } = await serviceClient
+        .from('certificates')
+        .insert({
+          student_id: requestedStudentId,
+          course_id: courseId,
+          workshop_id: courseRow.workshop_id || null,
+          batch_id: batchId,
+          certificate_number: generatedNumber,
+          issue_date: today,
+          completion_date: completionDay,
+          status: 'issued',
+          issued_by: user.id,
+          overall_score: realScore,
+          grade: finalGrade,
+          is_force_issued: false,
+        })
+        .select('id, certificate_number, student_id, course_id, workshop_id, batch_id, issue_date, completion_date, status, overall_score, grade, is_force_issued')
+        .single();
 
-    if (courseExams && courseExams.length > 0) {
-      const examIds = courseExams.map((e: any) => e.id);
-      const { data: passedAttempts } = await serviceClient
-        .from('exam_attempts')
-        .select('percentage, is_passed')
-        .eq('student_id', requestedStudentId)
-        .in('exam_id', examIds)
-        .eq('is_passed', true)
-        .order('percentage', { ascending: false })
-        .limit(1);
-
-      if (passedAttempts && passedAttempts.length > 0 && passedAttempts[0].percentage !== null) {
-        realScore = Math.round(Number(passedAttempts[0].percentage));
-      }
-    }
-
-    const finalGrade =
-      realScore !== null
-        ? realScore >= 90
-          ? 'A+'
-          : realScore >= 80
-          ? 'A'
-          : realScore >= 70
-          ? 'B+'
-          : realScore >= 50
-          ? 'B'
-          : 'C'
-        : null;
-
-    const today = new Date().toISOString().split('T')[0];
-    const generatedNumber = `TNV-${new Date().getFullYear()}-C${Math.floor(100000 + Math.random() * 900000)}`;
-
-    const { data: insertedCert, error: insertCertErr } = await serviceClient
-      .from('certificates')
-      .insert({
-        student_id: requestedStudentId,
-        course_id: courseId,
-        workshop_id: courseRow.workshop_id || null,
-        certificate_number: generatedNumber,
-        issue_date: today,
-        completion_date: today,
-        status: 'issued',
-        issued_by: user.id,
-        overall_score: realScore,
-        grade: finalGrade,
-        is_force_issued: false,
-      })
-      .select('id, certificate_number, student_id, course_id, workshop_id, issue_date, completion_date, status, overall_score, grade, is_force_issued')
-      .single();
-
-    if (insertCertErr) {
-      if (insertCertErr.code === '23505') {
-        const { data: raceCert } = await serviceClient
-          .from('certificates')
-          .select('id, certificate_number, student_id, course_id, workshop_id, issue_date, completion_date, status, overall_score, grade, is_force_issued')
-          .eq('student_id', requestedStudentId)
-          .eq('course_id', courseId)
-          .maybeSingle();
-        certRow = raceCert;
+      if (insertCertErr) {
+        if (insertCertErr.code === '23505') {
+          const { data: raceCert } = await serviceClient
+            .from('certificates')
+            .select('id, certificate_number, student_id, course_id, workshop_id, batch_id, issue_date, completion_date, status, overall_score, grade, is_force_issued')
+            .eq('student_id', requestedStudentId)
+            .eq('batch_id', batchId)
+            .maybeSingle();
+          certRow = raceCert;
+        } else {
+          return jsonResponse(
+            { success: false, error: `Failed to issue batch certificate: ${insertCertErr.message}` },
+            500
+          );
+        }
       } else {
-        return jsonResponse(
-          { success: false, error: `Failed to issue certificate: ${insertCertErr.message}` },
-          500
-        );
+        certRow = insertedCert;
       }
     } else {
-      certRow = insertedCert;
-      await serviceClient
-        .from('course_enrollments')
-        .update({
-          is_completed: true,
-          progress_percentage: 100,
-          completed_at: new Date().toISOString(),
+      let realScore: number | null =
+        eligData?.progress_percentage !== undefined && eligData?.progress_percentage !== null
+          ? Math.round(Number(eligData.progress_percentage))
+          : null;
+
+      // Prefer highest passed exam score if the course has a published exam
+      const { data: courseExams } = await serviceClient
+        .from('examinations')
+        .select('id')
+        .eq('course_id', courseId)
+        .eq('is_published', true);
+
+      if (courseExams && courseExams.length > 0) {
+        const examIds = courseExams.map((e: any) => e.id);
+        const { data: passedAttempts } = await serviceClient
+          .from('exam_attempts')
+          .select('percentage, is_passed')
+          .eq('student_id', requestedStudentId)
+          .in('exam_id', examIds)
+          .eq('is_passed', true)
+          .order('percentage', { ascending: false })
+          .limit(1);
+
+        if (passedAttempts && passedAttempts.length > 0 && passedAttempts[0].percentage !== null) {
+          realScore = Math.round(Number(passedAttempts[0].percentage));
+        }
+      }
+
+      const finalGrade =
+        realScore !== null
+          ? realScore >= 90
+            ? 'A+'
+            : realScore >= 80
+            ? 'A'
+            : realScore >= 70
+            ? 'B+'
+            : realScore >= 50
+            ? 'B'
+            : 'C'
+          : null;
+
+      const today = new Date().toISOString().split('T')[0];
+      const generatedNumber = `TNV-${new Date().getFullYear()}-C${Math.floor(100000 + Math.random() * 900000)}`;
+
+      const { data: insertedCert, error: insertCertErr } = await serviceClient
+        .from('certificates')
+        .insert({
+          student_id: requestedStudentId,
+          course_id: courseId,
+          workshop_id: courseRow.workshop_id || null,
+          certificate_number: generatedNumber,
+          issue_date: today,
+          completion_date: today,
+          status: 'issued',
+          issued_by: user.id,
+          overall_score: realScore,
+          grade: finalGrade,
+          is_force_issued: false,
         })
-        .eq('student_id', requestedStudentId)
-        .eq('course_id', courseId);
+        .select('id, certificate_number, student_id, course_id, workshop_id, batch_id, issue_date, completion_date, status, overall_score, grade, is_force_issued')
+        .single();
+
+      if (insertCertErr) {
+        if (insertCertErr.code === '23505') {
+          const { data: raceCert } = await serviceClient
+            .from('certificates')
+            .select('id, certificate_number, student_id, course_id, workshop_id, batch_id, issue_date, completion_date, status, overall_score, grade, is_force_issued')
+            .eq('student_id', requestedStudentId)
+            .eq('course_id', courseId)
+            .is('batch_id', null)
+            .maybeSingle();
+          certRow = raceCert;
+        } else {
+          return jsonResponse(
+            { success: false, error: `Failed to issue certificate: ${insertCertErr.message}` },
+            500
+          );
+        }
+      } else {
+        certRow = insertedCert;
+        await serviceClient
+          .from('course_enrollments')
+          .update({
+            is_completed: true,
+            progress_percentage: 100,
+            completed_at: new Date().toISOString(),
+          })
+          .eq('student_id', requestedStudentId)
+          .eq('course_id', courseId);
+      }
     }
   }
 
@@ -605,15 +695,39 @@ Deno.serve(async (req: Request) => {
     templateRow = defaultTpls?.[0] || null;
   }
 
+  const certSiteName = (
+    Deno.env.get('SITE_NAME') ||
+    (payload as any)?.siteName ||
+    'TNV Workshop'
+  ).trim();
+  const certAcademyName = (
+    Deno.env.get('CERT_ISSUER_NAME') ||
+    (payload as any)?.issuerName ||
+    (certSiteName === 'TNV Workshop' ? 'TNV Workshop Academy' : `${certSiteName} Academy`)
+  ).trim();
+
+  const batchDateRange =
+    batchRow?.starts_on && batchRow?.ends_on
+      ? formatBatchCertificateDateRange(batchRow.starts_on, batchRow.ends_on, batchRow.timezone || 'Asia/Kolkata')
+      : null;
+  const creditsScore =
+    batchRow && body.includeCreditsScore !== false && eligData?.earned_credits !== undefined
+      ? `${Number(eligData.earned_credits)} (Pass: ${Number(batchRow.pass_credits ?? 0)})`
+      : null;
+
   const certData = {
+    organizationName: certAcademyName,
     studentName: studentRow.full_name || 'Enrolled Student',
-    collegeName: studentRow.college_name || 'TNV Workshop Academy',
+    collegeName: studentRow.college_name || certAcademyName,
     department: studentRow.department || '',
     workshopTitle: courseRow.title || 'Technical Workshop Program',
     certificateNumber: certRow.certificate_number,
     completionDate: certRow.completion_date || certRow.issue_date,
     issueDate: certRow.issue_date,
     place: courseRow.place || null,
+    batchName: batchRow?.name || null,
+    batchDateRange,
+    creditsScore,
     overallScore: certRow.overall_score,
     grade: certRow.grade,
     isForceIssued: Boolean(certRow.is_force_issued),
@@ -651,7 +765,9 @@ Deno.serve(async (req: Request) => {
       pdfBytes = new Uint8Array(doc.output('arraybuffer'));
     } else {
       const [logoDataUrl, signatureDataUrl] = await Promise.all([
-        tryFetchDataUrl(`${baseUrl}/tnv-logo.png`),
+        tryFetchDataUrl(`${baseUrl}/brand/logo-mark.png`).then((u) =>
+          u ? u : tryFetchDataUrl(`${baseUrl}/tnv-logo.png`)
+        ),
         templateRow?.signature_image_url
           ? tryFetchDataUrl(templateRow.signature_image_url)
           : Promise.resolve(null),
@@ -676,7 +792,7 @@ Deno.serve(async (req: Request) => {
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;">
       <div style="border-bottom: 2px solid #15803d; padding-bottom: 16px; margin-bottom: 20px;">
-        <h2 style="margin: 0; color: #15803d; font-size: 20px;">TNV Workshop Academy</h2>
+        <h2 style="margin: 0; color: #15803d; font-size: 20px;">${escapeHtml(certAcademyName)}</h2>
         <p style="margin: 4px 0 0; font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em;">Official Certificate Credential</p>
       </div>
       <p style="font-size: 15px; line-height: 1.6;">Dear <strong>${escapeHtml(certData.studentName)}</strong>,</p>
@@ -711,7 +827,7 @@ Deno.serve(async (req: Request) => {
 
     const info = await transporter.sendMail({
       from: {
-        name: 'TNV Workshop Academy',
+        name: certAcademyName,
         address: gmailUser,
       },
       to: targetEmail,

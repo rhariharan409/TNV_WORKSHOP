@@ -1,6 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
+import { Logo } from './Logo';
+import { ORG_NAME, SITE_NAME } from '../../config/brand';
 import { Mail, Phone, MapPin, Twitter, Instagram, MessageCircle, ShieldCheck, ExternalLink, Award } from 'lucide-react';
 
 export const Footer: React.FC = () => {
@@ -12,17 +14,13 @@ export const Footer: React.FC = () => {
           {/* Brand Info */}
           <div className="space-y-4 md:col-span-1">
             <Link to="/" className="flex items-center gap-3 font-bold text-slate-900 dark:text-white">
-              <img
-                src="/tnv-logo.png"
-                alt="Tamil Nadu Volunteers"
-                className="h-12 w-12 rounded-full bg-white shadow-sm ring-1 ring-brand-green/20 object-contain p-0.5"
-              />
+              <Logo variant="mark" size="md" />
               <div>
                 <span className="font-display font-extrabold text-base text-brand-green-dark dark:text-white block leading-tight">
-                  {t('nav.brandName')}
+                  {SITE_NAME}
                 </span>
                 <span className="font-display text-xs text-brand-green dark:text-emerald-400 font-semibold block">
-                  {t('footer.academy')}
+                  {ORG_NAME}
                 </span>
               </div>
             </Link>
@@ -35,7 +33,7 @@ export const Footer: React.FC = () => {
                 target="_blank"
                 rel="noreferrer"
                 className="p-2 rounded-lg bg-slate-100 hover:bg-brand-green-tint hover:text-brand-green dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors"
-                title="X / Twitter"
+                title={t('footer.socialTwitter')}
               >
                 <Twitter className="w-4 h-4" />
               </a>
@@ -44,7 +42,7 @@ export const Footer: React.FC = () => {
                 target="_blank"
                 rel="noreferrer"
                 className="p-2 rounded-lg bg-slate-100 hover:bg-brand-green-tint hover:text-brand-green dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors"
-                title="Instagram"
+                title={t('footer.socialInstagram')}
               >
                 <Instagram className="w-4 h-4" />
               </a>
@@ -53,7 +51,7 @@ export const Footer: React.FC = () => {
                 target="_blank"
                 rel="noreferrer"
                 className="p-2 rounded-lg bg-slate-100 hover:bg-emerald-100 hover:text-emerald-600 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors"
-                title="WhatsApp Community"
+                title={t('footer.socialWhatsapp')}
               >
                 <MessageCircle className="w-4 h-4" />
               </a>
@@ -127,18 +125,18 @@ export const Footer: React.FC = () => {
             <ul className="space-y-2.5 text-xs text-slate-500 dark:text-slate-400">
               <li className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-brand-green shrink-0 mt-0.5" />
-                <span>CIT Nagar, Chennai, Tamil Nadu, India</span>
+                <span>{t('footer.address')}</span>
               </li>
               <li className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-brand-green shrink-0" />
-                <span>Helpline: +91 90872 93339</span>
+                <span>{t('footer.helplinePrefix', { phone: '+91 90872 93339' })}</span>
               </li>
               <li className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-brand-green shrink-0" />
                 <span>contact@tamilnaduvolunteers.org</span>
               </li>
               <li className="pt-2 text-[11px] text-slate-400 border-t border-slate-100 dark:border-slate-800">
-                <span>Tamilnadu Volunteers Trust • 80G Certified</span>
+                <span>{t('footer.trustBadge')}</span>
               </li>
             </ul>
           </div>
@@ -146,11 +144,11 @@ export const Footer: React.FC = () => {
 
         {/* Bottom Bar */}
         <div className="pt-10 mt-10 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
-          <p>© {new Date().getFullYear()} Tamilnadu Volunteers Trust. All rights reserved.</p>
+          <p>{t('footer.copyright', { year: new Date().getFullYear() })}</p>
           <div className="flex items-center gap-6">
-            <span>Chennai, Tamil Nadu</span>
+            <span>{t('footer.locationShort')}</span>
             <span>•</span>
-            <span className="font-semibold text-brand-green dark:text-emerald-400">TNV Workshop</span>
+            <span className="font-semibold text-brand-green dark:text-emerald-400">{SITE_NAME}</span>
           </div>
         </div>
       </div>
